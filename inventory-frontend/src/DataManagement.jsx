@@ -9,6 +9,7 @@ const DataManagement = () => {
     category: [],
     classification: [],
     supplier: [],
+    technician: [],
     user: []
   });
   
@@ -18,6 +19,7 @@ const DataManagement = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [activeType, setActiveType] = useState(''); // 'department', 'office', etc.
   const [editingId, setEditingId] = useState(null);
+  const [feedback, setFeedback] = useState({ text: '', type: '' });
   const [newItem, setNewItem] = useState({
     name: '',
     category_code: '',
@@ -40,7 +42,7 @@ const DataManagement = () => {
   }, []);
 
   const refreshAllData = async () => {
-    const types = ['department', 'office', 'category', 'classification', 'supplier', 'user'];
+    const types = ['department', 'office', 'category', 'classification', 'supplier', 'technician', 'user'];
     const newData = {};
     
     for (const type of types) {
@@ -53,6 +55,14 @@ const DataManagement = () => {
     
     // Also set categories for dropdown usage
     if (newData.category) setCategories(newData.category);
+  };
+
+  const showFeedback = (text, type = 'success') => {
+    setFeedback({ text, type });
+    window.clearTimeout(showFeedback._timer);
+    showFeedback._timer = window.setTimeout(() => {
+      setFeedback({ text: '', type: '' });
+    }, 2500);
   };
 
   const openAddModal = (type) => {
@@ -166,6 +176,21 @@ const DataManagement = () => {
         address: item.address || '',
         contact_number: item.contact_number || ''
       });
+    } else if (type === 'technician') {
+      setEditingId(item.technician_id);
+      setNewItem({
+        name: item.technician_name || '',
+        category_code: '',
+        category_id: '',
+        department_id: '',
+        department_head: '',
+        department_head_display: '',
+        head_of_office: '',
+        head_of_office_display: '',
+        standard_useful_life: '',
+        address: '',
+        contact_number: item.contact_number || ''
+      });
     }
 
     setModalOpen(true);
@@ -192,9 +217,11 @@ const DataManagement = () => {
       }, API_CONFIG);
       setModalOpen(false);
       setEditingId(null);
-      refreshAllData(); // Reload tables
-      alert(editingId ? 'Updated successfully!' : 'Added successfully!');
-    } catch (err) { alert('Error adding item'); }
+      await refreshAllData(); // Reload tables
+      showFeedback(editingId ? 'Updated successfully.' : 'Added successfully.', 'success');
+    } catch (err) {
+      showFeedback('Unable to save item. Please try again.', 'error');
+    }
   };
 
   const handleDelete = async (id, type) => {
@@ -210,6 +237,11 @@ const DataManagement = () => {
       <div className="page-header-row">
         <h2 className="page-title"><i className="fas fa-database"></i> System Data Management</h2>
       </div>
+      {feedback.text && (
+        <div className={`alert-message ${feedback.type}`} style={{ marginBottom: '12px' }}>
+          <span>{feedback.text}</span>
+        </div>
+      )}
 
       <div className="dm-grid-layout">
         
@@ -335,6 +367,31 @@ const DataManagement = () => {
                                 <td>
                                     <button className="btn-action-icon edit" onClick={() => openEditModal('supplier', item)}><i className="fas fa-edit"></i></button>
                                     <button className="btn-action-icon delete" onClick={() => handleDelete(item.supplier_id, 'supplier')}><i className="fas fa-trash"></i></button>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {/* 6. TECHNICIANS */}
+        <div className="dm-card full-width">
+            <div className="dm-header">
+                <h3>Technicians</h3>
+                <button className="btn-add-mini" onClick={() => openAddModal('technician')}>+ Add</button>
+            </div>
+            <div className="dm-scroll-area">
+                <table className="dm-table">
+                    <thead><tr><th>Technician Name</th><th>Contact Number</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {data.technician.map(item => (
+                            <tr key={item.technician_id}>
+                                <td>{item.technician_name}</td>
+                                <td>{item.contact_number || '-'}</td>
+                                <td>
+                                    <button className="btn-action-icon edit" onClick={() => openEditModal('technician', item)}><i className="fas fa-edit"></i></button>
+                                    <button className="btn-action-icon delete" onClick={() => handleDelete(item.technician_id, 'technician')}><i className="fas fa-trash"></i></button>
                                 </td>
                             </tr>
                         ))}
@@ -502,6 +559,19 @@ const DataManagement = () => {
                                 />
                             </div>
                         </>
+                    )}
+
+                    {activeType === 'technician' && (
+                        <div className="form-group">
+                            <label>Contact Number</label>
+                            <input
+                                type="text"
+                                className="form-control"
+                                placeholder="Technician contact number"
+                                value={newItem.contact_number}
+                                onChange={e => setNewItem({...newItem, contact_number: e.target.value})}
+                            />
+                        </div>
                     )}
 
                     <div className="modal-footer">

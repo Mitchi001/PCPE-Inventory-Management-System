@@ -102,25 +102,24 @@ function getMaintenanceScore($maintenanceCount, $totalRepairCost) {
     return 10;
 }
 
-function getDowntimeScore($downtimeHours) {
-    if ($downtimeHours > 72) return 95;
-    if ($downtimeHours >= 25) return 75;
-    if ($downtimeHours >= 8) return 45;
-    if ($downtimeHours > 0) return 20;
-    return 5;
-}
-
 function ensureMaintenanceLogTable($conn) {
     $conn->query("CREATE TABLE IF NOT EXISTS asset_maintenance_log (
                     maintenance_log_id INT AUTO_INCREMENT PRIMARY KEY,
                     asset_id INT NOT NULL,
                     maintenance_date DATE NOT NULL,
+                    downtime_started_at DATETIME NULL,
+                    resolved_at DATETIME NULL,
                     maintenance_type VARCHAR(80) NULL,
                     maintenance_status VARCHAR(30) NOT NULL DEFAULT 'reported',
                     fault_type VARCHAR(120) NULL,
+                    technician_name VARCHAR(150) NULL,
+                    technician_contact VARCHAR(50) NULL,
                     repair_cost DECIMAL(12,2) NULL,
                     downtime_hours DECIMAL(10,2) NULL,
                     remarks TEXT NULL,
+                    requested_by_user_id INT NULL,
+                    work_done TEXT NULL,
+                    follow_up_maintenance_date DATE NULL,
                     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                     INDEX idx_aml_asset_date (asset_id, maintenance_date),
                     INDEX idx_aml_asset_status (maintenance_status),
@@ -131,6 +130,27 @@ function ensureMaintenanceLogTable($conn) {
     if (!columnExists($conn, 'asset_maintenance_log', 'maintenance_status')) {
         $conn->query("ALTER TABLE asset_maintenance_log ADD COLUMN maintenance_status VARCHAR(30) NOT NULL DEFAULT 'reported' AFTER maintenance_type");
     }
+    if (!columnExists($conn, 'asset_maintenance_log', 'downtime_started_at')) {
+        $conn->query("ALTER TABLE asset_maintenance_log ADD COLUMN downtime_started_at DATETIME NULL AFTER maintenance_date");
+    }
+    if (!columnExists($conn, 'asset_maintenance_log', 'resolved_at')) {
+        $conn->query("ALTER TABLE asset_maintenance_log ADD COLUMN resolved_at DATETIME NULL AFTER downtime_started_at");
+    }
+    if (!columnExists($conn, 'asset_maintenance_log', 'technician_name')) {
+        $conn->query("ALTER TABLE asset_maintenance_log ADD COLUMN technician_name VARCHAR(150) NULL AFTER fault_type");
+    }
+    if (!columnExists($conn, 'asset_maintenance_log', 'technician_contact')) {
+        $conn->query("ALTER TABLE asset_maintenance_log ADD COLUMN technician_contact VARCHAR(50) NULL AFTER technician_name");
+    }
+    if (!columnExists($conn, 'asset_maintenance_log', 'requested_by_user_id')) {
+        $conn->query("ALTER TABLE asset_maintenance_log ADD COLUMN requested_by_user_id INT NULL AFTER remarks");
+    }
+    if (!columnExists($conn, 'asset_maintenance_log', 'work_done')) {
+        $conn->query("ALTER TABLE asset_maintenance_log ADD COLUMN work_done TEXT NULL AFTER requested_by_user_id");
+    }
+    if (!columnExists($conn, 'asset_maintenance_log', 'follow_up_maintenance_date')) {
+        $conn->query("ALTER TABLE asset_maintenance_log ADD COLUMN follow_up_maintenance_date DATE NULL AFTER work_done");
+    }
 }
 
 function getMaintenanceStats($conn, $assetId, $lookbackMonths = 12) {
@@ -139,7 +159,8 @@ function getMaintenanceStats($conn, $assetId, $lookbackMonths = 12) {
             'maintenance_count' => 0,
             'repeated_fault_count' => 0,
             'total_repair_cost' => 0.0,
-            'total_downtime_hours' => 0.0
+            'total_downtime_hours' => 0.0,
+            'last_maintenance_date' => null
         ];
     }
 
@@ -168,14 +189,28 @@ function getMaintenanceStats($conn, $assetId, $lookbackMonths = 12) {
                               ) rf");
     $faultRow = ($faultRes && $faultRes->num_rows > 0) ? $faultRes->fetch_assoc() : ['repeated_fault_count' => 0];
 
+    $lastMaintenanceRes = $conn->query("SELECT MAX(maintenance_date) AS last_maintenance_date
+                                        FROM asset_maintenance_log
+                                        WHERE asset_id = $assetId");
+    $lastMaintenanceRow = ($lastMaintenanceRes && $lastMaintenanceRes->num_rows > 0)
+        ? $lastMaintenanceRes->fetch_assoc()
+        : ['last_maintenance_date' => null];
+
     return [
         'maintenance_count' => intval($base['maintenance_count'] ?? 0),
         'repeated_fault_count' => intval($faultRow['repeated_fault_count'] ?? 0),
         'total_repair_cost' => round(floatval($base['total_repair_cost'] ?? 0), 2),
-        'total_downtime_hours' => round(floatval($base['total_downtime_hours'] ?? 0), 2)
+        'total_downtime_hours' => round(floatval($base['total_downtime_hours'] ?? 0), 2),
+        'last_maintenance_date' => trim((string)($lastMaintenanceRow['last_maintenance_date'] ?? '')) ?: null
     ];
 }
 
+function conditionBand($conditionId, $statusId) {
+    $conditionScore = normalizeScore(mapConditionScore($conditionId, $statusId));
+    if ($conditionScore >= 70) return 'poor';
+    if ($conditionScore >= 40) return 'fair';
+    return 'good';
+}
 function computeNearEolStats($riskAssets, $thresholds) {
     $warningCount = 0;
     $criticalCount = 0;
@@ -346,52 +381,70 @@ function evaluateRisk($assetRow, $thresholds, $weights, $maintenanceStats, $now)
     $maintenanceCount = intval($maintenanceStats['maintenance_count'] ?? 0);
     $repeatedFaultCount = intval($maintenanceStats['repeated_fault_count'] ?? 0);
     $totalRepairCost = floatval($maintenanceStats['total_repair_cost'] ?? 0);
-    $totalDowntimeHours = floatval($maintenanceStats['total_downtime_hours'] ?? 0);
+    $lastMaintenanceDate = trim((string)($maintenanceStats['last_maintenance_date'] ?? ''));
 
     $maintenanceScore = getMaintenanceScore($maintenanceCount, $totalRepairCost);
     if ($repeatedFaultCount > 0) {
         $maintenanceScore = min(100, $maintenanceScore + min(20, $repeatedFaultCount * 5));
     }
-    $downtimeScore = getDowntimeScore($totalDowntimeHours);
 
-    $weightAge = floatval($weights['age'] ?? 45);
-    $weightCondition = floatval($weights['condition'] ?? 25);
-    $weightMaintenance = floatval($weights['maintenance'] ?? 20);
-    $weightDowntime = floatval($weights['downtime'] ?? 10);
-    $totalWeight = max(1.0, $weightAge + $weightCondition + $weightMaintenance + $weightDowntime);
-
-    $riskScoreRaw =
-        (($weightAge * $ageScore) +
-         ($weightCondition * $conditionScore) +
-         ($weightMaintenance * $maintenanceScore) +
-         ($weightDowntime * $downtimeScore)) / $totalWeight;
-    $riskScore = normalizeScore($riskScoreRaw);
-
-    $warningThreshold = intval($thresholds['warning'] ?? 40);
-    $criticalThreshold = intval($thresholds['critical'] ?? 65);
-    $overdueThreshold = intval($thresholds['overdue'] ?? 85);
-
-    $isCriticalByCondition = ($conditionId === 5) || in_array($statusId, [4, 6], true);
-
-    if ($isCriticalByCondition || $riskScore >= $criticalThreshold) {
-        $riskLevel = ($riskScore >= $overdueThreshold) ? 'replacement_due' : 'critical_condition';
-    } elseif ($riskScore >= $warningThreshold) {
-        $riskLevel = 'near_eol';
+    if ($lifePercent < 80) {
+        $baseIndex = 0;
+    } elseif ($lifePercent < 100) {
+        $baseIndex = 1;
+    } elseif ($lifePercent === 100) {
+        $baseIndex = 2;
     } else {
-        $riskLevel = 'normal';
+        $baseIndex = 3;
     }
 
+    $conditionBandValue = conditionBand($conditionId, $statusId);
+    $escalations = 0;
+
+    if ($conditionBandValue === 'poor') {
+        $escalations++;
+    }
+    if ($conditionBandValue === 'fair' && $baseIndex >= 1) {
+        $escalations++;
+    }
+    if ($maintenanceCount >= 3) {
+        $escalations++;
+    }
+
+    if ($baseIndex >= 1) {
+        $maintenanceDelayed = false;
+        if ($lastMaintenanceDate === '' || $lastMaintenanceDate === '0000-00-00') {
+            $maintenanceDelayed = true;
+        } else {
+            try {
+                $lastMaintenance = new DateTime($lastMaintenanceDate);
+                $daysSince = intval($lastMaintenance->diff($now)->days);
+                $maintenanceDelayed = ($daysSince > 365);
+            } catch (Exception $e) {
+                $maintenanceDelayed = true;
+            }
+        }
+        if ($maintenanceDelayed) {
+            $escalations++;
+        }
+    }
+
+    $levels = ['normal', 'near_eol', 'critical_condition', 'replacement_due'];
+    $finalIndex = min(3, $baseIndex + $escalations);
+    $riskLevel = $levels[$finalIndex];
+    $riskScore = normalizeScore(min(100, $lifePercent) + ($escalations * 10));
+
     if ($riskLevel === 'replacement_due') {
-        $recommendation = 'Prioritize replacement in the current cycle due to high composite risk.';
+        $recommendation = 'Immediate replacement required; lifecycle has reached overdue risk after rule adjustments.';
         $confidence = 0.92;
     } elseif ($riskLevel === 'critical_condition') {
-        $recommendation = 'Immediate technical assessment required; condition and maintenance burden are high.';
+        $recommendation = 'Prepare replacement planning and conduct immediate technical inspection.';
         $confidence = 0.88;
     } elseif ($riskLevel === 'near_eol') {
-        $recommendation = 'Monitor closely and prepare extension/replacement plan based on maintenance trend.';
+        $recommendation = 'Schedule inspection and monitor closely for service-life extension or replacement planning.';
         $confidence = 0.78;
     } else {
-        $recommendation = 'No immediate replacement action required; continue routine monitoring.';
+        $recommendation = 'Continue routine monitoring and preventive maintenance.';
         $confidence = 0.62;
     }
 
@@ -404,16 +457,13 @@ function evaluateRisk($assetRow, $thresholds, $weights, $maintenanceStats, $now)
         'age_score' => $ageScore,
         'condition_score' => $conditionScore,
         'maintenance_score' => normalizeScore($maintenanceScore),
-        'downtime_score' => normalizeScore($downtimeScore),
         'maintenance_count_12m' => $maintenanceCount,
         'repeated_fault_count_12m' => $repeatedFaultCount,
         'repair_cost_12m' => round($totalRepairCost, 2),
-        'downtime_hours_12m' => round($totalDowntimeHours, 2),
         'predicted_replacement_year' => $predictedYear,
         'confidence' => $confidence
     ];
 }
-
 function logRuleOutput($conn, $assetRow, $evaluation) {
     $assetId = intval($assetRow['asset_id']);
     $propertyNumber = $conn->real_escape_string((string)($assetRow['property_number'] ?? ''));
@@ -425,11 +475,9 @@ function logRuleOutput($conn, $assetRow, $evaluation) {
     $ageScore = intval($evaluation['age_score'] ?? 0);
     $conditionScore = intval($evaluation['condition_score'] ?? 0);
     $maintenanceScore = intval($evaluation['maintenance_score'] ?? 0);
-    $downtimeScore = intval($evaluation['downtime_score'] ?? 0);
     $maintenanceCount12m = intval($evaluation['maintenance_count_12m'] ?? 0);
     $repeatedFaultCount12m = intval($evaluation['repeated_fault_count_12m'] ?? 0);
     $repairCost12m = round(floatval($evaluation['repair_cost_12m'] ?? 0), 2);
-    $downtimeHours12m = round(floatval($evaluation['downtime_hours_12m'] ?? 0), 2);
     $conditionRateId = intval($assetRow['condition_rate_id'] ?? 0);
     $statusId = intval($assetRow['status_id'] ?? 0);
     $riskLevel = $conn->real_escape_string((string)$evaluation['risk_level']);
@@ -437,14 +485,14 @@ function logRuleOutput($conn, $assetRow, $evaluation) {
     $predictedYear = intval($evaluation['predicted_replacement_year']);
 
     $conn->query("INSERT INTO replacement_rule_history
-                 (asset_id, property_number, asset_name, useful_life_years, age_years, life_percent, risk_score, age_score, condition_score, maintenance_score, downtime_score, maintenance_count_12m, repeated_fault_count_12m, repair_cost_12m, downtime_hours_12m, condition_rate_id, status_id, risk_level, recommendation, predicted_replacement_year, model_type, generated_at)
+                 (asset_id, property_number, asset_name, useful_life_years, age_years, life_percent, risk_score, age_score, condition_score, maintenance_score, maintenance_count_12m, repeated_fault_count_12m, repair_cost_12m, condition_rate_id, status_id, risk_level, recommendation, predicted_replacement_year, model_type, generated_at)
                   VALUES
-                 ($assetId, '$propertyNumber', '$assetName', $usefulLifeYears, $ageYears, $lifePercent, $riskScore, $ageScore, $conditionScore, $maintenanceScore, $downtimeScore, $maintenanceCount12m, $repeatedFaultCount12m, $repairCost12m, $downtimeHours12m, " . ($conditionRateId > 0 ? $conditionRateId : "NULL") . ", " . ($statusId > 0 ? $statusId : "NULL") . ", '$riskLevel', '$recommendation', $predictedYear, 'rule_based', NOW())");
+                 ($assetId, '$propertyNumber', '$assetName', $usefulLifeYears, $ageYears, $lifePercent, $riskScore, $ageScore, $conditionScore, $maintenanceScore, $maintenanceCount12m, $repeatedFaultCount12m, $repairCost12m, " . ($conditionRateId > 0 ? $conditionRateId : "NULL") . ", " . ($statusId > 0 ? $statusId : "NULL") . ", '$riskLevel', '$recommendation', $predictedYear, 'rule_based', NOW())");
 
     $conn->query("INSERT INTO replacement_rule_latest
-                 (asset_id, property_number, asset_name, useful_life_years, age_years, life_percent, risk_score, age_score, condition_score, maintenance_score, downtime_score, maintenance_count_12m, repeated_fault_count_12m, repair_cost_12m, downtime_hours_12m, condition_rate_id, status_id, risk_level, recommendation, predicted_replacement_year, updated_at)
+                 (asset_id, property_number, asset_name, useful_life_years, age_years, life_percent, risk_score, age_score, condition_score, maintenance_score, maintenance_count_12m, repeated_fault_count_12m, repair_cost_12m, condition_rate_id, status_id, risk_level, recommendation, predicted_replacement_year, updated_at)
                   VALUES
-                 ($assetId, '$propertyNumber', '$assetName', $usefulLifeYears, $ageYears, $lifePercent, $riskScore, $ageScore, $conditionScore, $maintenanceScore, $downtimeScore, $maintenanceCount12m, $repeatedFaultCount12m, $repairCost12m, $downtimeHours12m, " . ($conditionRateId > 0 ? $conditionRateId : "NULL") . ", " . ($statusId > 0 ? $statusId : "NULL") . ", '$riskLevel', '$recommendation', $predictedYear, NOW())
+                 ($assetId, '$propertyNumber', '$assetName', $usefulLifeYears, $ageYears, $lifePercent, $riskScore, $ageScore, $conditionScore, $maintenanceScore, $maintenanceCount12m, $repeatedFaultCount12m, $repairCost12m, " . ($conditionRateId > 0 ? $conditionRateId : "NULL") . ", " . ($statusId > 0 ? $statusId : "NULL") . ", '$riskLevel', '$recommendation', $predictedYear, NOW())
                   ON DUPLICATE KEY UPDATE
                     property_number = VALUES(property_number),
                     asset_name = VALUES(asset_name),
@@ -455,11 +503,9 @@ function logRuleOutput($conn, $assetRow, $evaluation) {
                     age_score = VALUES(age_score),
                     condition_score = VALUES(condition_score),
                     maintenance_score = VALUES(maintenance_score),
-                    downtime_score = VALUES(downtime_score),
                     maintenance_count_12m = VALUES(maintenance_count_12m),
                     repeated_fault_count_12m = VALUES(repeated_fault_count_12m),
                     repair_cost_12m = VALUES(repair_cost_12m),
-                    downtime_hours_12m = VALUES(downtime_hours_12m),
                     condition_rate_id = VALUES(condition_rate_id),
                     status_id = VALUES(status_id),
                     risk_level = VALUES(risk_level),
@@ -578,9 +624,36 @@ function canManageNearEol($userTypeId) {
     return in_array(intval($userTypeId), [1, 2], true);
 }
 
-function getMaintenanceLogs($conn, $limit = 100) {
+function isEndUserRole($userTypeId) {
+    return intval($userTypeId) === 3;
+}
+
+function getMaintenanceLogs($conn, $limit = 100, $userTypeId = 0, $userId = 0) {
     ensureMaintenanceLogTable($conn);
     $limit = max(1, min(300, intval($limit)));
+    $viewerTypeId = intval($userTypeId);
+    $viewerId = intval($userId);
+    $canManage = canManageNearEol($viewerTypeId);
+    $isEndUser = isEndUserRole($viewerTypeId);
+    $whereClause = '';
+
+    if (!$canManage) {
+        if ($isEndUser && $viewerId > 0) {
+            $whereClause = "WHERE (
+                ml.requested_by_user_id = $viewerId
+                OR ml.asset_id IN (
+                    SELECT i.asset_id
+                    FROM issuance i
+                    INNER JOIN accountability_document ad ON i.accountability_document_id = ad.accountability_document_id
+                    WHERE ad.issued_to_user_id = $viewerId
+                      AND i.status_id = 2
+                )
+            )";
+        } else {
+            $whereClause = "WHERE 1=0";
+        }
+    }
+
     $sql = "SELECT ml.maintenance_log_id,
                    ml.asset_id,
                    a.property_number,
@@ -588,39 +661,172 @@ function getMaintenanceLogs($conn, $limit = 100) {
                    ml.maintenance_date,
                    ml.maintenance_type,
                    ml.fault_type,
+                   ml.technician_name,
+                   ml.technician_contact,
                    ml.repair_cost,
                    ml.downtime_hours,
+                   ml.downtime_started_at,
+                   ml.resolved_at,
+                   ml.maintenance_status,
+                   ml.requested_by_user_id,
+                   CONCAT(COALESCE(u.first_name, ''), CASE WHEN u.last_name IS NULL OR u.last_name = '' THEN '' ELSE ' ' END, COALESCE(u.last_name, '')) AS requested_by_name,
+                   ml.work_done,
+                   ml.follow_up_maintenance_date,
                    ml.remarks,
                    ml.created_at
-            FROM asset_maintenance_log ml
-            INNER JOIN asset a ON ml.asset_id = a.asset_id
-            ORDER BY ml.maintenance_date DESC, ml.maintenance_log_id DESC
-            LIMIT $limit";
+             FROM asset_maintenance_log ml
+             INNER JOIN asset a ON ml.asset_id = a.asset_id
+             LEFT JOIN user u ON ml.requested_by_user_id = u.user_id
+             $whereClause
+             ORDER BY ml.maintenance_date DESC, ml.maintenance_log_id DESC
+             LIMIT $limit";
     $res = $conn->query($sql);
     return $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
 }
 
-function getMaintenanceAssetOptions($conn) {
-    $res = $conn->query("SELECT asset_id, property_number, asset_name
-                         FROM asset
-                         ORDER BY asset_name ASC
-                         LIMIT 500");
-    return $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
+function getMaintenanceAssetOptions($conn, $userTypeId = 0, $userId = 0) {
+    $viewerTypeId = intval($userTypeId);
+    $viewerId = intval($userId);
+
+    if (canManageNearEol($viewerTypeId)) {
+        $res = $conn->query("SELECT asset_id, property_number, asset_name
+                             FROM asset
+                             ORDER BY asset_name ASC
+                             LIMIT 500");
+        return $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
+    }
+
+    if (isEndUserRole($viewerTypeId) && $viewerId > 0) {
+        $res = $conn->query("SELECT DISTINCT a.asset_id, a.property_number, a.asset_name
+                             FROM issuance i
+                             INNER JOIN accountability_document ad ON i.accountability_document_id = ad.accountability_document_id
+                             INNER JOIN asset a ON i.asset_id = a.asset_id
+                             WHERE ad.issued_to_user_id = $viewerId
+                               AND i.status_id = 2
+                             ORDER BY a.asset_name ASC
+                             LIMIT 500");
+        return $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
+    }
+
+    return [];
 }
 
-function addMaintenanceLog($conn, $input) {
+function getMaintenanceTechnicianOptions($conn) {
+    if (tableExists($conn, 'technician')) {
+        $resTech = $conn->query("SELECT technician_id AS user_id,
+                                        technician_name AS full_name,
+                                        COALESCE(contact_number, '') AS contact_number,
+                                        'Technician' AS user_type,
+                                        '' AS position
+                                 FROM technician
+                                 ORDER BY technician_name ASC
+                                 LIMIT 500");
+        $techRows = $resTech ? $resTech->fetch_all(MYSQLI_ASSOC) : [];
+        if (!empty($techRows)) return $techRows;
+    }
+
+    if (!tableExists($conn, 'user')) return [];
+
+    $res = $conn->query("SELECT u.user_id,
+                                CONCAT(COALESCE(u.first_name, ''), CASE WHEN u.last_name IS NULL OR u.last_name = '' THEN '' ELSE ' ' END, COALESCE(u.last_name, '')) AS full_name,
+                                u.contact_number,
+                                COALESCE(ut.role, '') AS user_type,
+                                COALESCE(u.position, '') AS position
+                         FROM user u
+                         LEFT JOIN user_type ut ON u.user_type_id = ut.user_type_id
+                         WHERE (
+                             LOWER(COALESCE(ut.role, '')) LIKE '%technician%'
+                             OR LOWER(COALESCE(u.position, '')) LIKE '%technician%'
+                         )
+                         ORDER BY full_name ASC
+                         LIMIT 300");
+    $rows = $res ? $res->fetch_all(MYSQLI_ASSOC) : [];
+    if (!empty($rows)) return $rows;
+
+    $fallback = $conn->query("SELECT u.user_id,
+                                     CONCAT(COALESCE(u.first_name, ''), CASE WHEN u.last_name IS NULL OR u.last_name = '' THEN '' ELSE ' ' END, COALESCE(u.last_name, '')) AS full_name,
+                                     u.contact_number,
+                                     COALESCE(ut.role, '') AS user_type,
+                                     COALESCE(u.position, '') AS position
+                              FROM user u
+                              LEFT JOIN user_type ut ON u.user_type_id = ut.user_type_id
+                              WHERE u.user_type_id <> 3
+                              ORDER BY full_name ASC
+                              LIMIT 300");
+    return $fallback ? $fallback->fetch_all(MYSQLI_ASSOC) : [];
+}
+
+function validateMaintenanceLogInput($input) {
+    $errors = [];
+
+    $assetId = intval($input['asset_id'] ?? 0);
+    if ($assetId <= 0) {
+        $errors['asset_id'] = 'Asset is required.';
+    }
+
+    $issue = trim((string)($input['fault_type'] ?? ''));
+    if ($issue === '') {
+        $errors['fault_type'] = 'Description / issue is required.';
+    } elseif (mb_strlen($issue) > 120) {
+        $errors['fault_type'] = 'Description / issue must be 120 characters or fewer.';
+    }
+
+    $techName = trim((string)($input['technician_name'] ?? ''));
+    if ($techName !== '' && mb_strlen($techName) > 150) {
+        $errors['technician_name'] = 'Technician name must be 150 characters or fewer.';
+    }
+
+    $techContact = trim((string)($input['technician_contact'] ?? ''));
+    if ($techContact !== '') {
+        if (mb_strlen($techContact) > 50) {
+            $errors['technician_contact'] = 'Technician contact must be 50 characters or fewer.';
+        } elseif (!preg_match('/^[0-9+()\\-\\s]{7,50}$/', $techContact)) {
+            $errors['technician_contact'] = 'Technician contact format is invalid.';
+        }
+    }
+
+    $remarks = trim((string)($input['remarks'] ?? ''));
+    if ($remarks !== '' && mb_strlen($remarks) > 1000) {
+        $errors['remarks'] = 'Remarks must be 1000 characters or fewer.';
+    }
+
+    $dateValue = trim((string)($input['maintenance_date'] ?? ''));
+    if ($dateValue !== '') {
+        $dt = DateTime::createFromFormat('Y-m-d', $dateValue);
+        $isValid = $dt && $dt->format('Y-m-d') === $dateValue;
+        if (!$isValid) {
+            $errors['maintenance_date'] = 'Scheduled date must be a valid date.';
+        }
+    }
+
+    return $errors;
+}
+
+function addMaintenanceLog($conn, $input, $requesterUserId = 0, $requesterTypeId = 0) {
     ensureMaintenanceLogTable($conn);
+
+    $errors = validateMaintenanceLogInput($input);
+    if (!empty($errors)) {
+        return ['ok' => false, 'code' => 422, 'message' => 'Please correct the highlighted fields.', 'errors' => $errors];
+    }
 
     $assetId = intval($input['asset_id'] ?? 0);
     $maintenanceDate = trim((string)($input['maintenance_date'] ?? ''));
     $maintenanceType = trim((string)($input['maintenance_type'] ?? ''));
     $faultType = trim((string)($input['fault_type'] ?? ''));
-    $incomingStatus = strtolower(trim((string)($input['maintenance_status'] ?? 'reported')));
-    $allowedStatuses = ['reported', 'ongoing', 'scheduled', 'resolved'];
-    $maintenanceStatus = in_array($incomingStatus, $allowedStatuses, true) ? $incomingStatus : 'reported';
+    $technicianName = trim((string)($input['technician_name'] ?? ''));
+    $technicianContact = trim((string)($input['technician_contact'] ?? ''));
+    $incomingStatus = strtolower(trim((string)($input['maintenance_status'] ?? 'requested')));
+    $allowedStatuses = ['requested', 'reported', 'ongoing', 'scheduled', 'resolved', 'declined'];
+    $maintenanceStatus = in_array($incomingStatus, $allowedStatuses, true) ? $incomingStatus : 'requested';
     $repairCost = floatval($input['repair_cost'] ?? 0);
-    $downtimeHours = floatval($input['downtime_hours'] ?? 0);
     $remarks = trim((string)($input['remarks'] ?? ''));
+    $requestedByUserId = intval($requesterUserId);
+    $requesterTypeId = intval($requesterTypeId);
+
+    if (isEndUserRole($requesterTypeId) || $maintenanceStatus === 'reported') {
+        $maintenanceStatus = 'requested';
+    }
 
     if ($assetId <= 0) {
         return ['ok' => false, 'code' => 400, 'message' => 'Asset is required.'];
@@ -638,15 +844,21 @@ function addMaintenanceLog($conn, $input) {
     $safeDate = $conn->real_escape_string($maintenanceDate);
     $safeType = $conn->real_escape_string($maintenanceType);
     $safeFault = $conn->real_escape_string($faultType);
+    $safeTechnicianName = $conn->real_escape_string($technicianName);
+    $safeTechnicianContact = $conn->real_escape_string($technicianContact);
     $safeStatus = $conn->real_escape_string($maintenanceStatus);
     $safeRemarks = $conn->real_escape_string($remarks);
+    $requesterLiteral = $requestedByUserId > 0 ? (string)$requestedByUserId : "NULL";
     $costLiteral = round(max(0, $repairCost), 2);
-    $downtimeLiteral = round(max(0, $downtimeHours), 2);
+    $safeStartedAt = in_array($maintenanceStatus, ['ongoing'], true)
+        ? "NOW()"
+        : "NULL";
+    $safeResolvedAt = ($maintenanceStatus === 'resolved') ? "NOW()" : "NULL";
 
     $sql = "INSERT INTO asset_maintenance_log
-            (asset_id, maintenance_date, maintenance_type, maintenance_status, fault_type, repair_cost, downtime_hours, remarks)
+            (asset_id, maintenance_date, downtime_started_at, resolved_at, maintenance_type, maintenance_status, fault_type, technician_name, technician_contact, repair_cost, downtime_hours, remarks, requested_by_user_id)
             VALUES
-            ($assetId, '$safeDate', " . ($safeType !== '' ? "'$safeType'" : "NULL") . ", '$safeStatus', " . ($safeFault !== '' ? "'$safeFault'" : "NULL") . ", $costLiteral, $downtimeLiteral, " . ($safeRemarks !== '' ? "'$safeRemarks'" : "NULL") . ")";
+            ($assetId, '$safeDate', $safeStartedAt, $safeResolvedAt, " . ($safeType !== '' ? "'$safeType'" : "NULL") . ", '$safeStatus', " . ($safeFault !== '' ? "'$safeFault'" : "NULL") . ", " . ($safeTechnicianName !== '' ? "'$safeTechnicianName'" : "NULL") . ", " . ($safeTechnicianContact !== '' ? "'$safeTechnicianContact'" : "NULL") . ", $costLiteral, 0, " . ($safeRemarks !== '' ? "'$safeRemarks'" : "NULL") . ", $requesterLiteral)";
 
     if (!$conn->query($sql)) {
         return ['ok' => false, 'code' => 500, 'message' => 'Failed to save maintenance log.'];
@@ -661,6 +873,66 @@ function addMaintenanceLog($conn, $input) {
 }
 
 
+function scheduleMaintenanceRequest($conn, $input) {
+    ensureMaintenanceLogTable($conn);
+
+    $id = intval($input['maintenance_log_id'] ?? 0);
+    $techName = trim((string)($input['technician_name'] ?? ''));
+    $techContact = trim((string)($input['technician_contact'] ?? ''));
+    $scheduledDate = trim((string)($input['scheduled_date'] ?? ''));
+    $remarks = trim((string)($input['remarks'] ?? ''));
+    $errors = [];
+
+    if ($id <= 0) {
+        return ['ok' => false, 'code' => 400, 'message' => 'Invalid maintenance log id.'];
+    }
+    if ($techName === '') $errors['technician_name'] = 'Technician name is required.';
+    if ($techName !== '' && mb_strlen($techName) > 150) $errors['technician_name'] = 'Technician name must be 150 characters or fewer.';
+    if ($techContact !== '') {
+        if (mb_strlen($techContact) > 50) {
+            $errors['technician_contact'] = 'Technician contact must be 50 characters or fewer.';
+        } elseif (!preg_match('/^[0-9+()\\-\\s]{7,50}$/', $techContact)) {
+            $errors['technician_contact'] = 'Technician contact format is invalid.';
+        }
+    }
+    if ($scheduledDate === '') {
+        $errors['scheduled_date'] = 'Scheduled date is required.';
+    } else {
+        $dt = DateTime::createFromFormat('Y-m-d', $scheduledDate);
+        $isValid = $dt && $dt->format('Y-m-d') === $scheduledDate;
+        if (!$isValid) $errors['scheduled_date'] = 'Scheduled date must be a valid date.';
+    }
+    if ($remarks !== '' && mb_strlen($remarks) > 1000) {
+        $errors['remarks'] = 'Remarks must be 1000 characters or fewer.';
+    }
+
+    if (!empty($errors)) {
+        return ['ok' => false, 'code' => 422, 'message' => 'Please correct the highlighted fields.', 'errors' => $errors];
+    }
+
+    $safeTechName = $conn->real_escape_string($techName);
+    $safeTechContact = $conn->real_escape_string($techContact);
+    $safeDate = $conn->real_escape_string($scheduledDate);
+    $safeRemarks = $conn->real_escape_string($remarks);
+    $safeStatus = $conn->real_escape_string('scheduled');
+
+    $ok = $conn->query("UPDATE asset_maintenance_log
+                        SET maintenance_status = '$safeStatus',
+                            maintenance_date = '$safeDate',
+                            technician_name = '$safeTechName',
+                            technician_contact = " . ($safeTechContact !== '' ? "'$safeTechContact'" : "NULL") . ",
+                            remarks = " . ($safeRemarks !== '' ? "'$safeRemarks'" : "NULL") . ",
+                            downtime_started_at = NULL,
+                            resolved_at = NULL
+                        WHERE maintenance_log_id = $id
+                        LIMIT 1");
+    if (!$ok) {
+        return ['ok' => false, 'code' => 500, 'message' => 'Failed to schedule maintenance request.'];
+    }
+
+    return ['ok' => true, 'code' => 200, 'message' => 'Maintenance request scheduled successfully.'];
+}
+
 function updateMaintenanceLogStatus($conn, $logId, $status) {
     ensureMaintenanceLogTable($conn);
 
@@ -670,19 +942,155 @@ function updateMaintenanceLogStatus($conn, $logId, $status) {
     }
 
     $incomingStatus = strtolower(trim((string)$status));
-    $allowedStatuses = ['reported', 'ongoing', 'scheduled', 'resolved'];
+    $allowedStatuses = ['requested', 'reported', 'ongoing', 'scheduled', 'resolved', 'declined'];
     if (!in_array($incomingStatus, $allowedStatuses, true)) {
         return ['ok' => false, 'code' => 400, 'message' => 'Invalid maintenance status.'];
     }
 
+    $rowRes = $conn->query("SELECT maintenance_status, downtime_started_at, COALESCE(downtime_hours, 0) AS downtime_hours
+                            FROM asset_maintenance_log
+                            WHERE maintenance_log_id = $id
+                            LIMIT 1");
+    if (!$rowRes || $rowRes->num_rows === 0) {
+        return ['ok' => false, 'code' => 404, 'message' => 'Maintenance log not found.'];
+    }
+    $row = $rowRes->fetch_assoc();
+    $currentStatus = strtolower(trim((string)($row['maintenance_status'] ?? 'requested')));
+    $currentStart = trim((string)($row['downtime_started_at'] ?? ''));
+    $currentHours = round(max(0, floatval($row['downtime_hours'] ?? 0)), 2);
+
     $safeStatus = $conn->real_escape_string($incomingStatus);
-    $conn->query("UPDATE asset_maintenance_log
-                  SET maintenance_status = '$safeStatus'
-                  WHERE maintenance_log_id = $id
-                  LIMIT 1");
+    if ($incomingStatus === 'resolved') {
+        if ($currentStart !== '') {
+            $startSafe = $conn->real_escape_string($currentStart);
+            $elapsedRes = $conn->query("SELECT GREATEST(0, TIMESTAMPDIFF(SECOND, '$startSafe', NOW())) / 3600 AS elapsed_hours");
+            $elapsedRow = ($elapsedRes && $elapsedRes->num_rows > 0) ? $elapsedRes->fetch_assoc() : ['elapsed_hours' => 0];
+            $elapsedHours = round(max(0, floatval($elapsedRow['elapsed_hours'] ?? 0)), 2);
+            $newTotal = round($currentHours + $elapsedHours, 2);
+
+            $conn->query("UPDATE asset_maintenance_log
+                          SET maintenance_status = '$safeStatus',
+                              downtime_hours = $newTotal,
+                              downtime_started_at = NULL,
+                              resolved_at = NOW()
+                          WHERE maintenance_log_id = $id
+                          LIMIT 1");
+        } else {
+            $conn->query("UPDATE asset_maintenance_log
+                          SET maintenance_status = '$safeStatus',
+                              resolved_at = NOW()
+                          WHERE maintenance_log_id = $id
+                          LIMIT 1");
+        }
+    } elseif ($incomingStatus === 'declined') {
+        $conn->query("UPDATE asset_maintenance_log
+                      SET maintenance_status = '$safeStatus',
+                          downtime_started_at = NULL,
+                          resolved_at = NULL
+                      WHERE maintenance_log_id = $id
+                      LIMIT 1");
+    } else {
+        $setStartNow = ($incomingStatus === 'ongoing') && ($currentStart === '' || $currentStatus === 'resolved' || $currentStatus === 'scheduled' || $currentStatus === 'requested' || $currentStatus === 'reported');
+        $startExpr = $setStartNow ? "NOW()" : "downtime_started_at";
+        $conn->query("UPDATE asset_maintenance_log
+                      SET maintenance_status = '$safeStatus',
+                          downtime_started_at = $startExpr,
+                          resolved_at = NULL
+                      WHERE maintenance_log_id = $id
+                      LIMIT 1");
+    }
 
     return ['ok' => true, 'code' => 200, 'message' => 'Maintenance status updated.'];
 }
+
+function resolveMaintenanceLog($conn, $input) {
+    ensureMaintenanceLogTable($conn);
+
+    $id = intval($input['maintenance_log_id'] ?? 0);
+    $workDone = trim((string)($input['work_done'] ?? ''));
+    $dateResolved = trim((string)($input['date_resolved'] ?? ''));
+    $repairCost = floatval($input['repair_cost'] ?? 0);
+    $followUpDate = trim((string)($input['follow_up_maintenance_date'] ?? ''));
+    $remarks = trim((string)($input['remarks'] ?? ''));
+    $errors = [];
+
+    if ($id <= 0) {
+        return ['ok' => false, 'code' => 400, 'message' => 'Invalid maintenance log id.'];
+    }
+    if ($workDone === '') {
+        $errors['work_done'] = 'Work done is required.';
+    } elseif (mb_strlen($workDone) > 1000) {
+        $errors['work_done'] = 'Work done must be 1000 characters or fewer.';
+    }
+    if ($dateResolved === '') {
+        $dateResolved = date('Y-m-d');
+    } else {
+        $dt = DateTime::createFromFormat('Y-m-d', $dateResolved);
+        $isValid = $dt && $dt->format('Y-m-d') === $dateResolved;
+        if (!$isValid) $errors['date_resolved'] = 'Date resolved must be a valid date.';
+    }
+    if ($followUpDate !== '') {
+        $followDt = DateTime::createFromFormat('Y-m-d', $followUpDate);
+        $isFollowValid = $followDt && $followDt->format('Y-m-d') === $followUpDate;
+        if (!$isFollowValid) $errors['follow_up_maintenance_date'] = 'Follow up maintenance schedule must be a valid date.';
+    }
+    if ($remarks !== '' && mb_strlen($remarks) > 1000) {
+        $errors['remarks'] = 'Remarks must be 1000 characters or fewer.';
+    }
+    if ($repairCost < 0) {
+        $errors['repair_cost'] = 'Cost cannot be negative.';
+    }
+
+    if (!empty($errors)) {
+        return ['ok' => false, 'code' => 422, 'message' => 'Please correct the highlighted fields.', 'errors' => $errors];
+    }
+
+    $safeStatus = $conn->real_escape_string('resolved');
+    $safeWorkDone = $conn->real_escape_string($workDone);
+    $safeDate = $conn->real_escape_string($dateResolved);
+    $safeFollowUp = $conn->real_escape_string($followUpDate);
+    $safeRemarks = $conn->real_escape_string($remarks);
+    $costLiteral = round(max(0, $repairCost), 2);
+
+    $rowRes = $conn->query("SELECT downtime_started_at, COALESCE(downtime_hours, 0) AS downtime_hours
+                            FROM asset_maintenance_log
+                            WHERE maintenance_log_id = $id
+                            LIMIT 1");
+    if (!$rowRes || $rowRes->num_rows === 0) {
+        return ['ok' => false, 'code' => 404, 'message' => 'Maintenance log not found.'];
+    }
+    $row = $rowRes->fetch_assoc();
+    $currentStart = trim((string)($row['downtime_started_at'] ?? ''));
+    $currentHours = round(max(0, floatval($row['downtime_hours'] ?? 0)), 2);
+    $downtimeTotal = $currentHours;
+    if ($currentStart !== '') {
+        $startSafe = $conn->real_escape_string($currentStart);
+        $endSafe = $conn->real_escape_string($safeDate . ' 23:59:59');
+        $elapsedRes = $conn->query("SELECT GREATEST(0, TIMESTAMPDIFF(SECOND, '$startSafe', '$endSafe')) / 3600 AS elapsed_hours");
+        $elapsedRow = ($elapsedRes && $elapsedRes->num_rows > 0) ? $elapsedRes->fetch_assoc() : ['elapsed_hours' => 0];
+        $elapsedHours = round(max(0, floatval($elapsedRow['elapsed_hours'] ?? 0)), 2);
+        $downtimeTotal = round($currentHours + $elapsedHours, 2);
+    }
+
+    $remarksExpr = ($safeRemarks !== '') ? "'$safeRemarks'" : "remarks";
+    $ok = $conn->query("UPDATE asset_maintenance_log
+                        SET maintenance_status = '$safeStatus',
+                            work_done = '$safeWorkDone',
+                            repair_cost = $costLiteral,
+                            follow_up_maintenance_date = " . ($safeFollowUp !== '' ? "'$safeFollowUp'" : "NULL") . ",
+                            remarks = $remarksExpr,
+                            downtime_hours = $downtimeTotal,
+                            downtime_started_at = NULL,
+                            resolved_at = '$safeDate 23:59:59'
+                        WHERE maintenance_log_id = $id
+                        LIMIT 1");
+    if (!$ok) {
+        return ['ok' => false, 'code' => 500, 'message' => 'Failed to resolve maintenance log.'];
+    }
+
+    return ['ok' => true, 'code' => 200, 'message' => 'Maintenance marked as resolved.'];
+}
+
 function deleteMaintenanceLog($conn, $logId) {
     ensureMaintenanceLogTable($conn);
     $id = intval($logId);
@@ -732,15 +1140,16 @@ if ($method === 'GET') {
     }
 
     if ($action === 'maintenance_logs') {
-        if (!$canManage) {
+        if (!$canManage && !isEndUserRole($userTypeId)) {
             http_response_code(403);
-            echo json_encode(['message' => 'Only Admin/Property Custodian can view maintenance logs']);
+            echo json_encode(['message' => 'You are not allowed to view maintenance logs']);
             exit;
         }
         $limit = intval($_GET['limit'] ?? 100);
         echo json_encode([
-            'maintenance_logs' => getMaintenanceLogs($conn, $limit),
-            'maintenance_assets' => getMaintenanceAssetOptions($conn)
+            'maintenance_logs' => getMaintenanceLogs($conn, $limit, $userTypeId, $userId),
+            'maintenance_assets' => getMaintenanceAssetOptions($conn, $userTypeId, $userId),
+            'maintenance_technicians' => $canManage ? getMaintenanceTechnicianOptions($conn) : []
         ]);
         exit;
     }
@@ -779,6 +1188,14 @@ if ($method === 'GET') {
     $ruleSummary = in_array($userTypeId, [1, 2], true) ? getRuleSummary($conn) : null;
     $riskAssets = [];
     if (in_array($userTypeId, [1, 2], true) && tableExists($conn, 'replacement_rule_latest')) {
+        $maintenanceJoin = tableExists($conn, 'asset_maintenance_log')
+            ? "LEFT JOIN (
+                    SELECT asset_id, MAX(maintenance_date) AS last_maintenance_date
+                    FROM asset_maintenance_log
+                    GROUP BY asset_id
+               ) lm ON r.asset_id = lm.asset_id"
+            : "LEFT JOIN (SELECT NULL AS asset_id, NULL AS last_maintenance_date) lm ON 1=0";
+
         $riskRes = $conn->query("SELECT r.asset_id,
                                         r.property_number,
                                         r.asset_name,
@@ -789,15 +1206,14 @@ if ($method === 'GET') {
                                         r.age_score,
                                         r.condition_score,
                                         r.maintenance_score,
-                                        r.downtime_score,
                                         r.maintenance_count_12m,
                                         r.repeated_fault_count_12m,
                                         r.repair_cost_12m,
-                                        r.downtime_hours_12m,
                                         r.risk_level,
                                         r.recommendation,
                                         r.predicted_replacement_year,
                                         r.updated_at,
+                                        lm.last_maintenance_date,
                                         COALESCE(a.unit_value, a.asset_value, 0) AS unit_value,
                                         ac.classification_name,
                                         c.category_name
@@ -805,14 +1221,19 @@ if ($method === 'GET') {
                                  LEFT JOIN asset a ON r.asset_id = a.asset_id
                                  LEFT JOIN asset_classification ac ON a.asset_classification_id = ac.asset_classification_id
                                  LEFT JOIN category c ON ac.category_id = c.category_id
+                                 $maintenanceJoin
                                  WHERE r.risk_level IN ('near_eol', 'replacement_due', 'critical_condition')
                                  ORDER BY r.risk_score DESC, r.life_percent DESC, r.updated_at DESC
                                  LIMIT 100");
         $riskAssets = $riskRes ? $riskRes->fetch_all(MYSQLI_ASSOC) : [];
     }
     $nearEolStats = computeNearEolStats($riskAssets, $thresholds);
-    $maintenanceLogs = $canManage ? getMaintenanceLogs($conn, intval($_GET['maintenance_limit'] ?? 100)) : [];
-    $maintenanceAssets = $canManage ? getMaintenanceAssetOptions($conn) : [];
+    $maintenanceLogs = ($canManage || isEndUserRole($userTypeId))
+        ? getMaintenanceLogs($conn, intval($_GET['maintenance_limit'] ?? 100), $userTypeId, $userId)
+        : [];
+    $maintenanceAssets = ($canManage || isEndUserRole($userTypeId))
+        ? getMaintenanceAssetOptions($conn, $userTypeId, $userId)
+        : [];
 
     echo json_encode([
         'alerts' => $alerts,
@@ -824,7 +1245,8 @@ if ($method === 'GET') {
         'risk_assets' => $riskAssets,
         'near_eol_stats' => $nearEolStats,
         'maintenance_logs' => $maintenanceLogs,
-        'maintenance_assets' => $maintenanceAssets
+        'maintenance_assets' => $maintenanceAssets,
+        'maintenance_technicians' => $canManage ? getMaintenanceTechnicianOptions($conn) : []
     ]);
     exit;
 }
@@ -833,6 +1255,7 @@ if ($method === 'POST') {
     $input = json_decode(file_get_contents('php://input'), true);
     $action = trim((string)($input['action'] ?? ''));
     $canManage = canManageNearEol($userTypeId);
+    $isEndUser = isEndUserRole($userTypeId);
 
     if ($action === 'mark_read') {
         $id = intval($input['notification_id'] ?? 0);
@@ -849,17 +1272,50 @@ if ($method === 'POST') {
 
 
     if ($action === 'add_maintenance_log') {
-        if (!$canManage) {
+        if (!$canManage && !$isEndUser) {
             http_response_code(403);
-            echo json_encode(['message' => 'Only Admin/Property Custodian can add maintenance logs']);
+            echo json_encode(['message' => 'You are not allowed to add maintenance requests/logs']);
             exit;
         }
 
-        $result = addMaintenanceLog($conn, is_array($input) ? $input : []);
+        $result = addMaintenanceLog($conn, is_array($input) ? $input : [], $userId, $userTypeId);
         http_response_code(intval($result['code'] ?? 200));
         echo json_encode([
             'message' => (string)($result['message'] ?? 'Maintenance log saved.'),
-            'maintenance_log_id' => intval($result['maintenance_log_id'] ?? 0)
+            'maintenance_log_id' => intval($result['maintenance_log_id'] ?? 0),
+            'errors' => (isset($result['errors']) && is_array($result['errors'])) ? $result['errors'] : new stdClass()
+        ]);
+        exit;
+    }
+
+    if ($action === 'schedule_maintenance_request') {
+        if (!$canManage) {
+            http_response_code(403);
+            echo json_encode(['message' => 'Only Admin/Property Custodian can schedule maintenance requests']);
+            exit;
+        }
+
+        $result = scheduleMaintenanceRequest($conn, is_array($input) ? $input : []);
+        http_response_code(intval($result['code'] ?? 200));
+        echo json_encode([
+            'message' => (string)($result['message'] ?? 'Maintenance request scheduled.'),
+            'errors' => (isset($result['errors']) && is_array($result['errors'])) ? $result['errors'] : new stdClass()
+        ]);
+        exit;
+    }
+
+    if ($action === 'resolve_maintenance_log') {
+        if (!$canManage) {
+            http_response_code(403);
+            echo json_encode(['message' => 'Only Admin/Property Custodian can resolve maintenance logs']);
+            exit;
+        }
+
+        $result = resolveMaintenanceLog($conn, is_array($input) ? $input : []);
+        http_response_code(intval($result['code'] ?? 200));
+        echo json_encode([
+            'message' => (string)($result['message'] ?? 'Maintenance marked as resolved.'),
+            'errors' => (isset($result['errors']) && is_array($result['errors'])) ? $result['errors'] : new stdClass()
         ]);
         exit;
     }

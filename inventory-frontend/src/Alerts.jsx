@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 
 const API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/alerts.php';
@@ -13,28 +13,48 @@ const formatMoney = (value) => {
   return `PHP ${amount.toLocaleString()}`;
 };
 
-const getUrgency = (asset, thresholds) => {
+const getUrgency = (asset) => {
   const lifePercent = Number(asset?.life_percent || 0);
-  const riskScore = Number(asset?.risk_score || 0);
   const riskLevel = String(asset?.risk_level || '');
 
   if (riskLevel === 'replacement_due') return 'overdue';
   if (riskLevel === 'critical_condition') return 'critical';
   if (riskLevel === 'near_eol') return 'warning';
 
-  if (riskScore >= Number(thresholds.overdue || 85) || lifePercent >= 100) return 'overdue';
-  if (riskScore >= Number(thresholds.critical || 65)) return 'critical';
+  if (lifePercent > 100) return 'overdue';
+  if (lifePercent === 100) return 'critical';
   return 'warning';
 };
 
 const urgencyLabel = { warning: 'Warning', critical: 'Critical', overdue: 'Overdue' };
+const baseLevelLabel = { normal: 'Normal', warning: 'Warning', critical: 'Critical', overdue: 'Overdue' };
+
+const getBaseLifecycleLevel = (lifePercent) => {
+  const percent = Number(lifePercent || 0);
+  if (percent < 80) return 'normal';
+  if (percent < 100) return 'warning';
+  if (percent === 100) return 'critical';
+  return 'overdue';
+};
+
+const getConditionBand = (conditionScore) => {
+  const score = Number(conditionScore || 0);
+  if (score >= 70) return 'Poor';
+  if (score >= 40) return 'Fair';
+  return 'Good';
+};
+
+const formatDateSafe = (value) => {
+  if (!value) return 'N/A';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleDateString();
+};
 
 const Alerts = ({ userType }) => {
   const canManage = userType === 'Admin' || userType === 'Property Custodian';
   const [loading, setLoading] = useState(true);
   const [assets, setAssets] = useState([]);
-  const [thresholds, setThresholds] = useState({ warning: 40, critical: 65, overdue: 85 });
-  const [draftThresholds, setDraftThresholds] = useState({ warning: 40, critical: 65, overdue: 85 });
   const [stats, setStats] = useState({
     warning: 0,
     critical: 0,
@@ -45,7 +65,6 @@ const Alerts = ({ userType }) => {
   });
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState('');
-  const [savingThresholds, setSavingThresholds] = useState(false);
   const [activeTab, setActiveTab] = useState('assets');
   const [assetSearch, setAssetSearch] = useState('');
   const [urgencyFilter, setUrgencyFilter] = useState('all');
@@ -58,13 +77,6 @@ const Alerts = ({ userType }) => {
         withCredentials: true,
         params: autoRun ? { auto_run: 1 } : {}
       });
-      const nextThresholds = {
-        warning: Number(res.data?.thresholds?.warning || 40),
-        critical: Number(res.data?.thresholds?.critical || 65),
-        overdue: Number(res.data?.thresholds?.overdue || 85)
-      };
-      setThresholds(nextThresholds);
-      setDraftThresholds(nextThresholds);
       setAssets(Array.isArray(res.data?.risk_assets) ? res.data.risk_assets : []);
       setStats({
         warning: Number(res.data?.near_eol_stats?.warning || 0),
@@ -99,12 +111,30 @@ const Alerts = ({ userType }) => {
 
   const normalizedAssets = useMemo(
     () =>
-      assets.map((item) => ({
-        ...item,
-        urgency: getUrgency(item, thresholds),
-        life_percent: Number(item?.life_percent || 0)
-      })),
-    [assets, thresholds]
+      assets.map((item) => {
+        const lifePercent = Number(item?.life_percent || 0);
+        const baseLevel = getBaseLifecycleLevel(lifePercent);
+        const urgency = getUrgency(item);
+        const conditionBand = getConditionBand(item?.condition_score);
+        const maintenanceCount = Number(item?.maintenance_count_12m || 0);
+        const lastMaintenanceDate = String(item?.last_maintenance_date || '');
+        const triggeredRules = [];
+
+        if (conditionBand === 'Poor') triggeredRules.push('Poor condition');
+        if (conditionBand === 'Fair' && baseLevel !== 'normal') triggeredRules.push('Fair condition on warning+ asset');
+        if (maintenanceCount >= 3) triggeredRules.push('Frequent repairs (3+ / 12 months)');
+        if (baseLevel !== 'normal' && !lastMaintenanceDate) triggeredRules.push('Maintenance delay / missing maintenance record');
+
+        return {
+          ...item,
+          urgency,
+          base_level: baseLevel,
+          condition_band: conditionBand,
+          triggered_rules: triggeredRules,
+          life_percent: lifePercent
+        };
+      }),
+    [assets]
   );
 
   const filteredAssets = useMemo(() => {
@@ -129,48 +159,11 @@ const Alerts = ({ userType }) => {
     [normalizedAssets]
   );
 
-  const applyThresholds = async () => {
-    const warning = Number(draftThresholds.warning || 0);
-    const critical = Number(draftThresholds.critical || 0);
-    const overdue = Number(draftThresholds.overdue || 0);
-    if (!(warning < critical && critical < overdue)) {
-      setMessageType('error');
-      setMessage('Thresholds must be in ascending order (Warning < Critical < Overdue).');
-      return;
-    }
-
-    setSavingThresholds(true);
-    try {
-      const res = await axios.post(
-        API_URL,
-        { action: 'update_thresholds', thresholds: { warning, critical, overdue } },
-        { withCredentials: true }
-      );
-      const next = {
-        warning: Number(res.data?.thresholds?.warning || warning),
-        critical: Number(res.data?.thresholds?.critical || critical),
-        overdue: Number(res.data?.thresholds?.overdue || overdue)
-      };
-      setThresholds(next);
-      setDraftThresholds(next);
-      setMessageType('success');
-      setMessage(res.data?.message || 'Thresholds updated.');
-      fetchNearEol({ silent: true });
-    } catch (err) {
-      setMessageType('error');
-      setMessage(err?.response?.data?.message || 'Failed to update thresholds.');
-    } finally {
-      setSavingThresholds(false);
-    }
-  };
-
-  const handleCancelThresholds = () => setDraftThresholds({ ...thresholds });
-
   return (
     <div className="app-container near-eol-page">
       <div className="near-eol-header">
         <h1><i className="fas fa-exclamation-triangle"></i> Near End-of-Life</h1>
-        <p>Monitor asset lifecycle, manage extensions, replacements, and disposal planning.</p>
+        <p>Rule-based lifecycle monitoring for extension planning and replacement prioritization.</p>
       </div>
 
       {message && (
@@ -183,17 +176,17 @@ const Alerts = ({ userType }) => {
         <article className="near-eol-kpi warning">
           <span>Warning</span>
           <strong>{stats.warning}</strong>
-          <small>&gt;={thresholds.warning}%</small>
+          <small>Lifecycle 80% to 99%</small>
         </article>
         <article className="near-eol-kpi critical">
           <span>Critical</span>
           <strong>{stats.critical}</strong>
-          <small>&gt;={thresholds.critical}%</small>
+          <small>Lifecycle = 100%</small>
         </article>
         <article className="near-eol-kpi overdue">
           <span>Overdue</span>
           <strong>{stats.overdue}</strong>
-          <small>&gt;={thresholds.overdue}%</small>
+          <small>Lifecycle &gt; 100%</small>
         </article>
         <article className="near-eol-kpi value">
           <span>Est. Replacement Value</span>
@@ -214,51 +207,22 @@ const Alerts = ({ userType }) => {
 
       <section className="near-eol-panel">
         <div className="near-eol-panel-header">
-          <h3><i className="fas fa-cog"></i> Risk Threshold Settings</h3>
-          <p>
-            Warning Score &gt;={thresholds.warning}% - Critical Score &gt;={thresholds.critical}% - Overdue Score &gt;={thresholds.overdue}%
-          </p>
+          <h3><i className="fas fa-cog"></i> Rule-Based Lifecycle Logic</h3>
+          <p>Final risk is computed from lifecycle usage, then escalated by condition, repair frequency, and maintenance delay.</p>
         </div>
-        <div className="near-eol-threshold-row">
-          <label>
-            <span>Warning Risk Score (%)</span>
-            <input
-              type="number"
-              min="1"
-              max="100"
-              value={draftThresholds.warning}
-              onChange={(e) => setDraftThresholds((prev) => ({ ...prev, warning: Number(e.target.value || 0) }))}
-              disabled={!canManage || savingThresholds}
-            />
-          </label>
-          <label>
-            <span>Critical Risk Score (%)</span>
-            <input
-              type="number"
-              min="1"
-              max="100"
-              value={draftThresholds.critical}
-              onChange={(e) => setDraftThresholds((prev) => ({ ...prev, critical: Number(e.target.value || 0) }))}
-              disabled={!canManage || savingThresholds}
-            />
-          </label>
-          <label>
-            <span>Overdue Risk Score (%)</span>
-            <input
-              type="number"
-              min="1"
-              max="100"
-              value={draftThresholds.overdue}
-              onChange={(e) => setDraftThresholds((prev) => ({ ...prev, overdue: Number(e.target.value || 0) }))}
-              disabled={!canManage || savingThresholds}
-            />
-          </label>
-          <button type="button" className="btn btn-blue" onClick={applyThresholds} disabled={!canManage || savingThresholds}>
-            {savingThresholds ? 'Applying...' : 'Apply'}
-          </button>
-          <button type="button" className="btn-reset-light" onClick={handleCancelThresholds} disabled={!canManage || savingThresholds}>
-            Cancel
-          </button>
+        <div className="near-eol-rule-grid">
+          <article className="near-eol-rule-card">
+            <h4>Base Lifecycle Status</h4>
+            <p>Normal: &lt;80% | Warning: 80-99% | Critical: =100% | Overdue: &gt;100%</p>
+          </article>
+          <article className="near-eol-rule-card">
+            <h4>Escalation Rules</h4>
+            <p>Poor condition +1 | Fair condition +1 (if warning+) | 3+ repairs in 12 months +1 | No maintenance for &gt;12 months +1</p>
+          </article>
+          <article className="near-eol-rule-card">
+            <h4>Final Risk Levels</h4>
+            <p>Normal, Warning, Critical, Overdue (capped at Overdue)</p>
+          </article>
         </div>
       </section>
 
@@ -323,9 +287,13 @@ const Alerts = ({ userType }) => {
                         <span style={{ width: `${Math.min(percent, 100)}%` }}></span>
                       </div>
                       <div className="near-eol-item-foot">
-                        <small>{item.category_name || 'Uncategorized'} | Score {Math.round(Number(item.risk_score || 0))}</small>
+                        <small>{item.category_name || 'Uncategorized'} | Base: {baseLevelLabel[item.base_level] || 'Normal'} | Final: {urgencyLabel[urgency]}</small>
                         <strong>{Math.round(percent)}%</strong>
                       </div>
+                      <small className="near-eol-rule-meta">
+                        Condition: {item.condition_band} | Repairs (12m): {Number(item.maintenance_count_12m || 0)} | Last Maintenance: {formatDateSafe(item.last_maintenance_date)}
+                        {item.triggered_rules?.length ? ` - Escalations: ${item.triggered_rules.join('; ')}` : ' - Escalations: none'}
+                      </small>
                     </article>
                   );
                 })}

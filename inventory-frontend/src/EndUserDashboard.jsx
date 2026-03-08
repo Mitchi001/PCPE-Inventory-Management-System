@@ -2,6 +2,7 @@ import { useState, useEffect, useImperativeHandle, forwardRef } from 'react';
 import axios from 'axios';
 import Messages from './Messages';
 import Alerts from './Alerts';
+import Maintenance from './Maintenance';
 
 const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, ref) => {
   const [issuedAssets, setIssuedAssets] = useState([]);
@@ -35,6 +36,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, re
   const tabHeaderConfig = {
     overview: { icon: 'fas fa-home', title: 'Faculty Dashboard' },
     assets: { icon: 'fas fa-boxes', title: 'My Assets' },
+    maintenance: { icon: 'fas fa-tools', title: 'Maintenance Requests' },
     messages: { icon: 'fas fa-comments', title: 'Messages' },
     alerts: { icon: 'fas fa-exclamation-triangle', title: 'Near End-of-Life' },
     profile: { icon: 'fas fa-user-circle', title: 'My Profile' }
@@ -337,7 +339,6 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, re
       percent: issuedAssets.length > 0 ? Math.round((poorCount / issuedAssets.length) * 100) : 0
     }
   ];
-
   return (
     <div className="dashboard-layout">
       {/* SIDEBAR */}
@@ -375,6 +376,15 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, re
               title="My Assets"
             >
               <i className="fas fa-boxes"></i> <span className="enduser-nav-text">My Assets</span>
+            </button>
+          </li>
+          <li>
+            <button
+              className={activeTab === 'maintenance' ? 'active' : ''}
+              onClick={() => setActiveTab('maintenance')}
+              title="Maintenance Requests"
+            >
+              <i className="fas fa-tools"></i> <span className="enduser-nav-text">Maintenance</span>
             </button>
           </li>
           <li>
@@ -440,7 +450,6 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, re
                 </div>
               ))}
             </div>
-
             <div className="split-view faculty-overview-grid">
               <div className="panel">
                 <h3>Notifications</h3>
@@ -617,6 +626,10 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, re
 
       {activeTab === 'messages' && (
         <Messages />
+      )}
+
+      {activeTab === 'maintenance' && (
+        <Maintenance userType={userInfo?.user_type} />
       )}
 
       {/* Profile Tab */}

@@ -12,6 +12,16 @@ if (!isset($_SESSION['user_id']) || intval($_SESSION['user_type_id'] ?? 0) !== 1
 $method = $_SERVER['REQUEST_METHOD'];
 $input = json_decode(file_get_contents('php://input'), true);
 
+function ensureTechnicianTable($conn) {
+    $conn->query("CREATE TABLE IF NOT EXISTS technician (
+                    technician_id INT AUTO_INCREMENT PRIMARY KEY,
+                    technician_name VARCHAR(150) NOT NULL,
+                    contact_number VARCHAR(50) NULL,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_technician_name (technician_name)
+                  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+}
+
 function nullableInt($value) {
     if (!isset($value) || $value === '' || $value === null) {
         return "NULL";
@@ -95,11 +105,13 @@ $typeConfig = [
     'office' => ['table' => 'office', 'pk' => 'office_id'],
     'category' => ['table' => 'category', 'pk' => 'category_id'],
     'classification' => ['table' => 'asset_classification', 'pk' => 'asset_classification_id'],
-    'supplier' => ['table' => 'supplier', 'pk' => 'supplier_id']
+    'supplier' => ['table' => 'supplier', 'pk' => 'supplier_id'],
+    'technician' => ['table' => 'technician', 'pk' => 'technician_id']
 ];
 
 // --- GET: Fetch Data based on 'type' parameter ---
 if ($method === 'GET') {
+    ensureTechnicianTable($conn);
     $type = isset($_GET['type']) ? $_GET['type'] : '';
     $data = [];
 
@@ -132,6 +144,10 @@ if ($method === 'GET') {
         $sql = "SELECT user_id, first_name, last_name
                 FROM user
                 ORDER BY last_name ASC, first_name ASC";
+    } elseif ($type === 'technician') {
+        $sql = "SELECT technician_id, technician_name, contact_number
+                FROM technician
+                ORDER BY technician_name ASC";
     }
 
     if (isset($sql)) {
@@ -151,6 +167,7 @@ if ($method === 'GET') {
 
 // --- POST: Add or Delete ---
 if ($method === 'POST') {
+    ensureTechnicianTable($conn);
     $action = isset($input['action']) ? $input['action'] : '';
     $type = isset($input['type']) ? $input['type'] : '';
 
@@ -190,6 +207,11 @@ if ($method === 'POST') {
             $address = $conn->real_escape_string(isset($input['address']) ? $input['address'] : '');
             $contact = $conn->real_escape_string(isset($input['contact_number']) ? $input['contact_number'] : '');
             $conn->query("INSERT INTO supplier (supplier_name, address, contact_number) VALUES ('$name', '$address', '$contact')");
+        }
+        elseif ($type === 'technician') {
+            $name = $conn->real_escape_string($input['name']);
+            $contact = $conn->real_escape_string(isset($input['contact_number']) ? $input['contact_number'] : '');
+            $conn->query("INSERT INTO technician (technician_name, contact_number) VALUES ('$name', '$contact')");
         }
 
         if ($conn->error) {
@@ -242,6 +264,11 @@ if ($method === 'POST') {
             $address = $conn->real_escape_string(isset($input['address']) ? $input['address'] : '');
             $contact = $conn->real_escape_string(isset($input['contact_number']) ? $input['contact_number'] : '');
             $conn->query("UPDATE supplier SET supplier_name='$name', address='$address', contact_number='$contact' WHERE supplier_id=$id");
+        }
+        elseif ($type === 'technician') {
+            $name = $conn->real_escape_string($input['name']);
+            $contact = $conn->real_escape_string(isset($input['contact_number']) ? $input['contact_number'] : '');
+            $conn->query("UPDATE technician SET technician_name='$name', contact_number='$contact' WHERE technician_id=$id");
         } else {
             http_response_code(400);
             echo json_encode(["message" => "Invalid type"]);
