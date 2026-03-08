@@ -1,0 +1,520 @@
+import { useState, useEffect } from 'react';
+import axios from 'axios';
+
+const DataManagement = () => {
+  // We no longer need 'currentView' because everything happens on the overview
+  const [data, setData] = useState({
+    department: [],
+    office: [],
+    category: [],
+    classification: [],
+    supplier: [],
+    user: []
+  });
+  
+  const [categories, setCategories] = useState([]); // Specifically for the dropdown
+  
+  // Modal State
+  const [modalOpen, setModalOpen] = useState(false);
+  const [activeType, setActiveType] = useState(''); // 'department', 'office', etc.
+  const [editingId, setEditingId] = useState(null);
+  const [newItem, setNewItem] = useState({
+    name: '',
+    category_code: '',
+    category_id: '',
+    department_id: '',
+    department_head: '',
+    department_head_display: '',
+    head_of_office: '',
+    head_of_office_display: '',
+    standard_useful_life: '',
+    address: '',
+    contact_number: ''
+  });
+
+  const API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/data_management.php';
+  const API_CONFIG = { withCredentials: true };
+
+  useEffect(() => {
+    refreshAllData();
+  }, []);
+
+  const refreshAllData = async () => {
+    const types = ['department', 'office', 'category', 'classification', 'supplier', 'user'];
+    const newData = {};
+    
+    for (const type of types) {
+        try {
+            const res = await axios.get(`${API_URL}?type=${type}`, API_CONFIG);
+            newData[type] = Array.isArray(res.data) ? res.data : [];
+        } catch (e) { newData[type] = []; }
+    }
+    setData(newData);
+    
+    // Also set categories for dropdown usage
+    if (newData.category) setCategories(newData.category);
+  };
+
+  const openAddModal = (type) => {
+    setActiveType(type);
+    setEditingId(null);
+    setNewItem({
+      name: '',
+      category_code: '',
+      category_id: '',
+      department_id: '',
+      department_head: '',
+      department_head_display: '',
+      head_of_office: '',
+      head_of_office_display: '',
+      standard_useful_life: '',
+      address: '',
+      contact_number: ''
+    });
+    setModalOpen(true);
+  };
+
+  const getUserDisplay = (userId, firstName, lastName) => {
+    if (!userId) return '';
+    if (firstName || lastName) {
+      return `${lastName || ''}, ${firstName || ''} (ID:${userId})`.trim();
+    }
+    const found = data.user.find(u => String(u.user_id) === String(userId));
+    return found ? `${found.last_name || ''}, ${found.first_name || ''} (ID:${found.user_id})` : '';
+  };
+
+  const parseUserIdFromDisplay = (value) => {
+    const match = String(value || '').match(/\(ID:\s*(\d+)\)$/i);
+    return match ? match[1] : '';
+  };
+
+  const openEditModal = (type, item) => {
+    setActiveType(type);
+
+    if (type === 'department') {
+      setEditingId(item.department_id);
+      setNewItem({
+        name: item.department_name || '',
+        category_code: '',
+        category_id: '',
+        department_id: '',
+        department_head: item.department_head || '',
+        department_head_display: getUserDisplay(item.department_head, item.first_name, item.last_name),
+        head_of_office: '',
+        head_of_office_display: '',
+        standard_useful_life: '',
+        address: '',
+        contact_number: ''
+      });
+    } else if (type === 'office') {
+      setEditingId(item.office_id);
+      setNewItem({
+        name: item.office_name || '',
+        category_code: '',
+        category_id: '',
+        department_id: item.department_id || '',
+        department_head: '',
+        department_head_display: '',
+        head_of_office: item.head_of_office || '',
+        head_of_office_display: getUserDisplay(item.head_of_office, item.first_name, item.last_name),
+        standard_useful_life: '',
+        address: '',
+        contact_number: ''
+      });
+    } else if (type === 'category') {
+      setEditingId(item.category_id);
+      setNewItem({
+        name: item.category_name || '',
+        category_code: item.category_code || '',
+        category_id: '',
+        department_id: '',
+        department_head: '',
+        department_head_display: '',
+        head_of_office: '',
+        head_of_office_display: '',
+        standard_useful_life: '',
+        address: '',
+        contact_number: ''
+      });
+    } else if (type === 'classification') {
+      setEditingId(item.asset_classification_id);
+      setNewItem({
+        name: item.classification_name || '',
+        category_code: '',
+        category_id: item.category_id || '',
+        department_id: '',
+        department_head: '',
+        department_head_display: '',
+        head_of_office: '',
+        head_of_office_display: '',
+        standard_useful_life: item.standard_useful_life || '',
+        address: '',
+        contact_number: ''
+      });
+    } else if (type === 'supplier') {
+      setEditingId(item.supplier_id);
+      setNewItem({
+        name: item.supplier_name || '',
+        category_code: '',
+        category_id: '',
+        department_id: '',
+        department_head: '',
+        department_head_display: '',
+        head_of_office: '',
+        head_of_office_display: '',
+        standard_useful_life: '',
+        address: item.address || '',
+        contact_number: item.contact_number || ''
+      });
+    }
+
+    setModalOpen(true);
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if(!newItem.name) return;
+
+    try {
+      await axios.post(API_URL, { 
+        action: editingId ? 'update' : 'add', 
+        type: activeType, 
+        id: editingId,
+        name: newItem.name, 
+        category_code: newItem.category_code,
+        category_id: newItem.category_id,
+        department_id: newItem.department_id,
+        department_head: newItem.department_head,
+        head_of_office: newItem.head_of_office,
+        standard_useful_life: newItem.standard_useful_life,
+        address: newItem.address,
+        contact_number: newItem.contact_number
+      }, API_CONFIG);
+      setModalOpen(false);
+      setEditingId(null);
+      refreshAllData(); // Reload tables
+      alert(editingId ? 'Updated successfully!' : 'Added successfully!');
+    } catch (err) { alert('Error adding item'); }
+  };
+
+  const handleDelete = async (id, type) => {
+    if(!confirm('Are you sure you want to delete this?')) return;
+    try {
+      await axios.post(API_URL, { action: 'delete', type: type, id: id }, API_CONFIG);
+      refreshAllData();
+    } catch (err) { alert('Delete failed'); }
+  };
+
+  return (
+    <div className="app-container">
+      <div className="page-header-row">
+        <h2 className="page-title"><i className="fas fa-database"></i> System Data Management</h2>
+      </div>
+
+      <div className="dm-grid-layout">
+        
+        {/* 1. DEPARTMENTS */}
+        <div className="dm-card">
+            <div className="dm-header">
+                <h3>Departments</h3>
+                <button className="btn-add-mini" onClick={() => openAddModal('department')}>+ Add</button>
+            </div>
+            <div className="dm-scroll-area">
+                <table className="dm-table">
+                    <thead><tr><th>Department Name</th><th>Head</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {data.department.map(item => (
+                            <tr key={item.department_id}>
+                                <td>{item.department_name}</td>
+                                <td>{(item.first_name || item.last_name) ? `${item.first_name || ''} ${item.last_name || ''}`.trim() : '--'}</td>
+                                <td>
+                                    <button className="btn-action-icon edit" onClick={() => openEditModal('department', item)}><i className="fas fa-edit"></i></button>
+                                    <button className="btn-action-icon delete" onClick={() => handleDelete(item.department_id, 'department')}><i className="fas fa-trash"></i></button>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {/* 2. OFFICES */}
+        <div className="dm-card">
+            <div className="dm-header">
+                <h3>Offices / Units</h3>
+                <button className="btn-add-mini" onClick={() => openAddModal('office')}>+ Add</button>
+            </div>
+            <div className="dm-scroll-area">
+                <table className="dm-table">
+                    <thead><tr><th>Office Name</th><th>Head</th><th>Department</th><th>Action</th></tr></thead>
+                    <tbody>
+                         {data.office.map(item => (
+                            <tr key={item.office_id}>
+                                <td>{item.office_name}</td>
+                                <td>{(item.first_name || item.last_name) ? `${item.first_name || ''} ${item.last_name || ''}`.trim() : '--'}</td>
+                                <td className="text-blue">{item.department_name || 'Independent'}</td>
+                                <td>
+                                    <button className="btn-action-icon edit" onClick={() => openEditModal('office', item)}><i className="fas fa-edit"></i></button>
+                                    <button className="btn-action-icon delete" onClick={() => handleDelete(item.office_id, 'office')}><i className="fas fa-trash"></i></button>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {/* 3. ASSET CATEGORIES */}
+        <div className="dm-card">
+            <div className="dm-header">
+                <h3>Asset Categories</h3>
+                <button className="btn-add-mini" onClick={() => openAddModal('category')}>+ Add</button>
+            </div>
+            <div className="dm-scroll-area">
+                <table className="dm-table">
+                    <thead><tr><th>Name</th><th>Code</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {data.category.map(item => (
+                            <tr key={item.category_id}>
+                                <td>{item.category_name}</td>
+                                <td>{item.category_code || '-'}</td>
+                                <td>
+                                    <button className="btn-action-icon edit" onClick={() => openEditModal('category', item)}><i className="fas fa-edit"></i></button>
+                                    <button className="btn-action-icon delete" onClick={() => handleDelete(item.category_id, 'category')}><i className="fas fa-trash"></i></button>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {/* 4. ASSET CLASSIFICATIONS */}
+        <div className="dm-card">
+            <div className="dm-header">
+                <h3>Asset Classifications</h3>
+                <button className="btn-add-mini" onClick={() => openAddModal('classification')}>+ Add</button>
+            </div>
+            <div className="dm-scroll-area">
+                <table className="dm-table">
+                    <thead><tr><th>Name</th><th>Life</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {data.classification.map(item => (
+                            <tr key={item.asset_classification_id}>
+                                <td>
+                                    <div style={{fontWeight:'bold'}}>{item.classification_name}</div>
+                                    <div style={{fontSize:'11px', color:'#888'}}>{item.category_name || 'General'}</div>
+                                </td>
+                                <td>{item.standard_useful_life ? `${item.standard_useful_life} yrs` : '-'}</td>
+                                <td>
+                                    <button className="btn-action-icon edit" onClick={() => openEditModal('classification', item)}><i className="fas fa-edit"></i></button>
+                                    <button className="btn-action-icon delete" onClick={() => handleDelete(item.asset_classification_id, 'classification')}><i className="fas fa-trash"></i></button>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {/* 5. REGISTERED SUPPLIERS */}
+        <div className="dm-card full-width">
+            <div className="dm-header">
+                <h3>Registered Suppliers</h3>
+                <button className="btn-add-mini" onClick={() => openAddModal('supplier')}>+ Add</button>
+            </div>
+            <div className="dm-scroll-area">
+                <table className="dm-table">
+                    <thead><tr><th>Supplier Name</th><th>Address</th><th>Contact</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {data.supplier.map(item => (
+                            <tr key={item.supplier_id}>
+                                <td>{item.supplier_name}</td>
+                                <td>{item.address || '-'}</td>
+                                <td>{item.contact_number || '-'}</td>
+                                <td>
+                                    <button className="btn-action-icon edit" onClick={() => openEditModal('supplier', item)}><i className="fas fa-edit"></i></button>
+                                    <button className="btn-action-icon delete" onClick={() => handleDelete(item.supplier_id, 'supplier')}><i className="fas fa-trash"></i></button>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+      </div>
+
+      {/* --- REUSABLE ADD MODAL --- */}
+      {modalOpen && (
+        <div className="modal-overlay">
+            <div className="modal-card">
+                <div className="modal-header">
+                    {/* Dynamic Title */}
+                    <h3 style={{textTransform: 'capitalize'}}>{editingId ? `Edit ${activeType}` : `Add New ${activeType}`}</h3>
+                    <button onClick={() => setModalOpen(false)} className="close-btn">&times;</button>
+                </div>
+                <form onSubmit={handleSave} className="modal-body">
+                    
+                    <div className="form-group">
+                        <label>Name <span className="text-red">*</span></label>
+                        <input 
+                            type="text" 
+                            className="form-control" 
+                            placeholder={`Enter ${activeType} name...`} 
+                            value={newItem.name} 
+                            onChange={e => setNewItem({...newItem, name: e.target.value})} 
+                            required 
+                            autoFocus 
+                        />
+                    </div>
+
+                    {/* Show Dropdown ONLY if adding a Classification */}
+                    {activeType === 'classification' && (
+                        <>
+                            <div className="form-group">
+                                <label>Under Category <span className="text-red">*</span></label>
+                                <select 
+                                    className="form-control" 
+                                    value={newItem.category_id} 
+                                    onChange={e => setNewItem({...newItem, category_id: e.target.value})} 
+                                    required
+                                >
+                                    <option value="">-- Select Category --</option>
+                                    {categories.map(c => (
+                                        <option key={c.category_id} value={c.category_id}>{c.category_name}</option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div className="form-group">
+                                <label>Useful Life (Years)</label>
+                                <input
+                                    type="number"
+                                    className="form-control"
+                                    min="1"
+                                    value={newItem.standard_useful_life}
+                                    onChange={e => setNewItem({...newItem, standard_useful_life: e.target.value})}
+                                />
+                            </div>
+                        </>
+                    )}
+
+                    {activeType === 'category' && (
+                        <div className="form-group">
+                            <label>Category Code</label>
+                            <input
+                                type="text"
+                                className="form-control"
+                                placeholder="e.g. ICT"
+                                value={newItem.category_code}
+                                onChange={e => setNewItem({...newItem, category_code: e.target.value})}
+                            />
+                        </div>
+                    )}
+
+                    {activeType === 'office' && (
+                        <>
+                            <div className="form-group">
+                                <label>Head of Office (Optional)</label>
+                                <input
+                                    type="text"
+                                    className="form-control"
+                                    list="office-head-list"
+                                    placeholder="Type name to see recommendations..."
+                                    value={newItem.head_of_office_display}
+                                    onChange={e => {
+                                        const display = e.target.value;
+                                        setNewItem({
+                                            ...newItem,
+                                            head_of_office_display: display,
+                                            head_of_office: parseUserIdFromDisplay(display)
+                                        });
+                                    }}
+                                />
+                                <datalist id="office-head-list">
+                                    {data.user.map(u => (
+                                        <option key={u.user_id} value={`${u.last_name || ''}, ${u.first_name || ''} (ID:${u.user_id})`} />
+                                    ))}
+                                </datalist>
+                            </div>
+                            <div className="form-group">
+                                <label>Department (Optional)</label>
+                                <select
+                                    className="form-control"
+                                    value={newItem.department_id}
+                                    onChange={e => setNewItem({...newItem, department_id: e.target.value})}
+                                >
+                                    <option value="">-- Independent Office --</option>
+                                    {data.department.map(d => (
+                                        <option key={d.department_id} value={d.department_id}>{d.department_name}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        </>
+                    )}
+
+                    {activeType === 'department' && (
+                        <div className="form-group">
+                            <label>Department Head (Optional)</label>
+                            <input
+                                type="text"
+                                className="form-control"
+                                list="department-head-list"
+                                placeholder="Type name to see recommendations..."
+                                value={newItem.department_head_display}
+                                onChange={e => {
+                                    const display = e.target.value;
+                                    setNewItem({
+                                        ...newItem,
+                                        department_head_display: display,
+                                        department_head: parseUserIdFromDisplay(display)
+                                    });
+                                }}
+                            />
+                            <datalist id="department-head-list">
+                                {data.user.map(u => (
+                                    <option key={u.user_id} value={`${u.last_name || ''}, ${u.first_name || ''} (ID:${u.user_id})`} />
+                                ))}
+                            </datalist>
+                        </div>
+                    )}
+
+                    {activeType === 'supplier' && (
+                        <>
+                            <div className="form-group">
+                                <label>Address</label>
+                                <input
+                                    type="text"
+                                    className="form-control"
+                                    placeholder="Supplier address"
+                                    value={newItem.address}
+                                    onChange={e => setNewItem({...newItem, address: e.target.value})}
+                                />
+                            </div>
+                            <div className="form-group">
+                                <label>Contact Number</label>
+                                <input
+                                    type="text"
+                                    className="form-control"
+                                    placeholder="Supplier contact number"
+                                    value={newItem.contact_number}
+                                    onChange={e => setNewItem({...newItem, contact_number: e.target.value})}
+                                />
+                            </div>
+                        </>
+                    )}
+
+                    <div className="modal-footer">
+                        <button type="button" onClick={() => setModalOpen(false)} className="btn btn-gray">Cancel</button>
+                        <button type="submit" className="btn btn-green">{editingId ? 'Update' : 'Save'}</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+      )}
+
+    </div>
+  );
+};
+
+export default DataManagement;

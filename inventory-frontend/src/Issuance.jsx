@@ -1,0 +1,590 @@
+import { useState, useEffect } from 'react';
+import axios from 'axios';
+
+const Issuance = () => {
+  const [activeTab, setActiveTab] = useState('issued'); // 'issued' or 'available'
+  const [data, setData] = useState({ issued: [], available: [], users: [], condition_rates: [], classifications: [] });
+  const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  
+  // Modal States
+  const [modalType, setModalType] = useState(null); // 'issue', 'issue_bulk', 'return', 'transfer'
+  const [selectedAsset, setSelectedAsset] = useState(null);
+  const [selectedAssetIds, setSelectedAssetIds] = useState([]);
+  const [formData, setFormData] = useState({
+    user_id: '',
+    remarks: '',
+    reference_type: 'PAR',
+    accountability_reference_number: '',
+    accountability_reference_number_ics: '',
+    accountability_reference_number_par: '',
+    accountability_reference_number_transfer: '',
+    issued_condition_rate_id: ''
+  });
+  const [referenceLoading, setReferenceLoading] = useState({
+    single: false,
+    ics: false,
+    par: false
+  });
+  const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
+
+  const API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/issuance.php';
+  const getReferenceTypeFromValue = (assetValue) => {
+    const numericValue = parseFloat(assetValue);
+    if (!Number.isFinite(numericValue)) return 'PAR';
+    return numericValue < 50000 ? 'ICS' : 'PAR';
+  };
+  const resetFormData = () => ({
+    user_id: '',
+    remarks: '',
+    reference_type: 'PAR',
+    accountability_reference_number: '',
+    accountability_reference_number_ics: '',
+    accountability_reference_number_par: '',
+    accountability_reference_number_transfer: '',
+    issued_condition_rate_id: ''
+  });
+
+  const fetchData = async () => {
+    try {
+      const response = await axios.get(API_URL, { withCredentials: true });
+      if(response.data) setData(response.data);
+    } catch (error) {
+      console.error("API Error:", error);
+    }
+  };
+
+  useEffect(() => { fetchData(); }, []);
+  useEffect(() => {
+    if (activeTab !== 'available') {
+      setSelectedAssetIds([]);
+    }
+  }, [activeTab]);
+  useEffect(() => {
+    if (!toast.show) return undefined;
+    const timer = setTimeout(() => {
+      setToast(prev => ({ ...prev, show: false }));
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [toast.show]);
+
+  const showToast = (message, type = 'success') => {
+    setToast({ show: true, message, type });
+  };
+
+  const generateReference = async (referenceType, userId) => {
+    if (!userId) return '';
+    const response = await axios.get(API_URL, {
+      withCredentials: true,
+      params: {
+        mode: 'generate_reference',
+        reference_type: referenceType,
+        user_id: userId
+      }
+    });
+    return response.data?.accountability_reference_number || '';
+  };
+
+  const handleIssueUserChange = async (userIdRaw) => {
+    const userId = String(userIdRaw || '');
+    if (modalType === 'issue') {
+      setFormData((prev) => ({ ...prev, user_id: userId, accountability_reference_number: '' }));
+      if (!userId) return;
+      setReferenceLoading((prev) => ({ ...prev, single: true }));
+      try {
+        const generated = await generateReference(formData.reference_type || 'PAR', userId);
+        setFormData((prev) => ({ ...prev, user_id: userId, accountability_reference_number: generated }));
+      } catch (error) {
+        setFormData((prev) => ({ ...prev, user_id: userId, accountability_reference_number: '' }));
+      } finally {
+        setReferenceLoading((prev) => ({ ...prev, single: false }));
+      }
+      return;
+    }
+
+    if (modalType === 'issue_bulk') {
+      setFormData((prev) => ({
+        ...prev,
+        user_id: userId,
+        accountability_reference_number_ics: '',
+        accountability_reference_number_par: ''
+      }));
+      if (!userId) return;
+      try {
+        if (selectedIcsCount > 0) {
+          setReferenceLoading((prev) => ({ ...prev, ics: true }));
+          const icsRef = await generateReference('ICS', userId);
+          setFormData((prev) => ({ ...prev, user_id: userId, accountability_reference_number_ics: icsRef }));
+        }
+        if (selectedParCount > 0) {
+          setReferenceLoading((prev) => ({ ...prev, par: true }));
+          const parRef = await generateReference('PAR', userId);
+          setFormData((prev) => ({ ...prev, user_id: userId, accountability_reference_number_par: parRef }));
+        }
+      } catch (error) {
+        setFormData((prev) => ({
+          ...prev,
+          user_id: userId,
+          accountability_reference_number_ics: selectedIcsCount > 0 ? '' : prev.accountability_reference_number_ics,
+          accountability_reference_number_par: selectedParCount > 0 ? '' : prev.accountability_reference_number_par
+        }));
+      } finally {
+        setReferenceLoading((prev) => ({ ...prev, ics: false, par: false }));
+      }
+    }
+  };
+
+  // Filter Logic
+  const getFilteredList = () => {
+    const list = activeTab === 'issued' ? data.issued : data.available;
+    if (!list) return [];
+
+    return list.filter(item => {
+      const matchSearch = (item.asset_name || '').toLowerCase().includes(search.toLowerCase()) || 
+                          (item.property_number || '').toLowerCase().includes(search.toLowerCase());
+      // Add category logic if your API returns category_id
+      const matchCategory = categoryFilter ? item.asset_classification_id == categoryFilter : true; 
+      
+      return matchSearch && matchCategory;
+    });
+  };
+
+  const filteredList = getFilteredList();
+  const classificationById = (data.classifications || []).reduce((acc, row) => {
+    acc[String(row.asset_classification_id)] = row.classification_name;
+    return acc;
+  }, {});
+  const getClassificationName = (item) =>
+    item.classification_name || classificationById[String(item.asset_classification_id)] || '-';
+  const selectedAvailableAssets = (data.available || []).filter((item) =>
+    selectedAssetIds.includes(Number(item.asset_id))
+  );
+  const selectedIcsCount = selectedAvailableAssets.filter((item) => getReferenceTypeFromValue(item.asset_value) === 'ICS').length;
+  const selectedParCount = selectedAvailableAssets.length - selectedIcsCount;
+
+  const toggleAssetSelection = (assetId) => {
+    const normalizedId = Number(assetId);
+    setSelectedAssetIds((prev) => (
+      prev.includes(normalizedId) ? prev.filter((id) => id !== normalizedId) : [...prev, normalizedId]
+    ));
+  };
+
+  const toggleSelectAllFiltered = () => {
+    if (activeTab !== 'available') return;
+    const filteredIds = filteredList.map((item) => Number(item.asset_id));
+    const allSelected = filteredIds.length > 0 && filteredIds.every((id) => selectedAssetIds.includes(id));
+    if (allSelected) {
+      setSelectedAssetIds((prev) => prev.filter((id) => !filteredIds.includes(id)));
+      return;
+    }
+    setSelectedAssetIds((prev) => {
+      const set = new Set(prev);
+      filteredIds.forEach((id) => set.add(id));
+      return Array.from(set);
+    });
+  };
+
+  const openBulkIssueModal = () => {
+    if (selectedAssetIds.length === 0) return;
+    setSelectedAsset(null);
+    setFormData({
+      ...resetFormData(),
+      reference_type: selectedIcsCount > 0 && selectedParCount > 0 ? 'AUTO (ICS/PAR)' : (selectedIcsCount > 0 ? 'ICS' : 'PAR')
+    });
+    setModalType('issue_bulk');
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (modalType === 'issue') {
+      if (!formData.accountability_reference_number || !formData.accountability_reference_number.trim()) {
+        showToast('Accountability reference number is required.', 'error');
+        return;
+      }
+    }
+    if (modalType === 'issue_bulk') {
+      if (selectedIcsCount > 0 && (!formData.accountability_reference_number_ics || !formData.accountability_reference_number_ics.trim())) {
+        showToast('ICS reference number is required for selected ICS assets.', 'error');
+        return;
+      }
+      if (selectedParCount > 0 && (!formData.accountability_reference_number_par || !formData.accountability_reference_number_par.trim())) {
+        showToast('PAR reference number is required for selected PAR assets.', 'error');
+        return;
+      }
+    }
+    if (modalType === 'transfer') {
+      if (!formData.accountability_reference_number_transfer || !formData.accountability_reference_number_transfer.trim()) {
+        showToast('New accountability reference number is required for transfer.', 'error');
+        return;
+      }
+    }
+
+    try {
+      const payload = {
+        action: modalType,
+        ...formData
+      };
+
+      if (modalType === 'issue') {
+        payload.asset_id = selectedAsset.asset_id;
+      } else if (modalType === 'issue_bulk') {
+        payload.asset_ids = selectedAssetIds;
+      } else if (modalType === 'return') {
+        payload.asset_id = selectedAsset.asset_id;
+      } else if (modalType === 'transfer') {
+        payload.asset_id = selectedAsset.asset_id;
+        payload.current_user_id = selectedAsset.user_id;
+        payload.new_user_id = formData.user_id;
+      }
+
+      const response = await axios.post(API_URL, payload, { withCredentials: true });
+      const successMessage =
+        modalType === 'issue_bulk'
+          ? `Bulk issuance successful (${response.data?.issued_total || selectedAssetIds.length} items)`
+          : modalType === 'issue'
+          ? 'Issuance Successful'
+          : modalType === 'return'
+          ? 'Return Successful'
+          : 'Transfer Successful';
+      showToast(successMessage, 'success');
+      setModalType(null);
+      setSelectedAsset(null);
+      setSelectedAssetIds([]);
+      setFormData(resetFormData());
+      fetchData();
+    } catch (error) {
+      showToast(error?.response?.data?.message || 'Action failed.', 'error');
+    }
+  };
+
+  return (
+    <div className="app-container">
+      
+      {/* 1. HEADER */}
+      <div className="page-header-row" style={{marginBottom: '10px'}}>
+        <h2 className="page-title"><i className="fas fa-exchange-alt"></i> Issuance</h2>
+      </div>
+
+      {/* 2. TOOLBAR (TABS + FILTERS) */}
+      <div className="issuance-toolbar">
+        {/* Left: Tabs */}
+        <div className="tab-group">
+          <button 
+            className={`custom-tab ${activeTab === 'issued' ? 'active' : ''}`} 
+            onClick={() => setActiveTab('issued')}
+          >
+            <i className="fas fa-user-check"></i> Currently Issued
+          </button>
+          <button 
+            className={`custom-tab ${activeTab === 'available' ? 'active' : ''}`} 
+            onClick={() => setActiveTab('available')}
+          >
+            <i className="fas fa-box-open"></i> Available for Issue
+          </button>
+        </div>
+
+        {/* Right: Filters */}
+        <div className="filter-group-right">
+          <div className="search-input-icon">
+            <i className="fas fa-search"></i>
+            <input 
+              type="text" 
+              placeholder="Search..." 
+              value={search} 
+              onChange={(e) => setSearch(e.target.value)} 
+            />
+          </div>
+          
+          <select 
+            className="filter-select"
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+          >
+            <option value="">All Categories</option>
+            {/* Populate dynamically if you have categories in data, else hardcode for now */}
+            <option value="1">ICT Equipment</option>
+            <option value="2">Furniture</option>
+          </select>
+
+          <button 
+            className="btn-reset-light"
+            onClick={() => {setSearch(''); setCategoryFilter(''); setSelectedAssetIds([]);}}
+          >
+            <i className="fas fa-sync-alt"></i> Reset
+          </button>
+          {activeTab === 'available' && (
+            <button
+              className="btn btn-green"
+              type="button"
+              disabled={selectedAssetIds.length === 0}
+              onClick={openBulkIssueModal}
+              style={{ marginRight: 0, opacity: selectedAssetIds.length === 0 ? 0.6 : 1 }}
+            >
+              Bulk Issue ({selectedAssetIds.length})
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 3. TABLE AREA */}
+      <div className="table-wrapper">
+        <table className="custom-table">
+          <thead>
+            {activeTab === 'issued' ? (
+              <tr>
+                <th>Property #</th>
+                <th>Current Holder</th>
+                <th>Item Name</th>
+                <th>Description</th>
+                <th>Classification</th>
+                <th>Date Issued</th>
+                <th>Actions</th>
+              </tr>
+            ) : (
+              <tr>
+                <th style={{ width: '44px', textAlign: 'center' }}>
+                  <input
+                    type="checkbox"
+                    checked={filteredList.length > 0 && filteredList.every((item) => selectedAssetIds.includes(Number(item.asset_id)))}
+                    onChange={toggleSelectAllFiltered}
+                  />
+                </th>
+                <th>Property #</th>
+                <th>Item Name</th>
+                <th>Classification</th>
+                <th>Category</th>
+                <th>Condition</th>
+                <th>Action</th>
+              </tr>
+            )}
+          </thead>
+          <tbody>
+            {filteredList.length > 0 ? filteredList.map(item => (
+              <tr key={item.asset_id}>
+                {activeTab === 'available' && (
+                  <td style={{ textAlign: 'center' }}>
+                    <input
+                      type="checkbox"
+                      checked={selectedAssetIds.includes(Number(item.asset_id))}
+                      onChange={() => toggleAssetSelection(item.asset_id)}
+                    />
+                  </td>
+                )}
+                <td className="fw-bold text-dark">{item.property_number}</td>
+                {activeTab === 'available' && <td>{item.asset_name}</td>}
+                
+                {/* ISSUED COLUMNS */}
+                {activeTab === 'issued' && (
+                  <>
+                    <td className="text-blue fw-bold">{item.first_name} {item.last_name}</td>
+                    <td>{item.asset_name}</td>
+                    <td>{item.description || item.asset_description || '-'}</td>
+                    <td>{getClassificationName(item)}</td>
+                    <td>{item.date_issued ? new Date(item.date_issued).toLocaleDateString() : '-'}</td>
+                    <td>
+                      <div className="action-buttons">
+                        <button className="btn-icon btn-return" title="Return" onClick={() => { setSelectedAsset(item); setFormData(resetFormData()); setModalType('return'); }}>
+                          <i className="fas fa-undo"></i>
+                        </button>
+                        <button className="btn-icon btn-transfer" title="Transfer" onClick={() => { setSelectedAsset(item); setFormData(resetFormData()); setModalType('transfer'); }}>
+                          <i className="fas fa-exchange-alt"></i>
+                        </button>
+                      </div>
+                    </td>
+                  </>
+                )}
+
+                {/* AVAILABLE COLUMNS */}
+                {activeTab === 'available' && (
+                  <>
+                    <td>{getClassificationName(item)}</td>
+                    <td>{item.category_name || 'General'}</td>
+                    <td><span className="badge badge-new">New</span></td>
+                    <td>
+                      <button 
+                        className="btn-pill-green" 
+                        onClick={() => {
+                          setSelectedAsset(item);
+                          setFormData({
+                            ...resetFormData(),
+                            reference_type: getReferenceTypeFromValue(item.asset_value)
+                          });
+                          setModalType('issue');
+                        }}
+                      >
+                        <i className="fas fa-share-square"></i> Issue
+                      </button>
+                    </td>
+                  </>
+                )}
+              </tr>
+            )) : (
+              <tr>
+                <td colSpan={7} className="text-center" style={{padding:'40px', color:'#999'}}>
+                  No matching records found.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* MODAL (Reused logic) */}
+      {modalType && (
+        <div className="modal-overlay">
+          <div className={`modal-card ${(modalType === 'issue' || modalType === 'issue_bulk') ? 'issue-modal-card' : ''}`}>
+            <div className="modal-header">
+               <h3>
+                 {modalType === 'issue'
+                   ? 'Issue Asset'
+                   : modalType === 'issue_bulk'
+                   ? 'Bulk Issue Assets'
+                   : modalType === 'return'
+                   ? 'Return Asset'
+                   : 'Transfer Asset'}
+               </h3>
+               <button onClick={() => setModalType(null)} className="close-btn">&times;</button>
+            </div>
+            
+            <form onSubmit={handleSubmit} className="modal-body">
+              {modalType === 'issue_bulk' ? (
+                <p style={{marginBottom:'15px'}}>
+                  <strong>Selected Assets:</strong> {selectedAssetIds.length} item(s) | ICS: {selectedIcsCount} | PAR: {selectedParCount}
+                </p>
+              ) : (
+                <p style={{marginBottom:'15px'}}><strong>Item:</strong> {selectedAsset?.asset_name}</p>
+              )}
+
+              {(modalType === 'issue' || modalType === 'issue_bulk') ? (
+                <div className="issue-form-grid">
+                  <div className="form-group">
+                      <label>Select User</label>
+                    <select required className="form-control" value={formData.user_id} onChange={(e) => handleIssueUserChange(e.target.value)}>
+                      <option value="">-- Select Person --</option>
+                      {data.users.map(u => <option key={u.user_id} value={u.user_id}>{u.last_name}, {u.first_name}</option>)}
+                    </select>
+                  </div>
+
+                  <div className="form-group">
+                    <label>Reference Type</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      value={formData.reference_type}
+                      readOnly
+                    />
+                  </div>
+
+                  {modalType === 'issue' ? (
+                    <div className="form-group">
+                      <label>Accountability Reference #</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder={referenceLoading.single ? 'Generating reference...' : 'Auto-generated (editable)'}
+                        required
+                        value={formData.accountability_reference_number}
+                        onChange={(e) => setFormData({ ...formData, accountability_reference_number: e.target.value })}
+                      />
+                    </div>
+                  ) : (
+                    <div className="form-group">
+                      <label>ICS Reference # {selectedIcsCount > 0 ? '*' : ''}</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder={selectedIcsCount > 0 ? (referenceLoading.ics ? 'Generating ICS reference...' : 'Auto-generated ICS reference') : 'No ICS asset selected'}
+                        required={selectedIcsCount > 0}
+                        value={formData.accountability_reference_number_ics}
+                        onChange={(e) => setFormData({ ...formData, accountability_reference_number_ics: e.target.value })}
+                      />
+                    </div>
+                  )}
+
+                  {modalType === 'issue_bulk' && (
+                    <div className="form-group">
+                      <label>PAR Reference # {selectedParCount > 0 ? '*' : ''}</label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder={selectedParCount > 0 ? (referenceLoading.par ? 'Generating PAR reference...' : 'Auto-generated PAR reference') : 'No PAR asset selected'}
+                        required={selectedParCount > 0}
+                        value={formData.accountability_reference_number_par}
+                        onChange={(e) => setFormData({ ...formData, accountability_reference_number_par: e.target.value })}
+                      />
+                    </div>
+                  )}
+
+                  <div className="form-group">
+                    <label>Issued Condition</label>
+                    <select
+                      className="form-control"
+                      value={formData.issued_condition_rate_id}
+                      onChange={(e) => setFormData({ ...formData, issued_condition_rate_id: e.target.value })}
+                    >
+                      <option value="">-- Use current asset condition --</option>
+                      {(data.condition_rates || []).map((c) => (
+                        <option key={c.condition_rate_id} value={c.condition_rate_id}>
+                          {c.condition_label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="form-group issue-form-full">
+                    <label>Remarks</label>
+                    <textarea required className="form-control" rows="3" value={formData.remarks} onChange={(e) => setFormData({...formData, remarks: e.target.value})} />
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {(modalType === 'transfer') && (
+                    <>
+                      <div className="form-group">
+                        <label>Select User</label>
+                        <select required className="form-control" value={formData.user_id} onChange={(e) => setFormData({...formData, user_id: e.target.value})}>
+                          <option value="">-- Select Person --</option>
+                          {data.users.map(u => <option key={u.user_id} value={u.user_id}>{u.last_name}, {u.first_name}</option>)}
+                        </select>
+                      </div>
+                      <div className="form-group">
+                        <label>New Accountability Reference #</label>
+                        <input
+                          type="text"
+                          className="form-control"
+                          required
+                          placeholder="Enter new ICS/PAR number"
+                          value={formData.accountability_reference_number_transfer}
+                          onChange={(e) => setFormData({ ...formData, accountability_reference_number_transfer: e.target.value })}
+                        />
+                      </div>
+                    </>
+                  )}
+
+                  <div className="form-group">
+                    <label>Remarks</label>
+                    <textarea required className="form-control" rows="3" value={formData.remarks} onChange={(e) => setFormData({...formData, remarks: e.target.value})} />
+                  </div>
+                </>
+              )}
+
+              <div className="modal-footer">
+                <button type="button" onClick={() => setModalType(null)} className="btn btn-gray">Cancel</button>
+                <button type="submit" className="btn btn-green">Confirm</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {toast.show && (
+        <div className={`toast-notification ${toast.type === 'error' ? 'toast-error' : 'toast-success'}`}>
+          <i className={`fas ${toast.type === 'error' ? 'fa-exclamation-circle' : 'fa-check-circle'}`}></i>
+          <span>{toast.message}</span>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default Issuance;

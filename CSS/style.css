@@ -1,0 +1,798 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+body {
+    background-color: #f3f1fa;
+    overflow-x: hidden;
+}
+
+.alert-widget {
+    border-top: 4px solid #e67e22; /* Matches your 'Aging' color */
+}
+
+.badge.condition-aging {
+    background-color: #f39c12;
+    color: white;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+}
+
+.badge.condition-needs-replacement {
+    background-color: #e74c3c;
+    color: white;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+}
+
+/* 2. Header Styles */
+.main-header {
+    background: linear-gradient(to right, #2c1b66, #4b3291);
+    color: white;
+    padding: 10px 25px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    height: 80px; /* Increased slightly for better spacing */
+    box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+    position: relative;
+}
+
+/* This container groups logo and text for centering */
+.header-left-spacer {
+    width: 250px; /* Match this to the width of header-right */
+}
+
+.header-center-unit {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    text-align: center;
+}
+
+.header-right {
+    width: 250px;
+    display: flex;
+    justify-content: flex-end;
+}
+
+.bisu-logo {
+    width: 70px; /* Adjusted size */
+    height: 70px;
+}
+
+.header-text h1 {
+    font-size: 18px; /* University name size */
+    letter-spacing: 0.5px;
+    margin: 0;
+    color: #f3c64d;
+}
+
+.header-text p {
+    font-size: 14px; /* System title size - reduced from 24px for professionalism */
+    opacity: 0.9;
+    margin: 0;
+    font-weight: 300;
+}
+
+.user-profile {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.user-avatar {
+    width: 45px;
+    height: 45px;
+    border-radius: 50%;
+    border: 2px solid white;
+    object-fit: cover;
+    transition: 0.3s;
+}
+
+.user-avatar:hover {
+    transform: scale(1.1);
+    border-color: #f3c64d;
+}
+
+.user-details {
+    text-align: right;
+    line-height: 1.2;
+}
+
+.user-details .name {
+    font-weight: bold;
+    font-size: 14px;
+    display: block;
+    letter-spacing: 0.5px;
+}
+
+.user-details .role {
+    font-size: 11px;
+    opacity: 0.8;
+}
+
+/* 3. Layout Wrapper (Sidebar + Content) */
+.dashboard-wrapper {
+    display: flex;
+    min-height: calc(100vh - 70px);
+}
+
+/* 4. Sidebar Styles */
+.sidebar {
+    width: 260px;
+    background-color: #321f72;
+    color: #ecf0f1;
+    flex-shrink: 0;
+}
+
+.sidebar-header {
+    padding: 20px;
+    background-color: #28185f;
+    font-size: 12px;
+    text-align: center;
+    letter-spacing: 1px;
+}
+
+.sidebar-nav ul { list-style: none; }
+.sidebar-nav ul li a {
+    display: flex;
+    align-items: center;
+    padding: 15px 20px;
+    color: #bdc3c7;
+    text-decoration: none;
+    transition: 0.3s;
+    font-size: 14px;
+}
+
+.sidebar-nav ul li a i { margin-right: 15px; width: 20px; text-align: center; }
+.sidebar-nav ul li a:hover, 
+.sidebar-nav ul li a.active {
+    background-color: #4b3291;
+    color: white;
+    border-left: 4px solid #f3c64d;
+}
+
+/* 5. Main Content Area */
+.main-content {
+    flex-grow: 1;
+    padding: 25px;
+    background-color: #ece8f8;
+}
+
+/* 6. Top Status Cards (The 4 widgets) */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 20px;
+    margin-bottom: 25px;
+}
+
+.card {
+    padding: 20px;
+    border-radius: 8px;
+    color: white;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+}
+
+.card:hover {
+    transform: translateY(-5px); /* Moves the card up slightly */
+    box-shadow: 0 12px 24px rgba(0,0,0,0.3); /* Adds a deeper shadow depth */
+    filter: brightness(1.1); /* Makes the color slightly brighter */
+}
+
+.card.blue { background: linear-gradient(135deg, #2c1b66, #4b3291); }
+.card.green { background: linear-gradient(135deg, #228B22, #006400); }
+.card.orange { background: linear-gradient(135deg, #f3c64d, #c9961d); }
+.card.red { background: linear-gradient(135deg, #B22222, #8B0000); }
+
+.card-info h3 { font-size: 14px; margin-bottom: 5px; opacity: 0.9; }
+.card-info p { font-size: 28px; font-weight: bold; }
+.card i { font-size: 35px; opacity: 0.3; }
+
+/* 7. Middle Section (Table & Chart) */
+.dashboard-middle {
+    display: grid;
+    grid-template-columns: 1.5fr 1fr;
+    gap: 20px;
+}
+
+.widget {
+    background: white;
+    padding: 20px;
+    border-radius: 8px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+}
+
+.widget-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
+}
+
+.widget h3 { font-size: 16px; color: #2c3e50; }
+
+.view-btn {
+    background: #3a257f;
+    color: white;
+    border: none;
+    padding: 5px 15px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+}
+
+/* 8. Table Styling */
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th {
+    text-align: left;
+    background-color: #f8f9fa;
+    padding: 12px;
+    font-size: 13px;
+    color: #7f8c8d;
+}
+
+td {
+    padding: 12px;
+    border-bottom: 1px solid #eee;
+    font-size: 14px;
+    color: #2c3e50;
+}
+
+.status {
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: bold;
+}
+
+.status.pending { background: #fff3cd; color: #856404; }
+.status.approved { background: #d4edda; color: #155724; }
+
+.chart-widget {
+    background: white;
+    padding: 20px;
+    border-radius: 8px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+    /* Set a specific height to stop it from extending */
+    height: 400px; 
+    display: flex;
+    flex-direction: column;
+}
+canvas#lifespanChart {
+    width: 100% !important;
+    height: 100% !important;
+}
+.chart-widget h3 {
+    margin-bottom: 15px;
+}
+
+/* This container ensures the canvas respects the parent height */
+.chart-container {
+    position: relative;
+    height: 300px; /* Adjust height to match your table widget */
+    width: 100%;
+}
+
+/* Modal Background Overlay */
+.modal-overlay {
+    display: none;
+    position: fixed;
+    z-index: 9999;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0,0,0,0.6);
+}
+
+/* Modal Content Box */
+.modal-card {
+    background-color: #fff;
+    margin: 10% auto;
+    padding: 30px;
+    border-radius: 10px;
+    width: 350px;
+    position: relative;
+    text-align: center;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+}
+
+/* Close Button (X) */
+.close-x {
+    position: absolute;
+    right: 15px;
+    top: 10px;
+    font-size: 28px;
+    cursor: pointer;
+    color: #888;
+}
+
+.close-x:hover { color: #333; }
+
+
+/* --- INVENTORY PAGE STYLES --- */
+
+/* Page Header */
+.page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+.page-header h2 { color: #2c3e50; font-size: 20px; }
+
+/* Buttons */
+.btn-green { background: #27ae60; color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; }
+.btn-blue { background: #2980b9; color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; margin-left: 10px; font-weight: bold; }
+.btn-green:hover { background: #2ecc71; }
+.btn-blue:hover { background: #3498db; }
+
+/* Filter Bar */
+.filter-bar {
+    background: white;
+    padding: 15px;
+    border-radius: 8px 8px 0 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #eee;
+    flex-wrap: wrap;
+    gap: 15px;
+}
+
+.tab-btn {
+    background: #f8f9fa;
+    border: 1px solid #ddd;
+    padding: 8px 15px;
+    border-radius: 4px;
+    cursor: pointer;
+    margin-right: 5px;
+    color: #666;
+}
+.tab-btn.active { background: #e2e6ea; color: #333; font-weight: bold; }
+
+.search-tools { display: flex; gap: 10px; align-items: center; }
+
+.input-wrapper {
+    position: relative;
+}
+.input-wrapper i {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #aaa;
+}
+.input-wrapper input {
+    padding: 8px 10px 8px 30px;
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    width: 200px;
+}
+
+.filter-select {
+    padding: 8px;
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    background: white;
+    color: #555;
+}
+
+.btn-plus {
+    background: #3a257f;
+    color: white;
+    width: 35px;
+    height: 35px;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+/* Asset Table */
+.table-container {
+    background: white;
+    padding: 0 15px 15px 15px;
+    border-radius: 0 0 8px 8px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+}
+
+.asset-table { width: 100%; border-collapse: separate; border-spacing: 0 10px; }
+.asset-table th { color: #555; font-weight: 600; padding: 15px; background: white; border-bottom: 2px solid #eee; }
+.asset-table td { background: white; padding: 15px; vertical-align: middle; border-top: 1px solid #f0f0f0; border-bottom: 1px solid #f0f0f0; }
+.asset-table tr:hover td { background: #f9f9f9; }
+
+/* Badges */
+.badge { padding: 5px 12px; border-radius: 20px; font-size: 11px; font-weight: bold; display: inline-block; }
+
+/* Status Colors */
+.status-active, .condition-new { background: #d4edda; color: #155724; } /* Green */
+.status-checked-out { background: #fff3cd; color: #856404; } /* Yellow */
+.status-maintenance, .condition-defective { background: #f8d7da; color: #721c24; } /* Red */
+.status-pending { background: #e2e3e5; color: #383d41; } /* Grey */
+.condition-good { background: #cce5ff; color: #004085; } /* Blue */
+
+/* Action Button */
+.action-btn {
+    background: #3a257f;
+    color: white;
+    border: none;
+    padding: 5px 10px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+}
+
+/* Footer */
+.table-footer { text-align: center; margin-top: 20px; }
+.record-pill { background: #3a257f; color: white; padding: 5px 15px; border-radius: 15px; font-size: 12px; }
+
+/* --- DIRECT ACTION BUTTONS for MANAGE ASSETS --- */
+
+.action-buttons {
+    display: flex;
+    gap: 8px; /* Space between buttons */
+    justify-content: center;
+}
+
+.btn-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 4px;
+    border: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-decoration: none; /* For <a> tags */
+    font-size: 14px;
+    color: white;
+}
+
+.btn-icon:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+}
+
+/* Green for Issue */
+.btn-issue {
+    background-color: #27ae60; 
+}
+.btn-issue:hover { background-color: #2ecc71; }
+
+/* Orange for Return */
+.btn-return {
+    background-color: #e67e22; 
+}
+.btn-return:hover { background-color: #f39c12; }
+
+/* Blue for Edit */
+.btn-edit {
+    background-color: #2980b9; 
+}
+.btn-edit:hover { background-color: #3498db; }
+
+/* Gray/Purple for History */
+.btn-history {
+    background-color: #8e44ad; 
+}
+.btn-history:hover { background-color: #9b59b6; }
+
+.btn-transfer { background-color: #3a257f; }
+.btn-transfer:hover { background-color: #4b3291; }
+
+/* --- 2. MODAL POPUP (ISSUANCE) --- */
+.modal {
+    display: none; 
+    position: fixed; 
+    z-index: 1000; 
+    left: 0; 
+    top: 0; 
+    width: 100%; 
+    height: 100%; 
+    background-color: rgba(0,0,0,0.5); /* Black w/ opacity */
+}
+
+.modal-content {
+    background-color: #fefefe;
+    margin: 8% auto; /* 8% from top and centered */
+    border: 1px solid #888;
+    width: 400px; /* Fixed width for better look */
+    border-radius: 8px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+    animation: slideDown 0.3s ease-out;
+}
+
+.modal-header {
+    padding: 15px 20px;
+    background: #3a257f;
+    color: white;
+    border-radius: 8px 8px 0 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.modal-header h3 {
+    margin: 0;
+    font-size: 18px;
+}
+
+.modal-body {
+    padding: 20px;
+    text-align: left;
+}
+
+.modal-footer {
+    padding: 15px 20px;
+    background: #f8f9fa;
+    text-align: right;
+    border-radius: 0 0 8px 8px;
+    border-top: 1px solid #eee;
+}
+
+/* Form Inputs inside Modal */
+.form-control {
+    width: 100%;
+    padding: 10px;
+    margin: 8px 0 20px 0;
+    border: 1px solid #ccc;
+    border-radius: 5px;
+    box-sizing: border-box; /* Ensures padding doesn't increase width */
+    font-size: 14px;
+}
+
+.close {
+    color: #fff;
+    font-size: 24px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.close:hover {
+    color: #ccc;
+}
+
+.btn-gray {
+    background: #95a5a6;
+    color: white;
+    border: none;
+    padding: 10px 15px;
+    border-radius: 4px;
+    cursor: pointer;
+    margin-right: 8px;
+    font-weight: 600;
+}
+
+.btn-gray:hover {
+    background: #7f8c8d;
+}
+
+/* Animation for Modal */
+@keyframes slideDown {
+    from { opacity: 0; transform: translateY(-30px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* --- 3. STATUS BADGE COLORS --- */
+/* These match your Status Table IDs */
+
+/* ID 1 & 8: Available */
+.status-in-stock, 
+.status-active { 
+    background-color: #d4edda; 
+    color: #155724; 
+    border: 1px solid #c3e6cb;
+} 
+
+/* ID 3: Issued */
+.status-issued { 
+    background-color: #cce5ff; 
+    color: #004085; 
+    border: 1px solid #b8daff;
+} 
+
+/* ID 4: Returned */
+.status-returned { 
+    background-color: #fff3cd; 
+    color: #856404; 
+    border: 1px solid #ffeeba;
+} 
+
+/* ID 5: Pending */
+.status-pending { 
+    background-color: #e2e3e5; 
+    color: #383d41; 
+    border: 1px solid #d6d8db;
+}
+
+/* ID 6: Maintenance/Broken */
+.status-maintenance,
+.status-condemned,
+.status-lost { 
+    background-color: #f8d7da; 
+    color: #721c24; 
+    border: 1px solid #f5c6cb;
+}
+
+/* --- ADD ASSET FORM STYLES --- */
+.add-asset-form {
+    background: white;
+    padding: 30px;
+    border-radius: 8px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+}
+
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 30px;
+}
+
+.form-section {
+    background: #f8f9fa;
+    padding: 20px;
+    border-radius: 8px;
+    border: 1px solid #e9ecef;
+}
+
+.form-section h3 {
+    margin-bottom: 20px;
+    color: #2c3e50;
+    font-size: 16px;
+    border-bottom: 2px solid #ddd;
+    padding-bottom: 10px;
+}
+
+.input-group label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 8px;
+    color: #555;
+    font-size: 13px;
+}
+
+.input-group input, 
+.input-group select, 
+.input-group textarea {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: 14px;
+    background-color: white;
+    transition: 0.3s;
+}
+
+.input-group input:focus, 
+.input-group select:focus, 
+.input-group textarea:focus {
+    border-color: #4b3291;
+    outline: none;
+    box-shadow: 0 0 5px rgba(75, 50, 145, 0.25);
+}
+
+.input-group {
+    margin-bottom: 15px;
+}
+
+.form-actions {
+    margin-top: 30px;
+    text-align: right;
+}
+
+.large-btn {
+    padding: 12px 30px;
+    font-size: 16px;
+}
+
+.btn-gray {
+    background: #95a5a6;
+    color: white;
+    padding: 8px 15px;
+    text-decoration: none;
+    border-radius: 5px;
+    font-size: 13px;
+}
+.btn-gray:hover { background: #7f8c8d; }
+
+/* --- SYSTEM SETTINGS PAGE STYLES --- */
+
+/* Grid Layout for the 4 Widgets */
+.settings-grid { 
+    display: grid; 
+    grid-template-columns: 1fr 1fr; 
+    gap: 20px; 
+}
+
+/* Scrollable Container for Tables */
+.scroll-box { 
+    max-height: 250px; 
+    overflow-y: auto; 
+    border: 1px solid #eee; 
+    margin-top: 10px; 
+}
+
+/* Action Column Alignment */
+.action-cell { 
+    display: flex; 
+    gap: 5px; 
+    justify-content: center; 
+}
+
+/* Edit Button (Orange) */
+.btn-edit { 
+    background: #f39c12; 
+    color: white; 
+    border: none; 
+    padding: 5px 8px; 
+    border-radius: 3px; 
+    cursor: pointer; 
+    transition: background 0.2s;
+}
+.btn-edit:hover { 
+    background: #e67e22; 
+}
+
+/* Delete Button (Red) */
+.btn-delete { 
+    background: #e74c3c; 
+    color: white; 
+    border: none; 
+    padding: 5px 8px; 
+    border-radius: 3px; 
+    cursor: pointer; 
+    transition: background 0.2s;
+}
+.btn-delete:hover { 
+    background: #c0392b; 
+}
+
+/* Small Button Utility */
+.btn-sm { 
+    padding: 5px 10px; 
+    font-size: 12px; 
+}
+
+/* Responsive: Stack columns on smaller screens */
+@media (max-width: 768px) {
+    .settings-grid {
+        grid-template-columns: 1fr;
+    }
+    .widget[style*="grid-column: span 2"] {
+        grid-column: span 1 !important;
+    }
+}
+
+/* --- Issuance / Return Page --- */
+/* Tabs Styling */
+.tabs { margin-bottom: 20px; border-bottom: 1px solid #ddd; }
+.tab-link {
+    background-color: transparent;
+    border: none;
+    outline: none;
+    cursor: pointer;
+    padding: 10px 20px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #666;
+    border-bottom: 3px solid transparent;
+    transition: 0.3s;
+}
+.tab-link:hover { color: #2c3e50; }
+.tab-link.active { color: #3a257f; border-bottom: 3px solid #3a257f; }

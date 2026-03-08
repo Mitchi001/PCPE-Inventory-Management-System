@@ -1,0 +1,457 @@
+import { useState, useEffect } from 'react';
+import axios from 'axios';
+
+const EndUsers = () => {
+  const DEFAULT_END_USER_PASSWORD = 'password123';
+  const [endUsers, setEndUsers] = useState([]);
+  const [filterText, setFilterText] = useState('');
+  const [positionFilter, setPositionFilter] = useState('');
+  const [modalOpen, setModalOpen] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [options, setOptions] = useState({ positions: [] });
+  const [loading, setLoading] = useState(false);
+  const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
+  const [formData, setFormData] = useState({
+    user_id: '',
+    first_name: '',
+    middle_name: '',
+    last_name: '',
+    username: '',
+    position: '',
+    contact_number: '',
+    email: ''
+  });
+
+  const API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/end_users.php';
+
+  // Fetch all end users and options
+  const fetchData = async () => {
+    try {
+      setLoading(true);
+      const response = await axios.get(API_URL, {
+        withCredentials: true
+      });
+      if (response.data.success) {
+        setEndUsers(response.data.end_users);
+        setOptions({
+          positions: response.data.positions || []
+        });
+      }
+    } catch (error) {
+      console.error("Error fetching end users:", error);
+      alert('Failed to fetch end users');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+  useEffect(() => {
+    if (!toast.show) return undefined;
+    const timer = setTimeout(() => {
+      setToast(prev => ({ ...prev, show: false }));
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [toast.show]);
+
+  const showToast = (message, type = 'success') => {
+    setToast({ show: true, message, type });
+  };
+
+  const safeText = (value) => String(value ?? '').toLowerCase();
+
+  // Filter end users
+  const filteredEndUsers = endUsers.filter(item => {
+    const search = safeText(filterText).trim();
+    const firstName = safeText(item.first_name);
+    const lastName = safeText(item.last_name);
+    const username = safeText(item.username);
+    const email = safeText(item.email);
+
+    const matchesSearch = 
+      firstName.includes(search) ||
+      lastName.includes(search) ||
+      username.includes(search) ||
+      email.includes(search);
+    const matchesPosition = positionFilter ? String(item.position ?? '') === positionFilter : true;
+    return matchesSearch && matchesPosition;
+  });
+
+  // Handle add/edit submission
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const action = formData.user_id ? 'update' : 'create';
+      
+      const payload = {
+        action,
+        ...formData
+      };
+
+      await axios.post(API_URL, payload, {
+        withCredentials: true
+      });
+
+      setModalOpen(false);
+      resetForm();
+      fetchData();
+      showToast(action === 'update' ? 'User Updated' : 'User Created', 'success');
+    } catch (error) {
+      showToast(error.response?.data?.error || 'Failed to process request', 'error');
+      console.error(error);
+    }
+  };
+
+  // Handle delete
+  const handleDelete = async (id) => {
+    if (window.confirm('Are you sure you want to delete this end user?')) {
+      try {
+        await axios.post(API_URL, { 
+          action: 'delete', 
+          user_id: id 
+        }, {
+          withCredentials: true
+        });
+        fetchData();
+        showToast('User Deleted', 'success');
+      } catch (error) {
+        showToast(error.response?.data?.error || 'Failed to delete', 'error');
+        console.error(error);
+      }
+    }
+  };
+
+  const handleResetPassword = async () => {
+    if (!formData.user_id) return;
+
+    try {
+      await axios.post(API_URL, {
+        action: 'reset_password',
+        user_id: formData.user_id
+      }, {
+        withCredentials: true
+      });
+      setConfirmResetOpen(false);
+      showToast(`Password reset to default: ${DEFAULT_END_USER_PASSWORD}`, 'success');
+    } catch (error) {
+      showToast(error.response?.data?.error || 'Failed to reset password', 'error');
+      console.error(error);
+    }
+  };
+
+  // Handle edit - populate form with user data
+  const handleEdit = (user) => {
+    setFormData({
+      user_id: user.user_id,
+      first_name: user.first_name,
+      middle_name: user.middle_name || '',
+      last_name: user.last_name,
+      username: user.username,
+      position: user.position || '',
+      contact_number: user.contact_number || '',
+      email: user.email || ''
+    });
+    setModalOpen(true);
+  };
+
+  // Close modal and reset form
+  const closeModal = () => {
+    setModalOpen(false);
+    setConfirmResetOpen(false);
+    resetForm();
+  };
+
+  const resetForm = () => {
+    setFormData({
+      user_id: '',
+      first_name: '',
+      middle_name: '',
+      last_name: '',
+      username: '',
+      position: '',
+      contact_number: '',
+      email: ''
+    });
+  };
+
+  return (
+    <div className="app-container">
+      {/* Page Header */}
+      <div className="page-header-row">
+        <h2 className="page-title">
+          <i className="fas fa-users"></i> End Users Management
+        </h2>
+        <div className="header-actions">
+          <button className="btn btn-green" onClick={() => { resetForm(); setModalOpen(true); }} disabled={loading}>
+            <i className="fas fa-plus"></i> Add New End User
+          </button>
+        </div>
+      </div>
+
+      {/* Filter Bar */}
+      <div className="filter-bar">
+        <button className="btn-reset" onClick={() => { setFilterText(''); setPositionFilter(''); }} disabled={loading}>
+          <i className="fas fa-sync-alt"></i> Reset Filters
+        </button>
+        <div className="filter-inputs">
+          <div className="search-wrapper">
+            <i className="fas fa-search"></i>
+            <input
+              type="text"
+              placeholder="Search by name, username, email..."
+              value={filterText}
+              onChange={(e) => setFilterText(e.target.value)}
+              disabled={loading}
+            />
+          </div>
+          <select 
+            value={positionFilter} 
+            onChange={(e) => setPositionFilter(e.target.value)}
+            disabled={loading}
+          >
+            <option value="">All Positions</option>
+            {options.positions.map(pos => (
+              <option key={pos} value={pos}>{pos}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Table */}
+      <div className="table-wrapper">
+        {loading ? (
+          <div className="loading-spinner">
+            <i className="fas fa-spinner fa-spin"></i> Loading...
+          </div>
+        ) : (
+          <table className="custom-table">
+            <thead>
+              <tr>
+                <th>Username</th>
+                <th>Full Name</th>
+                <th>Position</th>
+                <th>Email</th>
+                <th>Contact</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredEndUsers.length > 0 ? (
+                filteredEndUsers.map(user => (
+                  <tr key={user.user_id}>
+                    <td className="fw-bold text-dark">{user.username}</td>
+                    <td>{user.first_name} {user.middle_name} {user.last_name}</td>
+                    <td>{user.position || '-'}</td>
+                    <td>{user.email || '-'}</td>
+                    <td>{user.contact_number || '-'}</td>
+                    <td>
+                      <div className="action-buttons">
+                        <button 
+                          className="btn-icon btn-edit" 
+                          onClick={() => handleEdit(user)}
+                          title="Edit end user"
+                        >
+                          <i className="fas fa-edit"></i>
+                        </button>
+                        <button 
+                          className="btn-icon btn-delete" 
+                          onClick={() => handleDelete(user.user_id)}
+                          title="Delete end user"
+                        >
+                          <i className="fas fa-trash"></i>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan="6" style={{textAlign:'center', padding:'20px', color:'#999'}}>
+                    {endUsers.length === 0 ? 'No end users found' : 'No matching users'}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {/* Modal for Add/Edit */}
+      {modalOpen && (
+        <div className="modal-overlay" onClick={closeModal}>
+          <div className="modal-card modal-lg" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>
+                {formData.user_id ? 'Edit End User' : 'Add New End User'}
+              </h3>
+              <button onClick={closeModal} className="close-btn">&times;</button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="modal-body">
+              <div className="end-user-form-grid">
+                {/* Personal Information */}
+                <div className="form-section">
+                  <h4>Personal Information</h4>
+
+                  <div className="form-group">
+                    <label>First Name <span className="text-red">*</span></label>
+                    <input
+                      className="form-control"
+                      type="text"
+                      placeholder="First Name"
+                      value={formData.first_name}
+                      onChange={e => setFormData({ ...formData, first_name: e.target.value })}
+                      required
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label>Middle Name</label>
+                    <input
+                      className="form-control"
+                      type="text"
+                      placeholder="Middle Name"
+                      value={formData.middle_name}
+                      onChange={e => setFormData({ ...formData, middle_name: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label>Last Name <span className="text-red">*</span></label>
+                    <input
+                      className="form-control"
+                      type="text"
+                      placeholder="Last Name"
+                      value={formData.last_name}
+                      onChange={e => setFormData({ ...formData, last_name: e.target.value })}
+                      required
+                    />
+                  </div>
+                </div>
+
+                {/* Account & Employment Information */}
+                <div className="form-section">
+                  <h4>Account & Employment</h4>
+
+                  <div className="form-group">
+                    <label>Username <span className="text-red">*</span></label>
+                    <input
+                      className="form-control"
+                      type="text"
+                      placeholder="Username (used for login)"
+                      value={formData.username}
+                      onChange={e => setFormData({ ...formData, username: e.target.value })}
+                      disabled={!!formData.user_id}
+                      required
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label>Position</label>
+                    <input
+                      className="form-control"
+                      type="text"
+                      placeholder="e.g., Professor, Staff"
+                      value={formData.position}
+                      onChange={e => setFormData({ ...formData, position: e.target.value })}
+                    />
+                  </div>
+
+                  {!formData.user_id && (
+                    <div className="form-group">
+                      <label>Default Password</label>
+                      <input
+                        className="form-control"
+                        type="text"
+                        value={DEFAULT_END_USER_PASSWORD}
+                        readOnly
+                      />
+                      <small style={{ color: '#666' }}>User can change this in My Profile.</small>
+                    </div>
+                  )}
+                </div>
+
+                {/* Contact Information */}
+                <div className="form-section">
+                  <h4>Contact Information</h4>
+
+                  <div className="form-group">
+                    <label>Email <span className="text-red">*</span></label>
+                    <input
+                      className="form-control"
+                      type="email"
+                      placeholder="e.g., john.doe@bisu.edu.ph"
+                      value={formData.email}
+                      onChange={e => setFormData({ ...formData, email: e.target.value })}
+                      required
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label>Contact Number</label>
+                    <input
+                      className="form-control"
+                      type="tel"
+                      placeholder="e.g., 09123456789"
+                      value={formData.contact_number}
+                      onChange={e => setFormData({ ...formData, contact_number: e.target.value })}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="modal-footer full-width">
+                {formData.user_id && (
+                  <button type="button" className="btn btn-blue" onClick={() => setConfirmResetOpen(true)}>
+                    Reset Password
+                  </button>
+                )}
+                <button type="button" className="btn btn-gray" onClick={closeModal}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-green">
+                  {formData.user_id ? 'Update' : 'Create'} End User
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {confirmResetOpen && (
+        <div className="modal-overlay confirm-overlay" onClick={() => setConfirmResetOpen(false)}>
+          <div className="modal-card confirm-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Confirm Reset Password</h3>
+              <button onClick={() => setConfirmResetOpen(false)} className="close-btn">&times;</button>
+            </div>
+            <div className="modal-body">
+              <p className="confirm-modal-message">
+                Reset this end user's password to default (<strong>{DEFAULT_END_USER_PASSWORD}</strong>)?
+              </p>
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="btn btn-gray" onClick={() => setConfirmResetOpen(false)}>
+                Cancel
+              </button>
+              <button type="button" className="btn btn-blue" onClick={handleResetPassword}>
+                Confirm Reset
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast.show && (
+        <div className={`toast-notification ${toast.type === 'error' ? 'toast-error' : 'toast-success'}`}>
+          <i className={`fas ${toast.type === 'error' ? 'fa-exclamation-circle' : 'fa-check-circle'}`}></i>
+          <span>{toast.message}</span>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default EndUsers;

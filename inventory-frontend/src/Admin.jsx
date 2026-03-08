@@ -1,0 +1,368 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import axios from 'axios';
+
+const Admin = () => {
+  const API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/users.php';
+  const [users, setUsers] = useState([]);
+  const [roles, setRoles] = useState([]);
+  const [defaultPassword, setDefaultPassword] = useState('password123');
+  const [loading, setLoading] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
+  const [filterText, setFilterText] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
+  const [formData, setFormData] = useState({
+    user_id: '',
+    first_name: '',
+    middle_name: '',
+    last_name: '',
+    username: '',
+    email: '',
+    position: '',
+    contact_number: '',
+    user_type_id: '2',
+    status_id: '16'
+  });
+
+  const showToast = useCallback((message, type = 'success') => {
+    setToast({ show: true, message, type });
+  }, []);
+
+  const fetchUsers = useCallback(async () => {
+    try {
+      setLoading(true);
+      const res = await axios.get(API_URL, { withCredentials: true });
+      if (res.data?.success) {
+        setUsers(Array.isArray(res.data.users) ? res.data.users : []);
+        setRoles(Array.isArray(res.data.roles) ? res.data.roles : []);
+        if (res.data.default_password) {
+          setDefaultPassword(res.data.default_password);
+        }
+      }
+    } catch (error) {
+      showToast(error.response?.data?.error || 'Failed to fetch users', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [API_URL, showToast]);
+
+  useEffect(() => {
+    fetchUsers();
+  }, [fetchUsers]);
+
+  useEffect(() => {
+    if (!toast.show) return undefined;
+    const timer = setTimeout(() => setToast((prev) => ({ ...prev, show: false })), 3000);
+    return () => clearTimeout(timer);
+  }, [toast.show]);
+
+  const filteredUsers = useMemo(() => {
+    const q = filterText.trim().toLowerCase();
+    return users.filter((u) => {
+      const fullName = `${u.first_name || ''} ${u.middle_name || ''} ${u.last_name || ''}`.toLowerCase();
+      const matchesSearch =
+        q === '' ||
+        fullName.includes(q) ||
+        (u.username || '').toLowerCase().includes(q) ||
+        (u.email || '').toLowerCase().includes(q);
+      const matchesRole = roleFilter ? String(u.user_type_id) === roleFilter : true;
+      return matchesSearch && matchesRole;
+    });
+  }, [users, filterText, roleFilter]);
+
+  const resetForm = () => {
+    setFormData({
+      user_id: '',
+      first_name: '',
+      middle_name: '',
+      last_name: '',
+      username: '',
+      email: '',
+      position: '',
+      contact_number: '',
+      user_type_id: '2',
+      status_id: '16'
+    });
+  };
+
+  const closeModal = () => {
+    setModalOpen(false);
+    setConfirmResetOpen(false);
+    resetForm();
+  };
+
+  const handleEdit = (user) => {
+    setFormData({
+      user_id: String(user.user_id),
+      first_name: user.first_name || '',
+      middle_name: user.middle_name || '',
+      last_name: user.last_name || '',
+      username: user.username || '',
+      email: user.email || '',
+      position: user.position || '',
+      contact_number: user.contact_number || '',
+      user_type_id: String(user.user_type_id || '2'),
+      status_id: String(user.status_id || '16')
+    });
+    setModalOpen(true);
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    const action = formData.user_id ? 'update' : 'create';
+    try {
+      await axios.post(
+        API_URL,
+        {
+          action,
+          ...formData,
+          user_type_id: Number(formData.user_type_id),
+          status_id: Number(formData.status_id)
+        },
+        { withCredentials: true }
+      );
+      showToast(action === 'create' ? 'User created' : 'User updated', 'success');
+      closeModal();
+      fetchUsers();
+    } catch (error) {
+      showToast(error.response?.data?.error || 'Failed to save user', 'error');
+    }
+  };
+
+  const handleDelete = async (userId) => {
+    if (!window.confirm('Delete this user account?')) return;
+    try {
+      await axios.post(
+        API_URL,
+        { action: 'delete', user_id: userId },
+        { withCredentials: true }
+      );
+      showToast('User deleted', 'success');
+      fetchUsers();
+    } catch (error) {
+      showToast(error.response?.data?.error || 'Failed to delete user', 'error');
+    }
+  };
+
+  const handleResetPassword = async () => {
+    if (!formData.user_id) return;
+    try {
+      await axios.post(
+        API_URL,
+        { action: 'reset_password', user_id: Number(formData.user_id) },
+        { withCredentials: true }
+      );
+      setConfirmResetOpen(false);
+      showToast(`Password reset to ${defaultPassword}`, 'success');
+    } catch (error) {
+      showToast(error.response?.data?.error || 'Failed to reset password', 'error');
+    }
+  };
+
+  const roleName = (id) => {
+    const role = roles.find((r) => String(r.user_type_id) === String(id));
+    return role ? role.role : 'Unknown';
+  };
+
+  return (
+    <div className="app-container admin-page">
+      <div className="page-header-row">
+        <h2 className="page-title"><i className="fas fa-users-cog"></i> Users Management</h2>
+        <div className="header-actions">
+          <button className="btn btn-green" onClick={() => { resetForm(); setModalOpen(true); }}>
+            <i className="fas fa-plus"></i> Add User
+          </button>
+        </div>
+      </div>
+
+      <div className="filter-bar">
+        <button className="btn-reset" onClick={() => { setFilterText(''); setRoleFilter(''); }} disabled={loading}>
+          <i className="fas fa-sync-alt"></i> Reset Filters
+        </button>
+        <div className="filter-inputs">
+          <div className="search-wrapper">
+            <i className="fas fa-search"></i>
+            <input
+              type="text"
+              placeholder="Search by name, username, email..."
+              value={filterText}
+              onChange={(e) => setFilterText(e.target.value)}
+            />
+          </div>
+          <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+            <option value="">All Roles</option>
+            {roles.map((r) => (
+              <option key={r.user_type_id} value={r.user_type_id}>{r.role}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="table-wrapper">
+        {loading ? (
+          <div className="loading-spinner"><i className="fas fa-spinner fa-spin"></i> Loading...</div>
+        ) : (
+          <table className="custom-table">
+            <thead>
+              <tr>
+                <th>Username</th>
+                <th>Full Name</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th>Email</th>
+                <th>Contact</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredUsers.length > 0 ? (
+                filteredUsers.map((u) => (
+                  <tr key={u.user_id}>
+                    <td className="fw-bold text-dark">{u.username}</td>
+                    <td>{`${u.first_name || ''} ${u.middle_name || ''} ${u.last_name || ''}`.replace(/\s+/g, ' ').trim()}</td>
+                    <td>{u.user_type || roleName(u.user_type_id)}</td>
+                    <td>{u.status_label || (Number(u.status_id) === 16 ? 'Active' : `Status ${u.status_id}`)}</td>
+                    <td>{u.email || '-'}</td>
+                    <td>{u.contact_number || '-'}</td>
+                    <td>
+                      <div className="action-buttons">
+                        <button className="btn-icon btn-edit" onClick={() => handleEdit(u)} title="Edit user">
+                          <i className="fas fa-edit"></i>
+                        </button>
+                        <button className="btn-icon btn-delete" onClick={() => handleDelete(u.user_id)} title="Delete user">
+                          <i className="fas fa-trash"></i>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan="7" style={{ textAlign: 'center', padding: '20px', color: '#999' }}>
+                    No matching users
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {modalOpen && (
+        <div className="modal-overlay" onClick={closeModal}>
+          <div className="modal-card modal-lg" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>{formData.user_id ? 'Edit User' : 'Add New User'}</h3>
+              <button onClick={closeModal} className="close-btn">&times;</button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="modal-body">
+              <div className="end-user-form-grid">
+                <div className="form-section">
+                  <h4>Personal Information</h4>
+                  <div className="form-group">
+                    <label>First Name <span className="text-red">*</span></label>
+                    <input className="form-control" value={formData.first_name} onChange={(e) => setFormData({ ...formData, first_name: e.target.value })} required />
+                  </div>
+                  <div className="form-group">
+                    <label>Middle Name</label>
+                    <input className="form-control" value={formData.middle_name} onChange={(e) => setFormData({ ...formData, middle_name: e.target.value })} />
+                  </div>
+                  <div className="form-group">
+                    <label>Last Name <span className="text-red">*</span></label>
+                    <input className="form-control" value={formData.last_name} onChange={(e) => setFormData({ ...formData, last_name: e.target.value })} required />
+                  </div>
+                </div>
+
+                <div className="form-section">
+                  <h4>Account</h4>
+                  <div className="form-group">
+                    <label>Username <span className="text-red">*</span></label>
+                    <input className="form-control" value={formData.username} onChange={(e) => setFormData({ ...formData, username: e.target.value })} disabled={!!formData.user_id} required />
+                  </div>
+                  <div className="form-group">
+                    <label>Role <span className="text-red">*</span></label>
+                    <select className="form-control" value={formData.user_type_id} onChange={(e) => setFormData({ ...formData, user_type_id: e.target.value })} required>
+                      {roles.map((r) => (
+                        <option key={r.user_type_id} value={r.user_type_id}>{r.role}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>Status</label>
+                    <select className="form-control" value={formData.status_id} onChange={(e) => setFormData({ ...formData, status_id: e.target.value })}>
+                      <option value="16">Active</option>
+                      <option value="17">Disabled</option>
+                    </select>
+                  </div>
+                  {!formData.user_id && (
+                    <div className="form-group">
+                      <label>Default Password</label>
+                      <input className="form-control" value={defaultPassword} readOnly />
+                    </div>
+                  )}
+                </div>
+
+                <div className="form-section">
+                  <h4>Contact Information</h4>
+                  <div className="form-group">
+                    <label>Email</label>
+                    <input className="form-control" type="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} />
+                  </div>
+                  <div className="form-group">
+                    <label>Position</label>
+                    <input className="form-control" value={formData.position} onChange={(e) => setFormData({ ...formData, position: e.target.value })} />
+                  </div>
+                  <div className="form-group">
+                    <label>Contact Number</label>
+                    <input className="form-control" value={formData.contact_number} onChange={(e) => setFormData({ ...formData, contact_number: e.target.value })} />
+                  </div>
+                </div>
+              </div>
+
+              <div className="modal-footer full-width">
+                {formData.user_id && (
+                  <button type="button" className="btn btn-blue" onClick={() => setConfirmResetOpen(true)}>
+                    Reset Password
+                  </button>
+                )}
+                <button type="button" className="btn btn-gray" onClick={closeModal}>Cancel</button>
+                <button type="submit" className="btn btn-green">{formData.user_id ? 'Update' : 'Create'} User</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {confirmResetOpen && (
+        <div className="modal-overlay confirm-overlay" onClick={() => setConfirmResetOpen(false)}>
+          <div className="modal-card confirm-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Confirm Reset Password</h3>
+              <button onClick={() => setConfirmResetOpen(false)} className="close-btn">&times;</button>
+            </div>
+            <div className="modal-body">
+              <p className="confirm-modal-message">
+                Reset this user's password to default (<strong>{defaultPassword}</strong>)?
+              </p>
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="btn btn-gray" onClick={() => setConfirmResetOpen(false)}>Cancel</button>
+              <button type="button" className="btn btn-blue" onClick={handleResetPassword}>Confirm Reset</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast.show && (
+        <div className={`toast-notification ${toast.type === 'error' ? 'toast-error' : 'toast-success'}`}>
+          <i className={`fas ${toast.type === 'error' ? 'fa-exclamation-circle' : 'fa-check-circle'}`}></i>
+          <span>{toast.message}</span>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default Admin;
