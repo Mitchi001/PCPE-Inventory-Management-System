@@ -82,7 +82,10 @@ const Messages = () => {
   return (
     <div className="app-container">
       <div className="page-header-row">
-        <h2 className="page-title"><i className="fas fa-comments"></i> Messages</h2>
+        <div>
+          <h2 className="page-title"><i className="fas fa-comments"></i> Messages</h2>
+          <p className="report-subtitle">Coordinate with offices and custodians through real-time asset communication.</p>
+        </div>
       </div>
 
       {error && (

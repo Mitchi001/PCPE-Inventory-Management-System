@@ -12,6 +12,7 @@ import Reports from './Reports';
 import AuditLogs from './AuditLogs';
 import Messages from './Messages';
 import Alerts from './Alerts';
+import Maintenance from './Maintenance';
 import Login from './Login';
 import './App.css';
 
@@ -286,7 +287,7 @@ function App() {
             </div>
           )}
 
-          <ul className="nav-menu">
+                    <ul className="nav-menu">
             <li><button className={currentPage === 'dashboard' ? 'active' : ''} onClick={() => setCurrentPage('dashboard')} title="Dashboard"><i className="fas fa-th-large"></i><span className="nav-text">Dashboard</span></button></li>
             {userInfo.user_type === 'Admin' ? (
               <>
@@ -303,6 +304,11 @@ function App() {
                 <li>
                   <button className={currentPage === 'alerts' ? 'active' : ''} onClick={() => setCurrentPage('alerts')} title="Near End-of-Life">
                     <i className="fas fa-exclamation-triangle"></i> <span className="nav-text">Near End-of-Life</span>
+                  </button>
+                </li>
+                <li>
+                  <button className={currentPage === 'maintenance' ? 'active' : ''} onClick={() => setCurrentPage('maintenance')} title="Maintenance">
+                    <i className="fas fa-tools"></i> <span className="nav-text">Maintenance</span>
                   </button>
                 </li>
                 <li>
@@ -333,6 +339,11 @@ function App() {
                 <li>
                   <button className={currentPage === 'alerts' ? 'active' : ''} onClick={() => setCurrentPage('alerts')} title="Near End-of-Life">
                     <i className="fas fa-exclamation-triangle"></i> <span className="nav-text">Near End-of-Life</span>
+                  </button>
+                </li>
+                <li>
+                  <button className={currentPage === 'maintenance' ? 'active' : ''} onClick={() => setCurrentPage('maintenance')} title="Maintenance">
+                    <i className="fas fa-tools"></i> <span className="nav-text">Maintenance</span>
                   </button>
                 </li>
                 <li>
@@ -367,6 +378,7 @@ function App() {
           {currentPage === 'endusers' && <EndUsers />}
           {currentPage === 'datamanagement' && isAdmin && <DataManagement />} 
           {currentPage === 'admin' && userInfo.user_type === 'Admin' && <Admin />} 
+          {currentPage === 'maintenance' && <Maintenance userType={userInfo.user_type} />}
           {currentPage === 'reports' && <Reports userType={userInfo.user_type} />}
           {currentPage === 'auditlogs' && userInfo.user_type === 'Admin' && <AuditLogs />}
           {currentPage === 'messages' && <Messages />}

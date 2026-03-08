@@ -289,7 +289,7 @@ const Reports = () => {
     <div className="app-container report-page-v2">
       <div className="page-header-row">
         <div>
-          <h2 className="page-title">Reports</h2>
+          <h2 className="page-title"><i className="fas fa-chart-pie"></i> Reports</h2>
           <p className="report-subtitle">Accountability documents and system summary reports</p>
         </div>
       </div>

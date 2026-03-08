@@ -15,14 +15,15 @@ const formatMoney = (value) => {
 
 const getUrgency = (asset, thresholds) => {
   const lifePercent = Number(asset?.life_percent || 0);
+  const riskScore = Number(asset?.risk_score || 0);
   const riskLevel = String(asset?.risk_level || '');
 
-  if (riskLevel === 'critical_condition' || lifePercent >= Number(thresholds.overdue || 100)) {
-    return 'overdue';
-  }
-  if (lifePercent >= Number(thresholds.critical || 90)) {
-    return 'critical';
-  }
+  if (riskLevel === 'replacement_due') return 'overdue';
+  if (riskLevel === 'critical_condition') return 'critical';
+  if (riskLevel === 'near_eol') return 'warning';
+
+  if (riskScore >= Number(thresholds.overdue || 85) || lifePercent >= 100) return 'overdue';
+  if (riskScore >= Number(thresholds.critical || 65)) return 'critical';
   return 'warning';
 };
 
@@ -32,8 +33,8 @@ const Alerts = ({ userType }) => {
   const canManage = userType === 'Admin' || userType === 'Property Custodian';
   const [loading, setLoading] = useState(true);
   const [assets, setAssets] = useState([]);
-  const [thresholds, setThresholds] = useState({ warning: 80, critical: 90, overdue: 100 });
-  const [draftThresholds, setDraftThresholds] = useState({ warning: 80, critical: 90, overdue: 100 });
+  const [thresholds, setThresholds] = useState({ warning: 40, critical: 65, overdue: 85 });
+  const [draftThresholds, setDraftThresholds] = useState({ warning: 40, critical: 65, overdue: 85 });
   const [stats, setStats] = useState({
     warning: 0,
     critical: 0,
@@ -58,9 +59,9 @@ const Alerts = ({ userType }) => {
         params: autoRun ? { auto_run: 1 } : {}
       });
       const nextThresholds = {
-        warning: Number(res.data?.thresholds?.warning || 80),
-        critical: Number(res.data?.thresholds?.critical || 90),
-        overdue: Number(res.data?.thresholds?.overdue || 100)
+        warning: Number(res.data?.thresholds?.warning || 40),
+        critical: Number(res.data?.thresholds?.critical || 65),
+        overdue: Number(res.data?.thresholds?.overdue || 85)
       };
       setThresholds(nextThresholds);
       setDraftThresholds(nextThresholds);
@@ -168,7 +169,7 @@ const Alerts = ({ userType }) => {
   return (
     <div className="app-container near-eol-page">
       <div className="near-eol-header">
-        <h1>Near End-of-Life</h1>
+        <h1><i className="fas fa-exclamation-triangle"></i> Near End-of-Life</h1>
         <p>Monitor asset lifecycle, manage extensions, replacements, and disposal planning.</p>
       </div>
 
@@ -213,14 +214,14 @@ const Alerts = ({ userType }) => {
 
       <section className="near-eol-panel">
         <div className="near-eol-panel-header">
-          <h3><i className="fas fa-cog"></i> Alert Threshold Settings</h3>
+          <h3><i className="fas fa-cog"></i> Risk Threshold Settings</h3>
           <p>
-            Warning &gt;={thresholds.warning}% - Critical &gt;={thresholds.critical}% - Overdue &gt;={thresholds.overdue}%
+            Warning Score &gt;={thresholds.warning}% - Critical Score &gt;={thresholds.critical}% - Overdue Score &gt;={thresholds.overdue}%
           </p>
         </div>
         <div className="near-eol-threshold-row">
           <label>
-            <span>Warning Threshold (%)</span>
+            <span>Warning Risk Score (%)</span>
             <input
               type="number"
               min="1"
@@ -231,7 +232,7 @@ const Alerts = ({ userType }) => {
             />
           </label>
           <label>
-            <span>Critical Threshold (%)</span>
+            <span>Critical Risk Score (%)</span>
             <input
               type="number"
               min="1"
@@ -242,7 +243,7 @@ const Alerts = ({ userType }) => {
             />
           </label>
           <label>
-            <span>Overdue Threshold (%)</span>
+            <span>Overdue Risk Score (%)</span>
             <input
               type="number"
               min="1"
@@ -316,13 +317,13 @@ const Alerts = ({ userType }) => {
                         <span className={`near-eol-pill ${urgency}`}>{urgencyLabel[urgency]}</span>
                       </div>
                       <p>
-                        {item.property_number || `Asset #${item.asset_id}`} · {item.classification_name || 'Unclassified'}
+                        {item.property_number || `Asset #${item.asset_id}`} - {item.classification_name || 'Unclassified'}
                       </p>
                       <div className="near-eol-progress">
                         <span style={{ width: `${Math.min(percent, 100)}%` }}></span>
                       </div>
                       <div className="near-eol-item-foot">
-                        <small>{item.category_name || 'Uncategorized'}</small>
+                        <small>{item.category_name || 'Uncategorized'} | Score {Math.round(Number(item.risk_score || 0))}</small>
                         <strong>{Math.round(percent)}%</strong>
                       </div>
                     </article>
@@ -345,7 +346,7 @@ const Alerts = ({ userType }) => {
                     <span className="near-eol-pill warning">Suggested Extension</span>
                   </div>
                   <p>
-                    {item.property_number || `Asset #${item.asset_id}`} · Current {Math.round(item.life_percent || 0)}% life used
+                    {item.property_number || `Asset #${item.asset_id}`} - Current {Math.round(item.life_percent || 0)}% life used
                   </p>
                   <small>{item.recommendation || 'Monitor and evaluate extension feasibility.'}</small>
                 </article>
@@ -366,7 +367,7 @@ const Alerts = ({ userType }) => {
                     <span className={`near-eol-pill ${item.urgency}`}>{item.urgency === 'overdue' ? 'Priority Request' : 'Planned Request'}</span>
                   </div>
                   <p>
-                    {item.property_number || `Asset #${item.asset_id}`} · Target year {item.predicted_replacement_year || 'N/A'}
+                    {item.property_number || `Asset #${item.asset_id}`} - Target year {item.predicted_replacement_year || 'N/A'}
                   </p>
                   <small>{item.recommendation || 'Replacement planning in progress.'}</small>
                 </article>
@@ -376,10 +377,10 @@ const Alerts = ({ userType }) => {
             )}
           </div>
         )}
+
       </section>
     </div>
   );
 };
 
 export default Alerts;
-

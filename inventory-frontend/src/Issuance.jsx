@@ -262,7 +262,10 @@ const Issuance = () => {
       
       {/* 1. HEADER */}
       <div className="page-header-row" style={{marginBottom: '10px'}}>
-        <h2 className="page-title"><i className="fas fa-exchange-alt"></i> Issuance</h2>
+        <div>
+          <h2 className="page-title"><i className="fas fa-exchange-alt"></i> Issuance</h2>
+          <p className="report-subtitle">Issue, return, and transfer assets with accountability tracking.</p>
+        </div>
       </div>
 
       {/* 2. TOOLBAR (TABS + FILTERS) */}

@@ -231,7 +231,10 @@ const Assets = () => {
     <div className="app-container">
       {/* HEADER */}
       <div className="page-header-row">
-        <h2 className="page-title"><i className="fas fa-home"></i> Manage Assets</h2>
+        <div>
+          <h2 className="page-title"><i className="fas fa-home"></i> Manage Assets</h2>
+          <p className="report-subtitle">Register, classify, and maintain asset records and inventory details.</p>
+        </div>
         <div className="header-actions">
           <button onClick={() => openForm()} className="btn btn-green"><i className="fas fa-plus"></i> Add New Item</button>
         </div>

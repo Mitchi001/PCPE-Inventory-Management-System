@@ -180,9 +180,12 @@ const EndUsers = () => {
     <div className="app-container">
       {/* Page Header */}
       <div className="page-header-row">
-        <h2 className="page-title">
-          <i className="fas fa-users"></i> End Users Management
-        </h2>
+        <div>
+          <h2 className="page-title">
+            <i className="fas fa-users"></i> End Users Management
+          </h2>
+          <p className="report-subtitle">Manage end-user profiles and assignment details for accountability records.</p>
+        </div>
         <div className="header-actions">
           <button className="btn btn-green" onClick={() => { resetForm(); setModalOpen(true); }} disabled={loading}>
             <i className="fas fa-plus"></i> Add New End User
