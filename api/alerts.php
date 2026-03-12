@@ -205,6 +205,109 @@ function getMaintenanceStats($conn, $assetId, $lookbackMonths = 12) {
     ];
 }
 
+function getPhysicalCountReferenceDays($conn) {
+    $frequency = strtolower(trim((string)getSystemSettingInt($conn, 'physical_count_frequency', 0)));
+    if ($frequency === 'semi-annual') return 183;
+    return 365;
+}
+
+function getAssetMonitoringSignals($conn, $assetId, $assetConditionId, $assetLocationId, $assetStatusId, $now) {
+    $signals = [
+        'last_physical_count_date' => null,
+        'days_since_last_count' => null,
+        'missing_in_physical_count' => false,
+        'location_mismatch' => false,
+        'condition_mismatch' => false,
+        'status_inconsistent' => false
+    ];
+
+    $assetId = intval($assetId);
+    $assetConditionId = intval($assetConditionId);
+    $assetLocationId = intval($assetLocationId);
+    $assetStatusId = intval($assetStatusId);
+
+    if ($assetId <= 0) return $signals;
+
+    $hasInventoryCount = tableExists($conn, 'inventory_count');
+    $hasInventoryCountSession = tableExists($conn, 'inventory_count_session');
+    if ($hasInventoryCount && columnExists($conn, 'inventory_count', 'asset_id')) {
+        $dateCandidates = ['counted_at', 'scan_date', 'date_counted', 'created_at', 'updated_at'];
+        $countDateColumn = '';
+        foreach ($dateCandidates as $candidate) {
+            if (columnExists($conn, 'inventory_count', $candidate)) {
+                $countDateColumn = $candidate;
+                break;
+            }
+        }
+
+        $hasObservedCondition = columnExists($conn, 'inventory_count', 'observed_condition_rate_id');
+        $hasScannedLocation = columnExists($conn, 'inventory_count', 'scanned_location_id');
+        $dateSelect = $countDateColumn !== '' ? "ic.$countDateColumn AS count_date" : "NULL AS count_date";
+        $orderByParts = [];
+        if ($countDateColumn !== '') $orderByParts[] = "ic.$countDateColumn DESC";
+        if (columnExists($conn, 'inventory_count', 'inventory_count_id')) $orderByParts[] = "ic.inventory_count_id DESC";
+        $orderBy = !empty($orderByParts) ? implode(', ', $orderByParts) : "ic.asset_id DESC";
+        $sessionJoin = ($hasInventoryCountSession && columnExists($conn, 'inventory_count', 'inventory_count_session_id'))
+            ? "LEFT JOIN inventory_count_session ics ON ic.inventory_count_session_id = ics.inventory_count_session_id"
+            : "";
+
+        $latestCountSql = "SELECT
+                               $dateSelect,
+                               " . ($hasObservedCondition ? "ic.observed_condition_rate_id" : "NULL AS observed_condition_rate_id") . ",
+                               " . ($hasScannedLocation ? "ic.scanned_location_id" : "NULL AS scanned_location_id") . "
+                           FROM inventory_count ic
+                           $sessionJoin
+                           WHERE ic.asset_id = $assetId
+                           ORDER BY $orderBy
+                           LIMIT 1";
+        $latestCountRes = $conn->query($latestCountSql);
+        if ($latestCountRes && $latestCountRes->num_rows > 0) {
+            $countRow = $latestCountRes->fetch_assoc();
+            $countDate = trim((string)($countRow['count_date'] ?? ''));
+            if ($countDate !== '' && $countDate !== '0000-00-00') {
+                try {
+                    $countDateObj = new DateTime($countDate);
+                    $daysSince = intval($countDateObj->diff($now)->days);
+                    $signals['last_physical_count_date'] = $countDateObj->format('Y-m-d');
+                    $signals['days_since_last_count'] = $daysSince;
+                } catch (Exception $e) {
+                    $signals['last_physical_count_date'] = $countDate;
+                }
+            }
+
+            $observedCondition = intval($countRow['observed_condition_rate_id'] ?? 0);
+            $scannedLocation = intval($countRow['scanned_location_id'] ?? 0);
+            if ($assetConditionId > 0 && $observedCondition > 0 && $observedCondition !== $assetConditionId) {
+                $signals['condition_mismatch'] = true;
+            }
+            if ($assetLocationId > 0 && $scannedLocation > 0 && $scannedLocation !== $assetLocationId) {
+                $signals['location_mismatch'] = true;
+            }
+        }
+    }
+
+    $countRefDays = getPhysicalCountReferenceDays($conn);
+    if ($signals['last_physical_count_date'] === null) {
+        $signals['missing_in_physical_count'] = true;
+    } elseif (intval($signals['days_since_last_count']) > $countRefDays) {
+        $signals['missing_in_physical_count'] = true;
+    }
+
+    if (tableExists($conn, 'issuance') && columnExists($conn, 'issuance', 'asset_id') && columnExists($conn, 'issuance', 'status_id')) {
+        $issuanceRes = $conn->query("SELECT COUNT(*) AS active_issuance_total
+                                     FROM issuance
+                                     WHERE asset_id = $assetId
+                                       AND status_id = 2");
+        $activeIssuanceTotal = ($issuanceRes && $issuanceRes->num_rows > 0) ? intval($issuanceRes->fetch_assoc()['active_issuance_total']) : 0;
+
+        if (($assetStatusId === 2 && $activeIssuanceTotal === 0) || ($assetStatusId !== 2 && $activeIssuanceTotal > 0)) {
+            $signals['status_inconsistent'] = true;
+        }
+    }
+
+    return $signals;
+}
+
 function conditionBand($conditionId, $statusId) {
     $conditionScore = normalizeScore(mapConditionScore($conditionId, $statusId));
     if ($conditionScore >= 70) return 'poor';
@@ -253,6 +356,14 @@ function ensureRuleBasedColumns($conn) {
         if (!columnExists($conn, 'replacement_rule_history', 'repeated_fault_count_12m')) $conn->query("ALTER TABLE replacement_rule_history ADD COLUMN repeated_fault_count_12m INT NULL AFTER maintenance_count_12m");
         if (!columnExists($conn, 'replacement_rule_history', 'repair_cost_12m')) $conn->query("ALTER TABLE replacement_rule_history ADD COLUMN repair_cost_12m DECIMAL(12,2) NULL AFTER repeated_fault_count_12m");
         if (!columnExists($conn, 'replacement_rule_history', 'downtime_hours_12m')) $conn->query("ALTER TABLE replacement_rule_history ADD COLUMN downtime_hours_12m DECIMAL(10,2) NULL AFTER repair_cost_12m");
+        if (!columnExists($conn, 'replacement_rule_history', 'last_physical_count_date')) $conn->query("ALTER TABLE replacement_rule_history ADD COLUMN last_physical_count_date DATE NULL AFTER downtime_hours_12m");
+        if (!columnExists($conn, 'replacement_rule_history', 'missing_in_physical_count')) $conn->query("ALTER TABLE replacement_rule_history ADD COLUMN missing_in_physical_count TINYINT(1) NOT NULL DEFAULT 0 AFTER last_physical_count_date");
+        if (!columnExists($conn, 'replacement_rule_history', 'location_mismatch_flag')) $conn->query("ALTER TABLE replacement_rule_history ADD COLUMN location_mismatch_flag TINYINT(1) NOT NULL DEFAULT 0 AFTER missing_in_physical_count");
+        if (!columnExists($conn, 'replacement_rule_history', 'condition_mismatch_flag')) $conn->query("ALTER TABLE replacement_rule_history ADD COLUMN condition_mismatch_flag TINYINT(1) NOT NULL DEFAULT 0 AFTER location_mismatch_flag");
+        if (!columnExists($conn, 'replacement_rule_history', 'status_inconsistent_flag')) $conn->query("ALTER TABLE replacement_rule_history ADD COLUMN status_inconsistent_flag TINYINT(1) NOT NULL DEFAULT 0 AFTER condition_mismatch_flag");
+        if (!columnExists($conn, 'replacement_rule_history', 'maintenance_overdue_flag')) $conn->query("ALTER TABLE replacement_rule_history ADD COLUMN maintenance_overdue_flag TINYINT(1) NOT NULL DEFAULT 0 AFTER status_inconsistent_flag");
+        if (!columnExists($conn, 'replacement_rule_history', 'triggered_rules_json')) $conn->query("ALTER TABLE replacement_rule_history ADD COLUMN triggered_rules_json TEXT NULL AFTER maintenance_overdue_flag");
+        if (!columnExists($conn, 'replacement_rule_history', 'alert_tags_json')) $conn->query("ALTER TABLE replacement_rule_history ADD COLUMN alert_tags_json TEXT NULL AFTER triggered_rules_json");
     }
 
     if (tableExists($conn, 'replacement_rule_latest')) {
@@ -265,6 +376,14 @@ function ensureRuleBasedColumns($conn) {
         if (!columnExists($conn, 'replacement_rule_latest', 'repeated_fault_count_12m')) $conn->query("ALTER TABLE replacement_rule_latest ADD COLUMN repeated_fault_count_12m INT NULL AFTER maintenance_count_12m");
         if (!columnExists($conn, 'replacement_rule_latest', 'repair_cost_12m')) $conn->query("ALTER TABLE replacement_rule_latest ADD COLUMN repair_cost_12m DECIMAL(12,2) NULL AFTER repeated_fault_count_12m");
         if (!columnExists($conn, 'replacement_rule_latest', 'downtime_hours_12m')) $conn->query("ALTER TABLE replacement_rule_latest ADD COLUMN downtime_hours_12m DECIMAL(10,2) NULL AFTER repair_cost_12m");
+        if (!columnExists($conn, 'replacement_rule_latest', 'last_physical_count_date')) $conn->query("ALTER TABLE replacement_rule_latest ADD COLUMN last_physical_count_date DATE NULL AFTER downtime_hours_12m");
+        if (!columnExists($conn, 'replacement_rule_latest', 'missing_in_physical_count')) $conn->query("ALTER TABLE replacement_rule_latest ADD COLUMN missing_in_physical_count TINYINT(1) NOT NULL DEFAULT 0 AFTER last_physical_count_date");
+        if (!columnExists($conn, 'replacement_rule_latest', 'location_mismatch_flag')) $conn->query("ALTER TABLE replacement_rule_latest ADD COLUMN location_mismatch_flag TINYINT(1) NOT NULL DEFAULT 0 AFTER missing_in_physical_count");
+        if (!columnExists($conn, 'replacement_rule_latest', 'condition_mismatch_flag')) $conn->query("ALTER TABLE replacement_rule_latest ADD COLUMN condition_mismatch_flag TINYINT(1) NOT NULL DEFAULT 0 AFTER location_mismatch_flag");
+        if (!columnExists($conn, 'replacement_rule_latest', 'status_inconsistent_flag')) $conn->query("ALTER TABLE replacement_rule_latest ADD COLUMN status_inconsistent_flag TINYINT(1) NOT NULL DEFAULT 0 AFTER condition_mismatch_flag");
+        if (!columnExists($conn, 'replacement_rule_latest', 'maintenance_overdue_flag')) $conn->query("ALTER TABLE replacement_rule_latest ADD COLUMN maintenance_overdue_flag TINYINT(1) NOT NULL DEFAULT 0 AFTER status_inconsistent_flag");
+        if (!columnExists($conn, 'replacement_rule_latest', 'triggered_rules_json')) $conn->query("ALTER TABLE replacement_rule_latest ADD COLUMN triggered_rules_json TEXT NULL AFTER maintenance_overdue_flag");
+        if (!columnExists($conn, 'replacement_rule_latest', 'alert_tags_json')) $conn->query("ALTER TABLE replacement_rule_latest ADD COLUMN alert_tags_json TEXT NULL AFTER triggered_rules_json");
     }
 }
 
@@ -286,6 +405,14 @@ function ensureRuleBasedTables($conn) {
                     repeated_fault_count_12m INT NULL,
                     repair_cost_12m DECIMAL(12,2) NULL,
                     downtime_hours_12m DECIMAL(10,2) NULL,
+                    last_physical_count_date DATE NULL,
+                    missing_in_physical_count TINYINT(1) NOT NULL DEFAULT 0,
+                    location_mismatch_flag TINYINT(1) NOT NULL DEFAULT 0,
+                    condition_mismatch_flag TINYINT(1) NOT NULL DEFAULT 0,
+                    status_inconsistent_flag TINYINT(1) NOT NULL DEFAULT 0,
+                    maintenance_overdue_flag TINYINT(1) NOT NULL DEFAULT 0,
+                    triggered_rules_json TEXT NULL,
+                    alert_tags_json TEXT NULL,
                     condition_rate_id INT NULL,
                     status_id INT NULL,
                     risk_level VARCHAR(40) NOT NULL,
@@ -313,6 +440,14 @@ function ensureRuleBasedTables($conn) {
                     repeated_fault_count_12m INT NULL,
                     repair_cost_12m DECIMAL(12,2) NULL,
                     downtime_hours_12m DECIMAL(10,2) NULL,
+                    last_physical_count_date DATE NULL,
+                    missing_in_physical_count TINYINT(1) NOT NULL DEFAULT 0,
+                    location_mismatch_flag TINYINT(1) NOT NULL DEFAULT 0,
+                    condition_mismatch_flag TINYINT(1) NOT NULL DEFAULT 0,
+                    status_inconsistent_flag TINYINT(1) NOT NULL DEFAULT 0,
+                    maintenance_overdue_flag TINYINT(1) NOT NULL DEFAULT 0,
+                    triggered_rules_json TEXT NULL,
+                    alert_tags_json TEXT NULL,
                     condition_rate_id INT NULL,
                     status_id INT NULL,
                     risk_level VARCHAR(40) NOT NULL,
@@ -356,7 +491,7 @@ function createAlertForRecipients($conn, $title, $message, $recipientRoleSql = "
     return $created;
 }
 
-function evaluateRisk($assetRow, $thresholds, $weights, $maintenanceStats, $now) {
+function evaluateRisk($assetRow, $thresholds, $weights, $maintenanceStats, $monitoringSignals, $now) {
     $dateAcquired = trim((string)($assetRow['date_acquired'] ?? ''));
     $usefulLifeYears = max(1, intval($assetRow['useful_life_years'] ?? 5));
     $conditionId = intval($assetRow['condition_rate_id'] ?? 0);
@@ -382,6 +517,12 @@ function evaluateRisk($assetRow, $thresholds, $weights, $maintenanceStats, $now)
     $repeatedFaultCount = intval($maintenanceStats['repeated_fault_count'] ?? 0);
     $totalRepairCost = floatval($maintenanceStats['total_repair_cost'] ?? 0);
     $lastMaintenanceDate = trim((string)($maintenanceStats['last_maintenance_date'] ?? ''));
+    $lastPhysicalCountDate = trim((string)($monitoringSignals['last_physical_count_date'] ?? ''));
+    $daysSinceLastCount = isset($monitoringSignals['days_since_last_count']) ? intval($monitoringSignals['days_since_last_count']) : null;
+    $missingInPhysicalCount = !empty($monitoringSignals['missing_in_physical_count']);
+    $locationMismatch = !empty($monitoringSignals['location_mismatch']);
+    $conditionMismatch = !empty($monitoringSignals['condition_mismatch']);
+    $statusInconsistent = !empty($monitoringSignals['status_inconsistent']);
 
     $maintenanceScore = getMaintenanceScore($maintenanceCount, $totalRepairCost);
     if ($repeatedFaultCount > 0) {
@@ -400,33 +541,63 @@ function evaluateRisk($assetRow, $thresholds, $weights, $maintenanceStats, $now)
 
     $conditionBandValue = conditionBand($conditionId, $statusId);
     $escalations = 0;
+    $triggeredRules = [];
+    $alertTags = [];
+    $maintenanceOverdue = false;
 
     if ($conditionBandValue === 'poor') {
         $escalations++;
+        $triggeredRules[] = 'Poor condition';
     }
     if ($conditionBandValue === 'fair' && $baseIndex >= 1) {
         $escalations++;
+        $triggeredRules[] = 'Fair condition on aging asset';
     }
     if ($maintenanceCount >= 3) {
         $escalations++;
+        $triggeredRules[] = 'Frequent repairs (3+ in 12 months)';
     }
 
-    if ($baseIndex >= 1) {
-        $maintenanceDelayed = false;
-        if ($lastMaintenanceDate === '' || $lastMaintenanceDate === '0000-00-00') {
-            $maintenanceDelayed = true;
-        } else {
-            try {
-                $lastMaintenance = new DateTime($lastMaintenanceDate);
-                $daysSince = intval($lastMaintenance->diff($now)->days);
-                $maintenanceDelayed = ($daysSince > 365);
-            } catch (Exception $e) {
-                $maintenanceDelayed = true;
-            }
+    if ($lastMaintenanceDate === '' || $lastMaintenanceDate === '0000-00-00') {
+        $maintenanceOverdue = true;
+    } else {
+        try {
+            $lastMaintenance = new DateTime($lastMaintenanceDate);
+            $daysSince = intval($lastMaintenance->diff($now)->days);
+            $maintenanceOverdue = ($daysSince > 365);
+        } catch (Exception $e) {
+            $maintenanceOverdue = true;
         }
-        if ($maintenanceDelayed) {
-            $escalations++;
-        }
+    }
+
+    if ($maintenanceOverdue) {
+        $alertTags[] = 'overdue_maintenance';
+        $triggeredRules[] = 'Overdue maintenance schedule';
+        if ($baseIndex >= 1) $escalations++;
+    }
+
+    if ($missingInPhysicalCount) {
+        $alertTags[] = 'missing_in_physical_count';
+        $triggeredRules[] = 'Missing in recent physical count';
+        $escalations++;
+    }
+
+    if ($locationMismatch) {
+        $alertTags[] = 'location_mismatch';
+        $triggeredRules[] = 'Location mismatch from physical count';
+        $escalations++;
+    }
+
+    if ($conditionMismatch) {
+        $alertTags[] = 'condition_mismatch';
+        $triggeredRules[] = 'Condition mismatch from physical count';
+        $escalations++;
+    }
+
+    if ($statusInconsistent) {
+        $alertTags[] = 'inconsistent_asset_status';
+        $triggeredRules[] = 'Inconsistent asset status vs issuance records';
+        $escalations++;
     }
 
     $levels = ['normal', 'near_eol', 'critical_condition', 'replacement_due'];
@@ -448,6 +619,26 @@ function evaluateRisk($assetRow, $thresholds, $weights, $maintenanceStats, $now)
         $confidence = 0.62;
     }
 
+    if ($statusInconsistent) {
+        $recommendation = 'Asset record is inconsistent with issuance status; reconcile status and accountability records immediately.';
+    } elseif ($locationMismatch || $conditionMismatch) {
+        $recommendation = 'Physical count discrepancy detected; asset is due for inspection and record validation.';
+    } elseif ($maintenanceOverdue && $riskLevel === 'normal') {
+        $recommendation = 'Maintenance schedule is overdue; create inspection and preventive maintenance work order.';
+    }
+
+    if ($riskLevel === 'replacement_due') {
+        $alertTags[] = 'due_for_replacement';
+    } elseif ($riskLevel === 'near_eol' || $riskLevel === 'critical_condition' || $locationMismatch || $conditionMismatch) {
+        $alertTags[] = 'due_for_inspection';
+    }
+
+    if (empty($triggeredRules)) {
+        $triggeredRules[] = 'Lifecycle threshold reached';
+    }
+    $alertTags = array_values(array_unique($alertTags));
+    $triggeredRules = array_values(array_unique($triggeredRules));
+
     return [
         'risk_level' => $riskLevel,
         'recommendation' => $recommendation,
@@ -460,6 +651,15 @@ function evaluateRisk($assetRow, $thresholds, $weights, $maintenanceStats, $now)
         'maintenance_count_12m' => $maintenanceCount,
         'repeated_fault_count_12m' => $repeatedFaultCount,
         'repair_cost_12m' => round($totalRepairCost, 2),
+        'last_physical_count_date' => ($lastPhysicalCountDate !== '' ? $lastPhysicalCountDate : null),
+        'days_since_last_count' => $daysSinceLastCount,
+        'missing_in_physical_count' => $missingInPhysicalCount ? 1 : 0,
+        'location_mismatch_flag' => $locationMismatch ? 1 : 0,
+        'condition_mismatch_flag' => $conditionMismatch ? 1 : 0,
+        'status_inconsistent_flag' => $statusInconsistent ? 1 : 0,
+        'maintenance_overdue_flag' => $maintenanceOverdue ? 1 : 0,
+        'alert_tags' => $alertTags,
+        'triggered_rules' => $triggeredRules,
         'predicted_replacement_year' => $predictedYear,
         'confidence' => $confidence
     ];
@@ -478,6 +678,14 @@ function logRuleOutput($conn, $assetRow, $evaluation) {
     $maintenanceCount12m = intval($evaluation['maintenance_count_12m'] ?? 0);
     $repeatedFaultCount12m = intval($evaluation['repeated_fault_count_12m'] ?? 0);
     $repairCost12m = round(floatval($evaluation['repair_cost_12m'] ?? 0), 2);
+    $lastPhysicalCountDate = trim((string)($evaluation['last_physical_count_date'] ?? ''));
+    $missingInPhysicalCount = intval($evaluation['missing_in_physical_count'] ?? 0);
+    $locationMismatchFlag = intval($evaluation['location_mismatch_flag'] ?? 0);
+    $conditionMismatchFlag = intval($evaluation['condition_mismatch_flag'] ?? 0);
+    $statusInconsistentFlag = intval($evaluation['status_inconsistent_flag'] ?? 0);
+    $maintenanceOverdueFlag = intval($evaluation['maintenance_overdue_flag'] ?? 0);
+    $triggeredRulesJson = $conn->real_escape_string(json_encode(array_values($evaluation['triggered_rules'] ?? [])));
+    $alertTagsJson = $conn->real_escape_string(json_encode(array_values($evaluation['alert_tags'] ?? [])));
     $conditionRateId = intval($assetRow['condition_rate_id'] ?? 0);
     $statusId = intval($assetRow['status_id'] ?? 0);
     $riskLevel = $conn->real_escape_string((string)$evaluation['risk_level']);
@@ -485,14 +693,14 @@ function logRuleOutput($conn, $assetRow, $evaluation) {
     $predictedYear = intval($evaluation['predicted_replacement_year']);
 
     $conn->query("INSERT INTO replacement_rule_history
-                 (asset_id, property_number, asset_name, useful_life_years, age_years, life_percent, risk_score, age_score, condition_score, maintenance_score, maintenance_count_12m, repeated_fault_count_12m, repair_cost_12m, condition_rate_id, status_id, risk_level, recommendation, predicted_replacement_year, model_type, generated_at)
+                 (asset_id, property_number, asset_name, useful_life_years, age_years, life_percent, risk_score, age_score, condition_score, maintenance_score, maintenance_count_12m, repeated_fault_count_12m, repair_cost_12m, last_physical_count_date, missing_in_physical_count, location_mismatch_flag, condition_mismatch_flag, status_inconsistent_flag, maintenance_overdue_flag, triggered_rules_json, alert_tags_json, condition_rate_id, status_id, risk_level, recommendation, predicted_replacement_year, model_type, generated_at)
                   VALUES
-                 ($assetId, '$propertyNumber', '$assetName', $usefulLifeYears, $ageYears, $lifePercent, $riskScore, $ageScore, $conditionScore, $maintenanceScore, $maintenanceCount12m, $repeatedFaultCount12m, $repairCost12m, " . ($conditionRateId > 0 ? $conditionRateId : "NULL") . ", " . ($statusId > 0 ? $statusId : "NULL") . ", '$riskLevel', '$recommendation', $predictedYear, 'rule_based', NOW())");
+                 ($assetId, '$propertyNumber', '$assetName', $usefulLifeYears, $ageYears, $lifePercent, $riskScore, $ageScore, $conditionScore, $maintenanceScore, $maintenanceCount12m, $repeatedFaultCount12m, $repairCost12m, " . ($lastPhysicalCountDate !== '' ? "'$lastPhysicalCountDate'" : "NULL") . ", $missingInPhysicalCount, $locationMismatchFlag, $conditionMismatchFlag, $statusInconsistentFlag, $maintenanceOverdueFlag, '$triggeredRulesJson', '$alertTagsJson', " . ($conditionRateId > 0 ? $conditionRateId : "NULL") . ", " . ($statusId > 0 ? $statusId : "NULL") . ", '$riskLevel', '$recommendation', $predictedYear, 'rule_based', NOW())");
 
     $conn->query("INSERT INTO replacement_rule_latest
-                 (asset_id, property_number, asset_name, useful_life_years, age_years, life_percent, risk_score, age_score, condition_score, maintenance_score, maintenance_count_12m, repeated_fault_count_12m, repair_cost_12m, condition_rate_id, status_id, risk_level, recommendation, predicted_replacement_year, updated_at)
+                 (asset_id, property_number, asset_name, useful_life_years, age_years, life_percent, risk_score, age_score, condition_score, maintenance_score, maintenance_count_12m, repeated_fault_count_12m, repair_cost_12m, last_physical_count_date, missing_in_physical_count, location_mismatch_flag, condition_mismatch_flag, status_inconsistent_flag, maintenance_overdue_flag, triggered_rules_json, alert_tags_json, condition_rate_id, status_id, risk_level, recommendation, predicted_replacement_year, updated_at)
                   VALUES
-                 ($assetId, '$propertyNumber', '$assetName', $usefulLifeYears, $ageYears, $lifePercent, $riskScore, $ageScore, $conditionScore, $maintenanceScore, $maintenanceCount12m, $repeatedFaultCount12m, $repairCost12m, " . ($conditionRateId > 0 ? $conditionRateId : "NULL") . ", " . ($statusId > 0 ? $statusId : "NULL") . ", '$riskLevel', '$recommendation', $predictedYear, NOW())
+                 ($assetId, '$propertyNumber', '$assetName', $usefulLifeYears, $ageYears, $lifePercent, $riskScore, $ageScore, $conditionScore, $maintenanceScore, $maintenanceCount12m, $repeatedFaultCount12m, $repairCost12m, " . ($lastPhysicalCountDate !== '' ? "'$lastPhysicalCountDate'" : "NULL") . ", $missingInPhysicalCount, $locationMismatchFlag, $conditionMismatchFlag, $statusInconsistentFlag, $maintenanceOverdueFlag, '$triggeredRulesJson', '$alertTagsJson', " . ($conditionRateId > 0 ? $conditionRateId : "NULL") . ", " . ($statusId > 0 ? $statusId : "NULL") . ", '$riskLevel', '$recommendation', $predictedYear, NOW())
                   ON DUPLICATE KEY UPDATE
                     property_number = VALUES(property_number),
                     asset_name = VALUES(asset_name),
@@ -506,6 +714,14 @@ function logRuleOutput($conn, $assetRow, $evaluation) {
                     maintenance_count_12m = VALUES(maintenance_count_12m),
                     repeated_fault_count_12m = VALUES(repeated_fault_count_12m),
                     repair_cost_12m = VALUES(repair_cost_12m),
+                    last_physical_count_date = VALUES(last_physical_count_date),
+                    missing_in_physical_count = VALUES(missing_in_physical_count),
+                    location_mismatch_flag = VALUES(location_mismatch_flag),
+                    condition_mismatch_flag = VALUES(condition_mismatch_flag),
+                    status_inconsistent_flag = VALUES(status_inconsistent_flag),
+                    maintenance_overdue_flag = VALUES(maintenance_overdue_flag),
+                    triggered_rules_json = VALUES(triggered_rules_json),
+                    alert_tags_json = VALUES(alert_tags_json),
                     condition_rate_id = VALUES(condition_rate_id),
                     status_id = VALUES(status_id),
                     risk_level = VALUES(risk_level),
@@ -537,6 +753,7 @@ function generateReplacementAlerts($conn) {
     $hasAssetClassId = columnExists($conn, 'asset', 'asset_classification_id');
     $hasCondition = columnExists($conn, 'asset', 'condition_rate_id');
     $hasStatus = columnExists($conn, 'asset', 'status_id');
+    $hasLocation = columnExists($conn, 'asset', 'location_id');
 
     $lifeExprParts = [];
     if ($hasAssetActualLife) $lifeExprParts[] = "a.actual_useful_life";
@@ -557,7 +774,8 @@ function generateReplacementAlerts($conn) {
                    a.asset_name,
                    a.date_acquired,
                    " . ($hasCondition ? "a.condition_rate_id" : "NULL AS condition_rate_id") . ",
-                   " . ($hasStatus ? "a.status_id" : "NULL AS status_id") . ",
+                    " . ($hasStatus ? "a.status_id" : "NULL AS status_id") . ",
+                   " . ($hasLocation ? "a.location_id" : "NULL AS location_id") . ",
                    $lifeExpr AS useful_life_years
             FROM asset a
             $classJoin
@@ -579,7 +797,15 @@ function generateReplacementAlerts($conn) {
     while ($assetRow = $res->fetch_assoc()) {
         $evaluated++;
         $maintenanceStats = getMaintenanceStats($conn, intval($assetRow['asset_id'] ?? 0));
-        $evaluation = evaluateRisk($assetRow, $thresholds, $weights, $maintenanceStats, $now);
+        $monitoringSignals = getAssetMonitoringSignals(
+            $conn,
+            intval($assetRow['asset_id'] ?? 0),
+            intval($assetRow['condition_rate_id'] ?? 0),
+            intval($assetRow['location_id'] ?? 0),
+            intval($assetRow['status_id'] ?? 0),
+            $now
+        );
+        $evaluation = evaluateRisk($assetRow, $thresholds, $weights, $maintenanceStats, $monitoringSignals, $now);
         $riskLevel = $evaluation['risk_level'];
         if (isset($riskCounts[$riskLevel])) {
             $riskCounts[$riskLevel]++;
@@ -1209,12 +1435,22 @@ if ($method === 'GET') {
                                         r.maintenance_count_12m,
                                         r.repeated_fault_count_12m,
                                         r.repair_cost_12m,
+                                        r.last_physical_count_date,
+                                        r.missing_in_physical_count,
+                                        r.location_mismatch_flag,
+                                        r.condition_mismatch_flag,
+                                        r.status_inconsistent_flag,
+                                        r.maintenance_overdue_flag,
+                                        r.triggered_rules_json,
+                                        r.alert_tags_json,
                                         r.risk_level,
                                         r.recommendation,
                                         r.predicted_replacement_year,
                                         r.updated_at,
                                         lm.last_maintenance_date,
                                         COALESCE(a.unit_value, a.asset_value, 0) AS unit_value,
+                                        a.status_id AS asset_status_id,
+                                        a.location_id AS asset_location_id,
                                         ac.classification_name,
                                         c.category_name
                                  FROM replacement_rule_latest r
@@ -1223,9 +1459,36 @@ if ($method === 'GET') {
                                  LEFT JOIN category c ON ac.category_id = c.category_id
                                  $maintenanceJoin
                                  WHERE r.risk_level IN ('near_eol', 'replacement_due', 'critical_condition')
-                                 ORDER BY r.risk_score DESC, r.life_percent DESC, r.updated_at DESC
-                                 LIMIT 100");
+                                  ORDER BY r.risk_score DESC, r.life_percent DESC, r.updated_at DESC
+                                  LIMIT 100");
         $riskAssets = $riskRes ? $riskRes->fetch_all(MYSQLI_ASSOC) : [];
+        foreach ($riskAssets as &$assetItem) {
+            $triggeredRules = json_decode((string)($assetItem['triggered_rules_json'] ?? '[]'), true);
+            if (!is_array($triggeredRules)) $triggeredRules = [];
+            $alertTags = json_decode((string)($assetItem['alert_tags_json'] ?? '[]'), true);
+            if (!is_array($alertTags)) $alertTags = [];
+
+            $assetItem['triggered_rules'] = array_values($triggeredRules);
+            $assetItem['alert_tags'] = array_values($alertTags);
+            $assetItem['assistant_context'] = [
+                'risk_level' => (string)($assetItem['risk_level'] ?? 'normal'),
+                'risk_score' => intval($assetItem['risk_score'] ?? 0),
+                'life_percent' => intval($assetItem['life_percent'] ?? 0),
+                'predicted_replacement_year' => intval($assetItem['predicted_replacement_year'] ?? 0),
+                'maintenance_count_12m' => intval($assetItem['maintenance_count_12m'] ?? 0),
+                'repair_cost_12m' => round(floatval($assetItem['repair_cost_12m'] ?? 0), 2),
+                'last_maintenance_date' => $assetItem['last_maintenance_date'] ?? null,
+                'last_physical_count_date' => $assetItem['last_physical_count_date'] ?? null,
+                'missing_in_physical_count' => intval($assetItem['missing_in_physical_count'] ?? 0),
+                'location_mismatch_flag' => intval($assetItem['location_mismatch_flag'] ?? 0),
+                'condition_mismatch_flag' => intval($assetItem['condition_mismatch_flag'] ?? 0),
+                'status_inconsistent_flag' => intval($assetItem['status_inconsistent_flag'] ?? 0),
+                'maintenance_overdue_flag' => intval($assetItem['maintenance_overdue_flag'] ?? 0),
+                'triggered_rules' => array_values($triggeredRules),
+                'alert_tags' => array_values($alertTags)
+            ];
+        }
+        unset($assetItem);
     }
     $nearEolStats = computeNearEolStats($riskAssets, $thresholds);
     $maintenanceLogs = ($canManage || isEndUserRole($userTypeId))

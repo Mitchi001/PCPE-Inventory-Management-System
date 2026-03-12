@@ -118,12 +118,15 @@ const Alerts = ({ userType }) => {
         const conditionBand = getConditionBand(item?.condition_score);
         const maintenanceCount = Number(item?.maintenance_count_12m || 0);
         const lastMaintenanceDate = String(item?.last_maintenance_date || '');
-        const triggeredRules = [];
+        const backendTriggeredRules = Array.isArray(item?.triggered_rules) ? item.triggered_rules : [];
+        const triggeredRules = [...backendTriggeredRules];
 
-        if (conditionBand === 'Poor') triggeredRules.push('Poor condition');
-        if (conditionBand === 'Fair' && baseLevel !== 'normal') triggeredRules.push('Fair condition on warning+ asset');
-        if (maintenanceCount >= 3) triggeredRules.push('Frequent repairs (3+ / 12 months)');
-        if (baseLevel !== 'normal' && !lastMaintenanceDate) triggeredRules.push('Maintenance delay / missing maintenance record');
+        if (triggeredRules.length === 0) {
+          if (conditionBand === 'Poor') triggeredRules.push('Poor condition');
+          if (conditionBand === 'Fair' && baseLevel !== 'normal') triggeredRules.push('Fair condition on warning+ asset');
+          if (maintenanceCount >= 3) triggeredRules.push('Frequent repairs (3+ / 12 months)');
+          if (baseLevel !== 'normal' && !lastMaintenanceDate) triggeredRules.push('Maintenance delay / missing maintenance record');
+        }
 
         return {
           ...item,
@@ -217,7 +220,7 @@ const Alerts = ({ userType }) => {
           </article>
           <article className="near-eol-rule-card">
             <h4>Escalation Rules</h4>
-            <p>Poor condition +1 | Fair condition +1 (if warning+) | 3+ repairs in 12 months +1 | No maintenance for &gt;12 months +1</p>
+            <p>Poor/fair condition, frequent repairs, overdue maintenance, physical-count mismatch/missing, and issuance-status inconsistency raise risk and trigger inspection alerts.</p>
           </article>
           <article className="near-eol-rule-card">
             <h4>Final Risk Levels</h4>
@@ -292,6 +295,11 @@ const Alerts = ({ userType }) => {
                       </div>
                       <small className="near-eol-rule-meta">
                         Condition: {item.condition_band} | Repairs (12m): {Number(item.maintenance_count_12m || 0)} | Last Maintenance: {formatDateSafe(item.last_maintenance_date)}
+                        {` | Last Count: ${formatDateSafe(item.last_physical_count_date)}`}
+                        {Number(item.missing_in_physical_count || 0) === 1 ? ' | Physical Count: Missing' : ''}
+                        {Number(item.location_mismatch_flag || 0) === 1 ? ' | Location: Mismatch' : ''}
+                        {Number(item.condition_mismatch_flag || 0) === 1 ? ' | Count Condition: Mismatch' : ''}
+                        {Number(item.status_inconsistent_flag || 0) === 1 ? ' | Status: Inconsistent' : ''}
                         {item.triggered_rules?.length ? ` - Escalations: ${item.triggered_rules.join('; ')}` : ' - Escalations: none'}
                       </small>
                     </article>
