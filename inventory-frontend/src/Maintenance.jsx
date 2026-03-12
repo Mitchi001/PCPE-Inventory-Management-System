@@ -155,6 +155,15 @@ const Maintenance = ({ userType }) => {
     });
   }, [normalized, typeFilter, statusFilter, search]);
 
+  const kpi = useMemo(() => {
+    const totalLogs = normalized.length;
+    const ongoing = normalized.filter((l) => l._status === 'ongoing').length;
+    const scheduled = normalized.filter((l) => l._status === 'scheduled' || l._status === 'requested').length;
+    const resolved = normalized.filter((l) => l._status === 'resolved').length;
+    const totalCost = normalized.reduce((sum, l) => sum + Number(l.repair_cost || 0), 0);
+    return { totalLogs, ongoing, scheduled, resolved, totalCost };
+  }, [normalized]);
+
   const submitRequest = async () => {
     if (!canRequest) return;
     setRequestErrors({});
@@ -365,6 +374,16 @@ const Maintenance = ({ userType }) => {
       {message && (
         <div className={`alert-message ${messageType}`} style={{ marginBottom: '12px' }}>
           <span>{message}</span>
+        </div>
+      )}
+
+      {canManage && (
+        <div className="maint-track-kpi-grid">
+          <article className="maint-kpi navy"><span>Total Logs</span><strong>{kpi.totalLogs}</strong></article>
+          <article className="maint-kpi amber"><span>Ongoing</span><strong>{kpi.ongoing}</strong></article>
+          <article className="maint-kpi blue"><span>Requested / Scheduled</span><strong>{kpi.scheduled}</strong></article>
+          <article className="maint-kpi green"><span>Resolved</span><strong>{kpi.resolved}</strong></article>
+          <article className="maint-kpi slate"><span>Total Repair Cost</span><strong>{formatMoney(kpi.totalCost)}</strong></article>
         </div>
       )}
 
