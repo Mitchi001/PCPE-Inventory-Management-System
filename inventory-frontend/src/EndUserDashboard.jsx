@@ -33,14 +33,6 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, re
   const [assetSearch, setAssetSearch] = useState('');
 
   const API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/settings.php';
-  const tabHeaderConfig = {
-    overview: { icon: 'fas fa-home', title: 'Faculty Dashboard' },
-    assets: { icon: 'fas fa-boxes', title: 'My Assets' },
-    maintenance: { icon: 'fas fa-tools', title: 'Maintenance Requests' },
-    messages: { icon: 'fas fa-comments', title: 'Messages' },
-    alerts: { icon: 'fas fa-exclamation-triangle', title: 'Near End-of-Life' },
-    profile: { icon: 'fas fa-user-circle', title: 'My Profile' }
-  };
   const toConditionId = (value) => Number(value || 0);
   const getConditionLabel = (value) => {
     const id = toConditionId(value);
@@ -233,110 +225,38 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, re
     return searchable.includes(query);
   });
 
-  const goodCount = issuedAssets.filter(a => toConditionId(a.condition_id) === 2).length;
-  const fairCount = issuedAssets.filter(a => toConditionId(a.condition_id) === 3).length;
-  const poorCount = issuedAssets.filter(a => {
-    const id = toConditionId(a.condition_id);
-    return id === 4 || id === 5;
-  }).length;
-  const totalConditionCount = goodCount + fairCount + poorCount;
-
-  const conditionBreakdown = [
-    {
-      key: 'good',
-      label: 'Good',
-      count: goodCount,
-      colorClass: 'good'
-    },
-    {
-      key: 'fair',
-      label: 'Fair',
-      count: fairCount,
-      colorClass: 'fair'
-    },
-    {
-      key: 'poor',
-      label: 'Poor',
-      count: poorCount,
-      colorClass: 'poor'
-    }
-  ];
-
-  const pieLabels = [];
-  let accumulatedPercent = 0;
-  conditionBreakdown.forEach((item) => {
-    const percent = totalConditionCount > 0 ? Math.round((item.count / totalConditionCount) * 100) : 0;
-    if (percent <= 0) {
-      return;
-    }
-
-    const start = accumulatedPercent;
-    const end = accumulatedPercent + percent;
-    const mid = (start + end) / 2;
-    const angle = ((mid / 100) * 360 - 90) * (Math.PI / 180);
-    const radius = 33;
-    const x = 50 + radius * Math.cos(angle);
-    const y = 50 + radius * Math.sin(angle);
-
-    pieLabels.push({
-      key: item.key,
-      shortLabel: item.label.charAt(0),
-      percent,
-      left: `${x}%`,
-      top: `${y}%`
-    });
-
-    accumulatedPercent = end;
-  });
-
-  const recentAssets = [...issuedAssets]
-    .sort((a, b) => new Date(b.date_issued || 0) - new Date(a.date_issued || 0))
-    .slice(0, 5);
-
-  const goodPercent = totalConditionCount > 0 ? Math.round((goodCount / totalConditionCount) * 100) : 0;
-  const fairPercent = totalConditionCount > 0 ? Math.round((fairCount / totalConditionCount) * 100) : 0;
-  const poorPercent = totalConditionCount > 0 ? Math.round((poorCount / totalConditionCount) * 100) : 0;
-  const conditionPieStyle = {
-    background: `conic-gradient(
-      #16a34a 0% ${goodPercent}%,
-      #f59e0b ${goodPercent}% ${goodPercent + fairPercent}%,
-      #dc2626 ${goodPercent + fairPercent}% 100%
-    )`
-  };
   const fullName = `${userInfo?.first_name || ''} ${userInfo?.last_name || ''}`.trim() || userInfo?.username || 'User';
+  const firstName = userInfo?.first_name || fullName;
   const roleLabel = userInfo?.user_type || 'End User';
-  const facultySummaryCards = [
+  const userPosition = userInfo?.position || '';
+  const userOffice = userInfo?.department || userInfo?.office || '';
+  const normalizedPosition = userPosition.trim().toLowerCase();
+  const normalizedOffice = userOffice.trim().toLowerCase();
+  const welcomeSubtitle = normalizedPosition && normalizedOffice && normalizedPosition !== normalizedOffice
+    ? `${userPosition} | ${userOffice}`
+    : '';
+  const returnedCount = issuedAssets.filter((asset) => Number(asset.status_id) === 3).length;
+  const overviewCards = [
     {
-      key: 'total',
-      title: 'Total Assets Issued',
+      key: 'assigned',
+      title: 'Assets Assigned',
       value: issuedAssets.length,
-      icon: 'fas fa-boxes',
-      tone: 'navy',
-      percent: issuedAssets.length > 0 ? 100 : 0
+      icon: 'fas fa-cube',
+      tone: 'blue'
     },
     {
-      key: 'good',
-      title: 'Good Condition',
-      value: goodCount,
-      icon: 'fas fa-check-circle',
-      tone: 'green',
-      percent: issuedAssets.length > 0 ? Math.round((goodCount / issuedAssets.length) * 100) : 0
+      key: 'docs',
+      title: 'Active Docs',
+      value: issuedAssets.length,
+      icon: 'far fa-file-alt',
+      tone: 'green'
     },
     {
-      key: 'fair',
-      title: 'Fair Condition',
-      value: fairCount,
-      icon: 'fas fa-exclamation-circle',
-      tone: 'blue',
-      percent: issuedAssets.length > 0 ? Math.round((fairCount / issuedAssets.length) * 100) : 0
-    },
-    {
-      key: 'poor',
-      title: 'Poor Condition',
-      value: poorCount,
-      icon: 'fas fa-times-circle',
-      tone: 'orange',
-      percent: issuedAssets.length > 0 ? Math.round((poorCount / issuedAssets.length) * 100) : 0
+      key: 'returned',
+      title: 'Returned',
+      value: returnedCount,
+      icon: 'far fa-check-circle',
+      tone: 'slate'
     }
   ];
   return (
@@ -423,132 +343,86 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, re
 
       {/* CONTENT AREA */}
       <div className="content-area">
-        {/* Header Section with Stats */}
+        {/* End User Overview */}
         {activeTab === 'overview' && (
-          <div className="dashboard-container faculty-dashboard">
-            <div className="dashboard-header-main">
-              <h1 className="dashboard-title">
-                <i className={tabHeaderConfig.overview.icon}></i>{' '}
-                Faculty Dashboard
-              </h1>
+          <div className="dashboard-container enduser-overview-dashboard">
+            <div className="enduser-overview-heading">
+              <h2>Dashboard</h2>
+              <p>Overview of your campus assets and activities</p>
             </div>
-            <div className="custodian-kpi-grid faculty-kpi-grid">
-              {facultySummaryCards.map((card) => (
-                <div className="custodian-kpi-card" key={card.key}>
-                  <div className="custodian-kpi-head">
-                    <div>
-                      <p>{card.title}</p>
-                      <h3>{card.value}</h3>
-                    </div>
-                    <span className={`custodian-kpi-icon ${card.tone}`}>
-                      <i className={card.icon}></i>
-                    </span>
+
+            <div className="enduser-overview-welcome">
+              <h1>Welcome, {firstName}!</h1>
+              {welcomeSubtitle && <p>{welcomeSubtitle}</p>}
+            </div>
+
+            <div className="enduser-overview-stat-grid">
+              {overviewCards.map((card) => (
+                <div className="enduser-overview-stat-card" key={card.key}>
+                  <div className="enduser-overview-stat-copy">
+                    <p>{card.title}</p>
+                    <h3>{card.value}</h3>
                   </div>
-                  <div className="custodian-kpi-track">
-                    <span className={`custodian-kpi-fill ${card.tone}`} style={{ width: `${card.percent}%` }}></span>
+                  <div className={`enduser-overview-stat-icon ${card.tone}`}>
+                    <i className={card.icon}></i>
                   </div>
                 </div>
               ))}
             </div>
-            <div className="split-view faculty-overview-grid">
-              <div className="panel">
-                <h3>Notifications</h3>
-                <ul className="faculty-list">
-                  {issuedAssets.length === 0 && <li>No assets issued yet.</li>}
-                  {issuedAssets.length > 0 && <li>You currently have {issuedAssets.length} issued asset(s).</li>}
-                  {poorCount > 0 && <li>{poorCount} asset(s) need immediate condition reporting.</li>}
-                  {fairCount > 0 && <li>{fairCount} asset(s) are in fair condition and should be monitored.</li>}
-                  {poorCount === 0 && fairCount === 0 && issuedAssets.length > 0 && <li>All issued assets are currently in good condition.</li>}
-                </ul>
+            <div className="enduser-overview-assets-panel">
+              <div className="enduser-overview-assets-header">
+                <h2>My Assigned Assets</h2>
               </div>
-
-              <div className="panel">
-                <h3>Pending Actions</h3>
-                <ul className="faculty-list">
-                  {poorCount > 0 && <li>Report issues for poor-condition assets to Property Custodian.</li>}
-                  {fairCount > 0 && <li>Monitor fair-condition assets and request maintenance if needed.</li>}
-                  {issuedAssets.length > 0 && <li>Keep asset remarks updated for your issued items.</li>}
-                  {issuedAssets.length === 0 && <li>No pending actions at this time.</li>}
-                </ul>
-              </div>
-            </div>
-
-            <div className="split-view faculty-overview-full">
-              <div className="panel faculty-condition-panel">
-                <div className="faculty-condition-header">
-                  <h3>Condition Chart</h3>
-                  <span className="faculty-condition-badge">Live Status</span>
+              {loading ? (
+                <div className="enduser-overview-loading">
+                  <i className="fas fa-spinner fa-spin"></i> Loading...
                 </div>
-                <p className="faculty-condition-subtitle">Condition distribution of assets currently issued to you.</p>
-                <div className="faculty-condition-chips">
-                  <div className="faculty-condition-chip good">
-                    <span className="label">Good</span>
-                    <span className="value">{goodCount}</span>
-                  </div>
-                  <div className="faculty-condition-chip fair">
-                    <span className="label">Fair</span>
-                    <span className="value">{fairCount}</span>
-                  </div>
-                  <div className="faculty-condition-chip poor">
-                    <span className="label">Poor</span>
-                    <span className="value">{poorCount}</span>
-                  </div>
-                </div>
-                <div className="faculty-pie-wrap">
-                  <div className="faculty-pie-chart" style={conditionPieStyle}>
-                    <div className="faculty-pie-center">{totalConditionCount}</div>
-                    {pieLabels.map((label) => (
-                      <div
-                        key={label.key}
-                        className="faculty-pie-slice-label"
-                        style={{ left: label.left, top: label.top }}
-                      >
-                        {label.shortLabel} {label.percent}%
-                      </div>
-                    ))}
-                  </div>
-                  <div className="faculty-pie-legend">
-                    {conditionBreakdown.map((item) => {
-                      const percent = totalConditionCount > 0 ? Math.round((item.count / totalConditionCount) * 100) : 0;
-                      return (
-                        <div key={item.key} className="faculty-legend-item">
-                          <span className={`faculty-legend-dot ${item.colorClass}`}></span>
-                          <span>{item.label}: {item.count} ({percent}%)</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-                <p className="faculty-condition-footnote">Total tracked: <strong>{totalConditionCount}</strong></p>
-              </div>
+              ) : (
+                <div className="enduser-overview-table-wrap">
+                  <table className="enduser-overview-table">
+                    <thead>
+                      <tr>
+                        <th>Property No.</th>
+                        <th>Item Name</th>
+                        <th>Condition</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {issuedAssets.length > 0 ? (
+                        issuedAssets.map((asset) => {
+                          const conditionId = toConditionId(asset.condition_id);
+                          const conditionLabel = getConditionLabel(conditionId);
+                          const conditionTone = conditionId <= 2 ? 'good' : conditionId === 3 ? 'fair' : 'poor';
 
-              <div className="panel">
-                <h3>Recent Assets</h3>
-                <div className="faculty-recent">
-                  {recentAssets.length === 0 ? (
-                    <p className="faculty-empty">No recent assets found.</p>
-                  ) : (
-                    <table className="faculty-mini-table">
-                      <thead>
+                          return (
+                            <tr key={asset.asset_id}>
+                              <td className="property-cell">{asset.property_number || '-'}</td>
+                              <td>{asset.asset_name || '-'}</td>
+                              <td>
+                                <span className={`enduser-condition-pill ${conditionTone}`}>
+                                  <span className="dot"></span>
+                                  {conditionLabel}
+                                </span>
+                              </td>
+                              <td>
+                                <span className="enduser-status-pill">
+                                  <span className="dot"></span>
+                                  Issued
+                                </span>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      ) : (
                         <tr>
-                          <th>Property #</th>
-                          <th>Asset</th>
-                          <th>Date Issued</th>
+                          <td colSpan={4} className="enduser-overview-empty">No assets issued yet.</td>
                         </tr>
-                      </thead>
-                      <tbody>
-                        {recentAssets.map((asset) => (
-                          <tr key={asset.asset_id}>
-                            <td>{asset.property_number || '-'}</td>
-                            <td>{asset.asset_name || '-'}</td>
-                            <td>{asset.date_issued ? new Date(asset.date_issued).toLocaleDateString() : '-'}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
+                      )}
+                    </tbody>
+                  </table>
                 </div>
-              </div>
+              )}
             </div>
           </div>
         )}
