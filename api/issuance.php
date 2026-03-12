@@ -137,20 +137,55 @@ if ($method === 'GET') {
     // End-user specific issued assets (used by EndUserDashboard)
     if (isset($_GET['end_user_id']) && $_GET['end_user_id'] !== '') {
         $endUserId = intval($_GET['end_user_id']);
+        $hasAcTable = tableExists($conn, 'asset_classification');
+        $hasSulTable = tableExists($conn, 'standard_useful_life');
+        $hasAcDirect = $hasAcTable && columnExists($conn, 'asset_classification', 'standard_useful_life');
+        $hasAcRef = $hasAcTable && $hasSulTable && columnExists($conn, 'asset_classification', 'standard_useful_life_id');
+        $hasAssetActualLife = columnExists($conn, 'asset', 'actual_useful_life');
+
+        $lifeExprParts = [];
+        if ($hasAssetActualLife) $lifeExprParts[] = "a.actual_useful_life";
+        if ($hasAcDirect) $lifeExprParts[] = "ac.standard_useful_life";
+        if ($hasAcRef) $lifeExprParts[] = "sul.life_span";
+        $lifeExprParts[] = "5";
+        $lifeExpr = "COALESCE(" . implode(', ', $lifeExprParts) . ")";
+
+        $sulJoin = $hasAcRef
+            ? "LEFT JOIN standard_useful_life sul ON ac.standard_useful_life_id = sul.standard_useful_life_id"
+            : "";
+
         $sql = "SELECT a.asset_id,
                        a.property_number,
                        a.asset_name,
+                       a.description,
+                       a.asset_value,
+                       a.date_acquired,
+                       a.qr_code_string,
                        ac.classification_name,
+                       c.category_name,
+                       s.supplier_name,
+                       $lifeExpr AS useful_life_years,
+                       i.issuance_id,
                        i.date_issued,
+                       i.date_returned,
+                       i.status_id,
                        COALESCE(i.returned_condition_rate_id, i.issued_condition_rate_id, a.condition_rate_id) AS condition_id,
-                       i.remarks
+                       i.remarks,
+                       ad.reference_type,
+                       ad.accountability_reference_number,
+                       issuer.first_name AS issued_by_first_name,
+                       issuer.last_name AS issued_by_last_name
                 FROM issuance i
                 JOIN asset a ON i.asset_id = a.asset_id
                 JOIN accountability_document ad ON i.accountability_document_id = ad.accountability_document_id
                 LEFT JOIN asset_classification ac ON a.asset_classification_id = ac.asset_classification_id
+                $sulJoin
+                LEFT JOIN category c ON ac.category_id = c.category_id
+                LEFT JOIN supplier s ON a.supplier_id = s.supplier_id
+                LEFT JOIN user issuer ON ad.issued_by_user_id = issuer.user_id
                 WHERE ad.issued_to_user_id = $endUserId
-                  AND i.status_id = 2
-                ORDER BY i.date_issued DESC";
+                  AND i.status_id IN (2, 3)
+                ORDER BY COALESCE(i.date_returned, i.date_issued) DESC";
 
         $result = $conn->query($sql);
         echo json_encode($result ? $result->fetch_all(MYSQLI_ASSOC) : []);
