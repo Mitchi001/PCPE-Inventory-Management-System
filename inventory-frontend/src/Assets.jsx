@@ -235,9 +235,6 @@ const Assets = () => {
           <h2 className="page-title"><i className="fas fa-home"></i> Manage Assets</h2>
           <p className="report-subtitle">Register, classify, and maintain asset records and inventory details.</p>
         </div>
-        <div className="header-actions">
-          <button onClick={() => openForm()} className="btn btn-green"><i className="fas fa-plus"></i> Add New Item</button>
-        </div>
       </div>
 
       {/* FILTERS */}
@@ -247,6 +244,7 @@ const Assets = () => {
           <div className="search-wrapper"><i className="fas fa-search"></i><input type="text" placeholder="Search item, prop #..." value={filterText} onChange={(e) => setFilterText(e.target.value)}/></div>
           <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}><option value="">All Classification</option>{options.classifications.map(c => <option key={c.asset_classification_id} value={c.asset_classification_id}>{c.classification_name}</option>)}</select>
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="">All Statuses</option><option value="1">In Stock</option><option value="2">Issued</option><option value="4">Maintenance</option></select>
+          <button onClick={() => openForm()} className="btn btn-green"><i className="fas fa-plus"></i> Add New Item</button>
         </div>
       </div>
 

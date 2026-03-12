@@ -186,11 +186,6 @@ const EndUsers = () => {
           </h2>
           <p className="report-subtitle">Manage end-user profiles and assignment details for accountability records.</p>
         </div>
-        <div className="header-actions">
-          <button className="btn btn-green" onClick={() => { resetForm(); setModalOpen(true); }} disabled={loading}>
-            <i className="fas fa-plus"></i> Add New End User
-          </button>
-        </div>
       </div>
 
       {/* Filter Bar */}
@@ -219,6 +214,9 @@ const EndUsers = () => {
               <option key={pos} value={pos}>{pos}</option>
             ))}
           </select>
+          <button className="btn btn-green" onClick={() => { resetForm(); setModalOpen(true); }} disabled={loading}>
+            <i className="fas fa-plus"></i> Add New End User
+          </button>
         </div>
       </div>
 

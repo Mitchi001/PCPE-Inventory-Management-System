@@ -1281,6 +1281,13 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  background: #ffffff;
+  border: 1px solid #dbe2ea;
+  border-radius: 14px;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.05);
   margin-bottom: 20px;
 }
 
@@ -1297,6 +1304,13 @@ body {
 .header-actions {
   display: flex;
   gap: 10px;
+}
+
+@media (max-width: 768px) {
+  .page-header-row {
+    align-items: flex-start;
+    padding: 14px 16px;
+  }
 }
 
 .btn-blue {
@@ -5736,6 +5750,15 @@ textarea.form-control {
   margin: 4px 0 0;
   color: #6e7d94;
   font-size: 15px;
+}
+
+.near-eol-header,
+.maint-track-head {
+  background: #ffffff;
+  border: 1px solid #dbe2ea;
+  border-radius: 14px;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.05);
+  padding: 16px 20px;
 }
 
 .near-eol-kpi-grid {
