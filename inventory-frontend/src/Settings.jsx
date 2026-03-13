@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
-import { LARAVEL_API_URLS } from './api';
+import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
 const defaultSystemSettings = {
   default_useful_life_years: 5,
@@ -30,20 +30,20 @@ const defaultSystemSettings = {
 
 const toBool = (v) => String(v) === '1' || v === true || String(v).toLowerCase() === 'true';
 
-const Settings = ({ onProfileUpdate }) => {
+const Settings = ({ onProfileUpdate, userInfo }) => {
   const [activeTab, setActiveTab] = useState('account');
   const [userData, setUserData] = useState({
-    first_name: '',
-    middle_name: '',
-    last_name: '',
-    username: '',
-    position: '',
-    contact_number: '',
-    email: '',
-    user_type: '',
-    user_type_id: null,
-    profile_image: 'default_profile.png',
-    profile_picture: null
+    first_name: userInfo?.first_name || '',
+    middle_name: userInfo?.middle_name || '',
+    last_name: userInfo?.last_name || '',
+    username: userInfo?.username || '',
+    position: userInfo?.position || '',
+    contact_number: userInfo?.contact_number || '',
+    email: userInfo?.email || '',
+    user_type: userInfo?.user_type || '',
+    user_type_id: userInfo?.user_type_id ?? null,
+    profile_image: userInfo?.profile_image || 'default_profile.png',
+    profile_picture: userInfo?.profile_picture || null
   });
   const [passwordForm, setPasswordForm] = useState({
     current_password: '',
@@ -58,10 +58,40 @@ const Settings = ({ onProfileUpdate }) => {
   const [messageType, setMessageType] = useState('');
   const API_URL = LARAVEL_API_URLS.settings;
 
-  const isAdmin = useMemo(() => userData.user_type === 'Admin' || Number(userData.user_type_id) === 1, [userData]);
+  const isAdmin = useMemo(() => {
+    const immediateRoleMatch = userInfo?.user_type === 'Admin' || Number(userInfo?.user_type_id) === 1;
+    const loadedRoleMatch = userData.user_type === 'Admin' || Number(userData.user_type_id) === 1;
+
+    return immediateRoleMatch || loadedRoleMatch;
+  }, [userInfo, userData]);
 
   useEffect(() => {
-    axios.get(API_URL, { withCredentials: true })
+    if (!userInfo) {
+      return;
+    }
+
+    setUserData((prev) => ({
+      ...prev,
+      first_name: userInfo.first_name ?? prev.first_name,
+      middle_name: userInfo.middle_name ?? prev.middle_name,
+      last_name: userInfo.last_name ?? prev.last_name,
+      username: userInfo.username ?? prev.username,
+      position: userInfo.position ?? prev.position,
+      contact_number: userInfo.contact_number ?? prev.contact_number,
+      email: userInfo.email ?? prev.email,
+      user_type: userInfo.user_type ?? prev.user_type,
+      user_type_id: userInfo.user_type_id ?? prev.user_type_id,
+      profile_image: userInfo.profile_image ?? prev.profile_image,
+      profile_picture: userInfo.profile_picture ?? prev.profile_picture,
+    }));
+
+    if (userInfo.profile_picture) {
+      setPreviewUrl(userInfo.profile_picture);
+    }
+  }, [userInfo]);
+
+  useEffect(() => {
+    getCachedApi(API_URL, { withCredentials: true })
       .then((res) => {
         if (!res.data) return;
         setUserData(res.data);
@@ -94,7 +124,6 @@ const Settings = ({ onProfileUpdate }) => {
             version_number: s.version_number || defaultSystemSettings.version_number,
             logo_url: s.logo_url || defaultSystemSettings.logo_url
           });
-          setActiveTab('system');
         }
       })
       .catch(() => showMessage('Error loading settings', 'error'));
@@ -127,6 +156,7 @@ const Settings = ({ onProfileUpdate }) => {
         headers: { 'Content-Type': 'multipart/form-data' },
         withCredentials: true
       });
+      invalidateApiCache(API_URL);
       showMessage(res.data.message || 'Profile picture updated successfully!', 'success');
       setProfilePicture(null);
       if (res.data.profile_picture) {
@@ -160,6 +190,7 @@ const Settings = ({ onProfileUpdate }) => {
         current_password: passwordForm.current_password,
         new_password: passwordForm.new_password
       }, { withCredentials: true });
+      invalidateApiCache(API_URL);
       showMessage(res.data.message || 'Password changed successfully!', 'success');
       setPasswordForm({ current_password: '', new_password: '', confirm_password: '' });
     } catch (error) {
@@ -177,6 +208,7 @@ const Settings = ({ onProfileUpdate }) => {
         action: 'update_system_settings',
         settings: systemSettings
       }, { withCredentials: true });
+      invalidateApiCache(API_URL);
       if (res.data?.system_settings) {
         showMessage(res.data.message || 'System settings updated', 'success');
       } else {
@@ -193,23 +225,23 @@ const Settings = ({ onProfileUpdate }) => {
     <div className="app-container settings-layout-container">
       <div className="page-header-row" style={{ marginBottom: '10px' }}>
         <h2 className="page-title">
-          <i className="fas fa-cogs"></i> {isAdmin ? 'System Settings' : 'My Profile'}
+          <i className="fas fa-cogs"></i> Settings
         </h2>
       </div>
 
       <div className="settings-wrapper">
         <div className="settings-tabs" role="tablist" aria-label="Settings Sections">
-          {isAdmin && (
-            <button type="button" role="tab" aria-selected={activeTab === 'system'} className={`settings-tab ${activeTab === 'system' ? 'active' : ''}`} onClick={() => setActiveTab('system')}>
-              <i className="fas fa-sliders-h"></i> System
-            </button>
-          )}
           <button type="button" role="tab" aria-selected={activeTab === 'account'} className={`settings-tab ${activeTab === 'account' ? 'active' : ''}`} onClick={() => setActiveTab('account')}>
             <i className="fas fa-user-circle"></i> Profile
           </button>
           <button type="button" role="tab" aria-selected={activeTab === 'security'} className={`settings-tab ${activeTab === 'security' ? 'active' : ''}`} onClick={() => setActiveTab('security')}>
             <i className="fas fa-lock"></i> Change Password
           </button>
+          {isAdmin && (
+            <button type="button" role="tab" aria-selected={activeTab === 'system'} className={`settings-tab ${activeTab === 'system' ? 'active' : ''}`} onClick={() => setActiveTab('system')}>
+              <i className="fas fa-sliders-h"></i> System
+            </button>
+          )}
         </div>
 
         <div className="settings-content">

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
-import { LARAVEL_API_URLS } from './api';
+import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
 const Admin = () => {
   const API_URL = LARAVEL_API_URLS.users;
@@ -30,10 +30,11 @@ const Admin = () => {
     setToast({ show: true, message, type });
   }, []);
 
-  const fetchUsers = useCallback(async () => {
+  const fetchUsers = useCallback(async (useCache = true) => {
     try {
       setLoading(true);
-      const res = await axios.get(API_URL, { withCredentials: true });
+      const requester = useCache ? getCachedApi : axios.get;
+      const res = await requester(API_URL, { withCredentials: true });
       if (res.data?.success) {
         setUsers(Array.isArray(res.data.users) ? res.data.users : []);
         setRoles(Array.isArray(res.data.roles) ? res.data.roles : []);
@@ -125,7 +126,8 @@ const Admin = () => {
       );
       showToast(action === 'create' ? 'User created' : 'User updated', 'success');
       closeModal();
-      fetchUsers();
+      invalidateApiCache(API_URL);
+      fetchUsers(false);
     } catch (error) {
       showToast(error.response?.data?.error || 'Failed to save user', 'error');
     }
@@ -140,7 +142,8 @@ const Admin = () => {
         { withCredentials: true }
       );
       showToast('User deleted', 'success');
-      fetchUsers();
+      invalidateApiCache(API_URL);
+      fetchUsers(false);
     } catch (error) {
       showToast(error.response?.data?.error || 'Failed to delete user', 'error');
     }

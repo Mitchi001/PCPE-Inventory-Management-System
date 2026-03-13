@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
-import { LARAVEL_API_URLS } from './api';
+import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
 const EndUsers = () => {
   const DEFAULT_END_USER_PASSWORD = 'password123';
@@ -26,10 +26,11 @@ const EndUsers = () => {
   const API_URL = LARAVEL_API_URLS.endUsers;
 
   // Fetch all end users and options
-  const fetchData = async () => {
+  const fetchData = async (useCache = true) => {
     try {
       setLoading(true);
-      const response = await axios.get(API_URL, {
+      const requester = useCache ? getCachedApi : axios.get;
+      const response = await requester(API_URL, {
         withCredentials: true
       });
       if (response.data.success) {
@@ -97,7 +98,8 @@ const EndUsers = () => {
 
       setModalOpen(false);
       resetForm();
-      fetchData();
+      invalidateApiCache(API_URL);
+      fetchData(false);
       showToast(action === 'update' ? 'User Updated' : 'User Created', 'success');
     } catch (error) {
       showToast(error.response?.data?.error || 'Failed to process request', 'error');
@@ -115,7 +117,8 @@ const EndUsers = () => {
         }, {
           withCredentials: true
         });
-        fetchData();
+        invalidateApiCache(API_URL);
+        fetchData(false);
         showToast('User Deleted', 'success');
       } catch (error) {
         showToast(error.response?.data?.error || 'Failed to delete', 'error');

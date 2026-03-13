@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
-import { LARAVEL_API_URLS } from './api';
+import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
 const Assets = () => {
   const [assets, setAssets] = useState([]);
@@ -21,9 +21,10 @@ const Assets = () => {
 
   const API_URL = LARAVEL_API_URLS.assets;
 
-  const fetchData = async () => {
+  const fetchData = async (useCache = true) => {
     try {
-      const res = await axios.get(API_URL);
+      const requester = useCache ? getCachedApi : axios.get;
+      const res = await requester(API_URL, { withCredentials: true });
       if (res.data.assets) {
         setAssets(res.data.assets);
         setOptions({
@@ -127,7 +128,8 @@ const Assets = () => {
         showToast(`Delivery saved: ${totalCreated} assets created`, 'success');
       }
       setModalOpen(false);
-      fetchData();
+      invalidateApiCache(API_URL);
+      fetchData(false);
       setDeliveryItems([]);
     } catch (error) {
       const message = error?.response?.data?.message || 'Error saving asset';

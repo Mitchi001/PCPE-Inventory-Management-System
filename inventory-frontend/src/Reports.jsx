@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
-import { LARAVEL_API_URLS } from './api';
+import { LARAVEL_API_URLS, getCachedApi } from './api';
 
 const DOCS_API_URL = LARAVEL_API_URLS.reports;
 
@@ -55,8 +55,7 @@ const Reports = () => {
 
   const fetchSummary = () => {
     setSummaryLoading(true);
-    axios
-      .get(DOCS_API_URL, {
+    getCachedApi(DOCS_API_URL, {
         withCredentials: true,
         params: { mode: 'summary' }
       })

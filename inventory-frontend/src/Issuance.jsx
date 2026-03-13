@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
-import { LARAVEL_API_URLS } from './api';
+import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
 const Issuance = () => {
   const [activeTab, setActiveTab] = useState('issued'); // 'issued' or 'available'
@@ -46,9 +46,10 @@ const Issuance = () => {
     issued_condition_rate_id: ''
   });
 
-  const fetchData = async () => {
+  const fetchData = async (useCache = true) => {
     try {
-      const response = await axios.get(API_URL, { withCredentials: true });
+      const requester = useCache ? getCachedApi : axios.get;
+      const response = await requester(API_URL, { withCredentials: true });
       if(response.data) setData(response.data);
     } catch (error) {
       console.error("API Error:", error);
@@ -252,7 +253,8 @@ const Issuance = () => {
       setSelectedAsset(null);
       setSelectedAssetIds([]);
       setFormData(resetFormData());
-      fetchData();
+      invalidateApiCache(API_URL);
+      fetchData(false);
     } catch (error) {
       showToast(error?.response?.data?.message || 'Action failed.', 'error');
     }

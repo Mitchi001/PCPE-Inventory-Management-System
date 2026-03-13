@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
+import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
-const API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/alerts.php';
+const API_URL = LARAVEL_API_URLS.alerts;
 
 const formatMoney = (value) => {
   const amount = Number(value || 0);
@@ -109,10 +110,11 @@ const Maintenance = ({ userType }) => {
     remarks: ''
   });
 
-  const fetchMaintenance = async ({ silent = false } = {}) => {
+  const fetchMaintenance = async ({ silent = false, useCache = false } = {}) => {
     if (!silent) setLoading(true);
     try {
-      const res = await axios.get(API_URL, {
+      const requester = useCache ? getCachedApi : axios.get;
+      const res = await requester(API_URL, {
         withCredentials: true,
         params: { action: 'maintenance_logs', limit: 200 }
       });
@@ -128,7 +130,7 @@ const Maintenance = ({ userType }) => {
   };
 
   useEffect(() => {
-    fetchMaintenance();
+    fetchMaintenance({ useCache: true });
     const timer = setInterval(() => fetchMaintenance({ silent: true }), 15000);
     return () => clearInterval(timer);
   }, []);
@@ -178,6 +180,7 @@ const Maintenance = ({ userType }) => {
         repair_cost: 0
       };
       const res = await axios.post(API_URL, payload, { withCredentials: true });
+      invalidateApiCache(API_URL);
       setMessageType('success');
       setMessage(res.data?.message || 'Maintenance request submitted.');
       setShowRequestModal(false);
@@ -226,6 +229,7 @@ const Maintenance = ({ userType }) => {
         },
         { withCredentials: true }
       );
+      invalidateApiCache(API_URL);
       setMessageType('success');
       setMessage(res.data?.message || 'Maintenance request scheduled.');
       setScheduleTarget(null);
@@ -252,6 +256,7 @@ const Maintenance = ({ userType }) => {
         },
         { withCredentials: true }
       );
+      invalidateApiCache(API_URL);
       setMessageType('success');
       setMessage(res.data?.message || 'Maintenance started.');
       await fetchMaintenance({ silent: true });
@@ -274,6 +279,7 @@ const Maintenance = ({ userType }) => {
         },
         { withCredentials: true }
       );
+      invalidateApiCache(API_URL);
       setMessageType('success');
       setMessage(res.data?.message || 'Maintenance request declined.');
       await fetchMaintenance({ silent: true });
@@ -337,6 +343,7 @@ const Maintenance = ({ userType }) => {
         { action: 'delete_maintenance_log', maintenance_log_id: Number(maintenanceLogId) },
         { withCredentials: true }
       );
+      invalidateApiCache(API_URL);
       setMessageType('success');
       setMessage(res.data?.message || 'Maintenance log deleted.');
       await fetchMaintenance({ silent: true });

@@ -1,7 +1,8 @@
 ﻿import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
+import { LARAVEL_API_URLS, getCachedApi } from './api';
 
-const API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/alerts.php';
+const API_URL = LARAVEL_API_URLS.alerts;
 
 const clampPercent = (value) => Math.max(0, Math.min(160, Number(value || 0)));
 
@@ -70,10 +71,11 @@ const Alerts = ({ userType }) => {
   const [urgencyFilter, setUrgencyFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
 
-  const fetchNearEol = async ({ silent = false, autoRun = false } = {}) => {
+  const fetchNearEol = async ({ silent = false, autoRun = false, useCache = false } = {}) => {
     if (!silent) setLoading(true);
     try {
-      const res = await axios.get(API_URL, {
+      const requester = useCache ? getCachedApi : axios.get;
+      const res = await requester(API_URL, {
         withCredentials: true,
         params: autoRun ? { auto_run: 1 } : {}
       });
@@ -95,7 +97,7 @@ const Alerts = ({ userType }) => {
   };
 
   useEffect(() => {
-    fetchNearEol({ autoRun: canManage });
+    fetchNearEol({ autoRun: canManage, useCache: true });
     const timer = setInterval(() => fetchNearEol({ silent: true }), 15000);
     return () => clearInterval(timer);
   }, [canManage]);

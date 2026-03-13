@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import axios from 'axios';
-import { LARAVEL_API_URLS } from './api';
+import { LARAVEL_API_URLS, getCachedApi } from './api';
 
 const DEFAULT_ADMIN_STATS = {
   total_users: 0,
@@ -54,7 +53,7 @@ const Dashboard = ({ userType, onNavigate }) => {
 
   useEffect(() => {
     if (isAdmin) {
-      axios.get(ADMIN_API_URL, { withCredentials: true })
+      getCachedApi(ADMIN_API_URL, { withCredentials: true })
         .then((res) => {
           if (res.data?.success) {
             setAdminData({
@@ -67,7 +66,7 @@ const Dashboard = ({ userType, onNavigate }) => {
       return;
     }
 
-    axios.get(API_URL, { withCredentials: true })
+    getCachedApi(API_URL, { withCredentials: true })
       .then((res) => setStats({ ...res.data, recent_activity: res.data.recent_activity || [] }))
       .catch((err) => console.error(err));
   }, [isAdmin]);

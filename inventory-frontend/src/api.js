@@ -1,9 +1,6 @@
-export const LEGACY_API_BASE_URL = 'http://localhost/PCPE-Inventory-Management-System/api';
-export const LARAVEL_API_BASE_URL = 'http://localhost:8000/api';
+import axios from 'axios';
 
-export const LEGACY_API_URLS = {
-  settings: `${LEGACY_API_BASE_URL}/settings.php`,
-};
+export const LARAVEL_API_BASE_URL = 'http://localhost:8000/api';
 
 export const LARAVEL_API_URLS = {
   auth: `${LARAVEL_API_BASE_URL}/auth`,
@@ -16,4 +13,80 @@ export const LARAVEL_API_URLS = {
   dataManagement: `${LARAVEL_API_BASE_URL}/data-management`,
   messages: `${LARAVEL_API_BASE_URL}/messages`,
   reports: `${LARAVEL_API_BASE_URL}/reports`,
+  alerts: `${LARAVEL_API_BASE_URL}/alerts`,
+};
+
+const DEFAULT_CACHE_TTL_MS = 30000;
+const responseCache = new Map();
+const inflightRequests = new Map();
+
+const normalizeValue = (value) => {
+  if (Array.isArray(value)) {
+    return value.map(normalizeValue);
+  }
+
+  if (value && typeof value === 'object') {
+    return Object.keys(value)
+      .sort()
+      .reduce((acc, key) => {
+        acc[key] = normalizeValue(value[key]);
+        return acc;
+      }, {});
+  }
+
+  return value;
+};
+
+const buildCacheKey = (url, config = {}) =>
+  JSON.stringify({
+    url,
+    params: normalizeValue(config.params || {}),
+    withCredentials: Boolean(config.withCredentials),
+  });
+
+export const getCachedApi = async (url, config = {}, options = {}) => {
+  const { ttlMs = DEFAULT_CACHE_TTL_MS, forceRefresh = false } = options;
+  const key = buildCacheKey(url, config);
+  const now = Date.now();
+  const cached = responseCache.get(key);
+
+  if (!forceRefresh && cached && now - cached.timestamp < ttlMs) {
+    return cached.response;
+  }
+
+  if (!forceRefresh && inflightRequests.has(key)) {
+    return inflightRequests.get(key);
+  }
+
+  const request = axios
+    .get(url, config)
+    .then((response) => {
+      responseCache.set(key, { response, timestamp: Date.now() });
+      inflightRequests.delete(key);
+      return response;
+    })
+    .catch((error) => {
+      inflightRequests.delete(key);
+      throw error;
+    });
+
+  inflightRequests.set(key, request);
+  return request;
+};
+
+export const prefetchApi = (url, config = {}, options = {}) =>
+  getCachedApi(url, config, options).catch(() => null);
+
+export const invalidateApiCache = (urlPrefix = '') => {
+  for (const key of responseCache.keys()) {
+    if (key.includes(`"url":"${urlPrefix}`)) {
+      responseCache.delete(key);
+    }
+  }
+
+  for (const key of inflightRequests.keys()) {
+    if (key.includes(`"url":"${urlPrefix}`)) {
+      inflightRequests.delete(key);
+    }
+  }
 };

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
-import { LARAVEL_API_URLS } from './api';
+import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
 const DataManagement = () => {
   // We no longer need 'currentView' because everything happens on the overview
@@ -42,16 +42,24 @@ const DataManagement = () => {
     refreshAllData();
   }, []);
 
-  const refreshAllData = async () => {
+  const refreshAllData = async (useCache = true) => {
     const types = ['department', 'office', 'category', 'classification', 'supplier', 'technician', 'user'];
-    const newData = {};
-    
-    for (const type of types) {
+    const requester = useCache ? getCachedApi : axios.get;
+    const results = await Promise.all(
+      types.map(async (type) => {
         try {
-            const res = await axios.get(`${API_URL}?type=${type}`, API_CONFIG);
-            newData[type] = Array.isArray(res.data) ? res.data : [];
-        } catch (e) { newData[type] = []; }
-    }
+          const res = await requester(API_URL, {
+            ...API_CONFIG,
+            params: { type }
+          });
+          return [type, Array.isArray(res.data) ? res.data : []];
+        } catch (e) {
+          return [type, []];
+        }
+      })
+    );
+    const newData = Object.fromEntries(results);
+
     setData(newData);
     
     // Also set categories for dropdown usage
@@ -218,7 +226,8 @@ const DataManagement = () => {
       }, API_CONFIG);
       setModalOpen(false);
       setEditingId(null);
-      await refreshAllData(); // Reload tables
+      invalidateApiCache(API_URL);
+      await refreshAllData(false); // Reload tables
       showFeedback(editingId ? 'Updated successfully.' : 'Added successfully.', 'success');
     } catch (err) {
       showFeedback('Unable to save item. Please try again.', 'error');
@@ -229,7 +238,8 @@ const DataManagement = () => {
     if(!confirm('Are you sure you want to delete this?')) return;
     try {
       await axios.post(API_URL, { action: 'delete', type: type, id: id }, API_CONFIG);
-      refreshAllData();
+      invalidateApiCache(API_URL);
+      refreshAllData(false);
     } catch (err) { alert('Delete failed'); }
   };
 

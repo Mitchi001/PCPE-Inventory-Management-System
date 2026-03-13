@@ -14,14 +14,27 @@ import Messages from './Messages';
 import Alerts from './Alerts';
 import Maintenance from './Maintenance';
 import Login from './Login';
-import { LARAVEL_API_URLS } from './api';
+import { LARAVEL_API_URLS, prefetchApi } from './api';
 import './App.css';
+
+const KEEP_MOUNTED_PAGES = new Set([
+  'dashboard',
+  'issuance',
+  'assets',
+  'endusers',
+  'datamanagement',
+  'admin',
+  'reports',
+  'auditlogs',
+  'settings'
+]);
 
 function App() {
   const [currentPage, setCurrentPage] = useState('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [visitedPages, setVisitedPages] = useState(() => new Set(['dashboard']));
   const endUserDashboardRef = useRef(null);
   const [userInfo, setUserInfo] = useState({
     first_name: 'User',
@@ -123,6 +136,71 @@ function App() {
     }
   }, [authenticated, userInfo.user_type, currentPage]);
 
+  useEffect(() => {
+    if (!authenticated) {
+      return;
+    }
+
+    if (!KEEP_MOUNTED_PAGES.has(currentPage)) {
+      return;
+    }
+
+    setVisitedPages((prev) => {
+      if (prev.has(currentPage)) {
+        return prev;
+      }
+
+      const next = new Set(prev);
+      next.add(currentPage);
+      return next;
+    });
+  }, [authenticated, currentPage]);
+
+  useEffect(() => {
+    if (!authenticated) {
+      return undefined;
+    }
+
+    const requests = [
+      [LARAVEL_API_URLS.settings, { withCredentials: true }],
+      [LARAVEL_API_URLS.assets, { withCredentials: true }],
+      [LARAVEL_API_URLS.issuance, { withCredentials: true }],
+      [LARAVEL_API_URLS.reports, { withCredentials: true, params: { mode: 'summary' } }],
+      [LARAVEL_API_URLS.messages, { withCredentials: true }],
+      [LARAVEL_API_URLS.alerts, { withCredentials: true, params: { auto_run: 1 } }],
+      [LARAVEL_API_URLS.alerts, { withCredentials: true, params: { action: 'maintenance_logs', limit: 200 } }],
+    ];
+
+    if (isAdmin) {
+      [
+        'department',
+        'office',
+        'category',
+        'classification',
+        'supplier',
+        'technician',
+        'user',
+      ].forEach((type) => {
+        requests.push([LARAVEL_API_URLS.dataManagement, { withCredentials: true, params: { type } }]);
+      });
+
+      requests.push(
+        [LARAVEL_API_URLS.users, { withCredentials: true }],
+        [LARAVEL_API_URLS.endUsers, { withCredentials: true }],
+      );
+    } else {
+      requests.push([LARAVEL_API_URLS.dashboard, { withCredentials: true }]);
+    }
+
+    const timer = window.setTimeout(() => {
+      requests.forEach(([url, config]) => {
+        prefetchApi(url, config);
+      });
+    }, 150);
+
+    return () => window.clearTimeout(timer);
+  }, [authenticated, isAdmin]);
+
   const handleLoginSuccess = (userData) => {
     setUserInfo(prev => ({
       ...prev,
@@ -130,6 +208,7 @@ function App() {
       profile_picture: userData.profile_picture
     }));
     setAuthenticated(true);
+    setVisitedPages(new Set(['dashboard']));
     setCurrentPage('dashboard');
   };
 
@@ -164,6 +243,7 @@ function App() {
     });
     localStorage.removeItem('authToken');
     localStorage.removeItem('userData');
+    setVisitedPages(new Set(['dashboard']));
     setCurrentPage('dashboard');
   };
 
@@ -362,8 +442,8 @@ function App() {
           </ul>
 
           <div className="sidebar-footer-menu">
-            <button className={currentPage === 'settings' ? 'active' : ''} onClick={() => setCurrentPage('settings')} title="Profile & Settings">
-              <i className="fas fa-cog"></i> <span className="nav-text">Profile & Settings</span>
+            <button className={currentPage === 'settings' ? 'active' : ''} onClick={() => setCurrentPage('settings')} title="Settings">
+              <i className="fas fa-cog"></i> <span className="nav-text">Settings</span>
             </button>
             <button className="logout-btn" onClick={handleLogout} title="Logout">
               <i className="fas fa-sign-out-alt"></i> <span className="nav-text">Logout</span>
@@ -373,18 +453,54 @@ function App() {
 
         {/* CONTENT AREA */}
         <div className="content-area">
-          {currentPage === 'dashboard' && <Dashboard userType={userInfo.user_type} onNavigate={setCurrentPage} />}
-          {currentPage === 'issuance' && <Issuance />}
-          {currentPage === 'assets' && <Assets />}
-          {currentPage === 'endusers' && <EndUsers />}
-          {currentPage === 'datamanagement' && isAdmin && <DataManagement />} 
-          {currentPage === 'admin' && userInfo.user_type === 'Admin' && <Admin />} 
+          {visitedPages.has('dashboard') && (
+            <div style={{ display: currentPage === 'dashboard' ? 'block' : 'none' }}>
+              <Dashboard userType={userInfo.user_type} onNavigate={setCurrentPage} />
+            </div>
+          )}
+          {visitedPages.has('issuance') && (
+            <div style={{ display: currentPage === 'issuance' ? 'block' : 'none' }}>
+              <Issuance />
+            </div>
+          )}
+          {visitedPages.has('assets') && (
+            <div style={{ display: currentPage === 'assets' ? 'block' : 'none' }}>
+              <Assets />
+            </div>
+          )}
+          {visitedPages.has('endusers') && (
+            <div style={{ display: currentPage === 'endusers' ? 'block' : 'none' }}>
+              <EndUsers />
+            </div>
+          )}
+          {visitedPages.has('datamanagement') && isAdmin && (
+            <div style={{ display: currentPage === 'datamanagement' ? 'block' : 'none' }}>
+              <DataManagement />
+            </div>
+          )} 
+          {visitedPages.has('admin') && userInfo.user_type === 'Admin' && (
+            <div style={{ display: currentPage === 'admin' ? 'block' : 'none' }}>
+              <Admin />
+            </div>
+          )} 
           {currentPage === 'maintenance' && <Maintenance userType={userInfo.user_type} />}
-          {currentPage === 'reports' && <Reports userType={userInfo.user_type} />}
-          {currentPage === 'auditlogs' && userInfo.user_type === 'Admin' && <AuditLogs />}
+          {visitedPages.has('reports') && (
+            <div style={{ display: currentPage === 'reports' ? 'block' : 'none' }}>
+              <Reports userType={userInfo.user_type} />
+            </div>
+          )}
+          {visitedPages.has('auditlogs') && userInfo.user_type === 'Admin' && (
+            <div style={{ display: currentPage === 'auditlogs' ? 'block' : 'none' }}>
+              <AuditLogs />
+            </div>
+          )}
           {currentPage === 'messages' && <Messages />}
           {currentPage === 'alerts' && <Alerts userType={userInfo.user_type} />}
-          {currentPage === 'settings' && <Settings onProfileUpdate={handleProfileUpdate} />}
+          {visitedPages.has('settings') && (
+            <div style={{ display: currentPage === 'settings' ? 'block' : 'none' }}>
+              <Settings onProfileUpdate={handleProfileUpdate} userInfo={userInfo} />
+            </div>
+          )}
         </div>
       </div>
     </div>

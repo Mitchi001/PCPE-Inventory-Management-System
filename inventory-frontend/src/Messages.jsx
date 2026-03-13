@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
-import { LARAVEL_API_URLS } from './api';
+import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
 const API_URL = LARAVEL_API_URLS.messages;
 
@@ -18,12 +18,13 @@ const Messages = () => {
     [users, selectedUserId]
   );
 
-  const fetchData = async (keepSelection = true) => {
+  const fetchData = async (keepSelection = true, useCache = false) => {
     setLoading(true);
     try {
       const params = {};
       if (selectedUserId > 0) params.peer_id = selectedUserId;
-      const res = await axios.get(API_URL, { withCredentials: true, params });
+      const requester = useCache ? getCachedApi : axios.get;
+      const res = await requester(API_URL, { withCredentials: true, params });
       const fetchedUsers = Array.isArray(res.data?.users) ? res.data.users : [];
       const fetchedMessages = Array.isArray(res.data?.messages) ? res.data.messages : [];
       setUsers(fetchedUsers);
@@ -47,7 +48,7 @@ const Messages = () => {
   };
 
   useEffect(() => {
-    fetchData(false);
+    fetchData(false, true);
   }, []);
 
   useEffect(() => {
@@ -71,6 +72,7 @@ const Messages = () => {
         },
         { withCredentials: true }
       );
+      invalidateApiCache(API_URL);
       setMessageText('');
       await fetchData(true);
     } catch (err) {
