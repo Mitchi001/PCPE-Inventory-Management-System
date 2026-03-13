@@ -62,7 +62,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, re
           return;
         }
         const response = await axios.get(
-          `http://localhost/PCPE-Inventory-Management-System/api/issuance.php?end_user_id=${endUserId}`,
+          `${LARAVEL_API_URLS.issuance}?end_user_id=${endUserId}`,
           { withCredentials: true }
         );
         if (response.data && Array.isArray(response.data)) {

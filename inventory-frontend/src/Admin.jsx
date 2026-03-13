@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
+import { LARAVEL_API_URLS } from './api';
 
 const Admin = () => {
-  const API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/users.php';
+  const API_URL = LARAVEL_API_URLS.users;
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
   const [defaultPassword, setDefaultPassword] = useState('password123');

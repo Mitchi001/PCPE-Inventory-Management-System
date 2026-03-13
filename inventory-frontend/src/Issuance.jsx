@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
+import { LARAVEL_API_URLS } from './api';
 
 const Issuance = () => {
   const [activeTab, setActiveTab] = useState('issued'); // 'issued' or 'available'
@@ -28,7 +29,7 @@ const Issuance = () => {
   });
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
 
-  const API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/issuance.php';
+  const API_URL = LARAVEL_API_URLS.issuance;
   const getReferenceTypeFromValue = (assetValue) => {
     const numericValue = parseFloat(assetValue);
     if (!Number.isFinite(numericValue)) return 'PAR';

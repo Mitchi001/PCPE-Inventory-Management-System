@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
+import { LARAVEL_API_URLS } from './api';
 
-const DOCS_API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/accountability_documents.php';
+const DOCS_API_URL = LARAVEL_API_URLS.reports;
 
 const formatNumber = (value) => Number(value || 0).toLocaleString();
 const formatCurrencyPhp = (value) =>

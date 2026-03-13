@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
+import { LARAVEL_API_URLS } from './api';
 
 const DEFAULT_ADMIN_STATS = {
   total_users: 0,
@@ -48,8 +49,8 @@ const Dashboard = ({ userType, onNavigate }) => {
   const [barTooltip, setBarTooltip] = useState(null);
   const [activeConditionFilter, setActiveConditionFilter] = useState('all');
 
-  const API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/dashboard.php';
-  const ADMIN_API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/users.php';
+  const API_URL = LARAVEL_API_URLS.dashboard;
+  const ADMIN_API_URL = LARAVEL_API_URLS.users;
 
   useEffect(() => {
     if (isAdmin) {

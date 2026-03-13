@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
+import { LARAVEL_API_URLS } from './api';
 
 const EndUsers = () => {
   const DEFAULT_END_USER_PASSWORD = 'password123';
@@ -22,7 +23,7 @@ const EndUsers = () => {
     email: ''
   });
 
-  const API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/end_users.php';
+  const API_URL = LARAVEL_API_URLS.endUsers;
 
   // Fetch all end users and options
   const fetchData = async () => {

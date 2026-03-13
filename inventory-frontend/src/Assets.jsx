@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
+import { LARAVEL_API_URLS } from './api';
 
 const Assets = () => {
   const [assets, setAssets] = useState([]);
@@ -18,7 +19,7 @@ const Assets = () => {
     asset_classification_id: '', supplier_id: '', quantity: '', asset_value: '', date_acquired: '', po_number: '', invoice_number: '', property_prefix: '', delivery_id: '', delivery_code: '', condition: 'New'
   });
 
-  const API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/assets.php';
+  const API_URL = LARAVEL_API_URLS.assets;
 
   const fetchData = async () => {
     try {

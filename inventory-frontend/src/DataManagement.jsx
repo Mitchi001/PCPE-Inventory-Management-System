@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
+import { LARAVEL_API_URLS } from './api';
 
 const DataManagement = () => {
   // We no longer need 'currentView' because everything happens on the overview
@@ -34,7 +35,7 @@ const DataManagement = () => {
     contact_number: ''
   });
 
-  const API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/data_management.php';
+  const API_URL = LARAVEL_API_URLS.dataManagement;
   const API_CONFIG = { withCredentials: true };
 
   useEffect(() => {

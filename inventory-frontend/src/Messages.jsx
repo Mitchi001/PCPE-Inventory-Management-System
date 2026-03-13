@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
+import { LARAVEL_API_URLS } from './api';
 
-const API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/messages.php';
+const API_URL = LARAVEL_API_URLS.messages;
 
 const Messages = () => {
   const [users, setUsers] = useState([]);
@@ -184,4 +185,3 @@ const Messages = () => {
 };
 
 export default Messages;
-

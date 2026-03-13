@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import axios from 'axios';
+import { LARAVEL_API_URLS } from './api';
 
 const AuditLogs = () => {
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(false);
-  const API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/users.php';
+  const API_URL = LARAVEL_API_URLS.users;
 
   useEffect(() => {
     const fetchLogs = async () => {
@@ -67,4 +68,3 @@ const AuditLogs = () => {
 };
 
 export default AuditLogs;
-
