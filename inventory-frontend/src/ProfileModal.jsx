@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
+import { LARAVEL_API_URLS } from './api';
 
 const ProfileModal = ({ isOpen, onClose, userInfo, onProfileUpdate }) => {
   const [formData, setFormData] = useState({
@@ -20,7 +21,7 @@ const ProfileModal = ({ isOpen, onClose, userInfo, onProfileUpdate }) => {
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState('');
 
-  const API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/settings.php';
+  const API_URL = LARAVEL_API_URLS.settings;
 
   useEffect(() => {
     if (userInfo) {
@@ -64,7 +65,8 @@ const ProfileModal = ({ isOpen, onClose, userInfo, onProfileUpdate }) => {
       }
 
       const response = await axios.post(API_URL, data, {
-        headers: { 'Content-Type': 'multipart/form-data' }
+        headers: { 'Content-Type': 'multipart/form-data' },
+        withCredentials: true
       });
 
       setMessageType('success');
@@ -114,6 +116,8 @@ const ProfileModal = ({ isOpen, onClose, userInfo, onProfileUpdate }) => {
         action: 'change_password',
         current_password: passwordForm.current_password,
         new_password: passwordForm.new_password
+      }, {
+        withCredentials: true
       });
 
       setMessageType('success');

@@ -14,6 +14,7 @@ import Messages from './Messages';
 import Alerts from './Alerts';
 import Maintenance from './Maintenance';
 import Login from './Login';
+import { LARAVEL_API_URLS } from './api';
 import './App.css';
 
 function App() {
@@ -30,8 +31,8 @@ function App() {
     profile_picture: null
   });
 
-  const API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/settings.php';
-  const AUTH_API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/auth.php';
+  const API_URL = LARAVEL_API_URLS.settings;
+  const AUTH_API_URL = LARAVEL_API_URLS.auth;
   const isAdmin = userInfo.user_type === 'Admin';
   const fullName = `${userInfo.first_name || ''} ${userInfo.last_name || ''}`.trim() || userInfo.username || 'User';
   const roleLabel = userInfo.user_type || 'User';

@@ -1,6 +1,7 @@
 import { useState, useEffect, useImperativeHandle, forwardRef } from 'react';
 import axios from 'axios';
 import Messages from './Messages';
+import { LARAVEL_API_URLS } from './api';
 
 const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, ref) => {
   const [issuedAssets, setIssuedAssets] = useState([]);
@@ -32,7 +33,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, re
   const [assetListTab, setAssetListTab] = useState('active');
   const [selectedAssetId, setSelectedAssetId] = useState(null);
 
-  const API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/settings.php';
+  const API_URL = LARAVEL_API_URLS.settings;
   const toConditionId = (value) => Number(value || 0);
   const getConditionLabel = (value) => {
     const id = toConditionId(value);

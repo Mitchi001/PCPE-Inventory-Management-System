@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import axios from 'axios';
+import { LARAVEL_API_URLS } from './api';
 
 const Login = ({ onLoginSuccess }) => {
   const [username, setUsername] = useState('');
@@ -8,7 +9,7 @@ const Login = ({ onLoginSuccess }) => {
   const [error, setError] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  const API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/auth.php';
+  const API_URL = LARAVEL_API_URLS.auth;
 
   const handleSubmit = async (e) => {
     e.preventDefault();

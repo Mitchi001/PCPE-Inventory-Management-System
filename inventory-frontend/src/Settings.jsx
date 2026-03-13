@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
+import { LARAVEL_API_URLS } from './api';
 
 const defaultSystemSettings = {
   default_useful_life_years: 5,
@@ -55,7 +56,7 @@ const Settings = ({ onProfileUpdate }) => {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState('');
-  const API_URL = 'http://localhost/PCPE-Inventory-Management-System/api/settings.php';
+  const API_URL = LARAVEL_API_URLS.settings;
 
   const isAdmin = useMemo(() => userData.user_type === 'Admin' || Number(userData.user_type_id) === 1, [userData]);
 
@@ -486,4 +487,3 @@ const Settings = ({ onProfileUpdate }) => {
 };
 
 export default Settings;
-
