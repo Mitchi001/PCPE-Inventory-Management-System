@@ -29,6 +29,13 @@ const getUrgency = (asset) => {
 
 const urgencyLabel = { warning: 'Warning', critical: 'Critical', overdue: 'Overdue' };
 const baseLevelLabel = { normal: 'Normal', warning: 'Warning', critical: 'Critical', overdue: 'Overdue' };
+const levelRank = { normal: 0, warning: 1, critical: 2, overdue: 3 };
+const lifecycleTone = {
+  normal: { color: '#2563eb', fill: '#93c5fd' },
+  warning: { color: '#b45309', fill: '#f59e0b' },
+  critical: { color: '#c2410c', fill: '#f97316' },
+  overdue: { color: '#b91c1c', fill: '#ef4444' }
+};
 
 const getBaseLifecycleLevel = (lifePercent) => {
   const percent = Number(lifePercent || 0);
@@ -50,6 +57,22 @@ const formatDateSafe = (value) => {
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return String(value);
   return d.toLocaleDateString();
+};
+
+const buildAssetSignals = (item) => {
+  const signals = [
+    `Condition: ${item.condition_band}`,
+    `Repairs: ${Number(item.maintenance_count_12m || 0)}`,
+    `Last maintenance: ${formatDateSafe(item.last_maintenance_date)}`,
+    `Last count: ${formatDateSafe(item.last_physical_count_date)}`
+  ];
+
+  if (Number(item.missing_in_physical_count || 0) === 1) signals.push('Missing count');
+  if (Number(item.location_mismatch_flag || 0) === 1) signals.push('Location mismatch');
+  if (Number(item.condition_mismatch_flag || 0) === 1) signals.push('Count condition mismatch');
+  if (Number(item.status_inconsistent_flag || 0) === 1) signals.push('Status inconsistent');
+
+  return signals;
 };
 
 const Alerts = ({ userType }) => {
@@ -279,31 +302,68 @@ const Alerts = ({ userType }) => {
                 {filteredAssets.map((item) => {
                   const percent = clampPercent(item.life_percent);
                   const urgency = item.urgency;
+                  const baseLevel = item.base_level || 'normal';
+                  const baseTone = lifecycleTone[baseLevel] || lifecycleTone.normal;
+                  const isEscalated = (levelRank[urgency] ?? 0) > (levelRank[baseLevel] ?? 0);
+                  const assetSignals = buildAssetSignals(item);
                   return (
                     <article className={`near-eol-item ${urgency}`} key={`${item.asset_id}-${item.updated_at || ''}`}>
                       <div className="near-eol-item-head">
-                        <h4>{item.asset_name || 'Unnamed Asset'}</h4>
+                        <div className="near-eol-item-title">
+                          <h4>{item.asset_name || 'Unnamed Asset'}</h4>
+                          <p className="near-eol-item-subtitle">
+                            {item.property_number || `Asset #${item.asset_id}`} • {item.classification_name || 'Unclassified'} • {item.category_name || 'Uncategorized'}
+                          </p>
+                        </div>
                         <span className={`near-eol-pill ${urgency}`}>{urgencyLabel[urgency]}</span>
                       </div>
-                      <p>
-                        {item.property_number || `Asset #${item.asset_id}`} - {item.classification_name || 'Unclassified'}
-                      </p>
-                      <div className="near-eol-progress">
-                        <span style={{ width: `${Math.min(percent, 100)}%` }}></span>
+
+                      <div className="near-eol-lifecycle-card">
+                        <div className="near-eol-lifecycle-head">
+                          <div>
+                            <span className="near-eol-section-label">Lifecycle Usage</span>
+                            <div className="near-eol-status-flow">
+                              <span className={`near-eol-mini-pill ${baseLevel}`}>{baseLevelLabel[baseLevel] || 'Normal'}</span>
+                              <i className="fas fa-arrow-right"></i>
+                              <span className={`near-eol-mini-pill ${urgency} strong`}>{urgencyLabel[urgency]}</span>
+                            </div>
+                          </div>
+                          <strong style={{ color: baseTone.color }}>{Math.round(percent)}%</strong>
+                        </div>
+                        <div className="near-eol-progress">
+                          <span style={{ width: `${Math.min(percent, 100)}%`, background: baseTone.fill }}></span>
+                        </div>
+                        <p className="near-eol-lifecycle-note">
+                          {percent === 0
+                            ? 'No lifecycle usage recorded yet.'
+                            : percent < 80
+                              ? 'Lifecycle is still within the normal range.'
+                              : percent < 100
+                                ? 'Lifecycle is approaching end-of-life.'
+                                : percent === 100
+                                  ? 'Lifecycle has reached the critical threshold.'
+                                  : 'Lifecycle has exceeded the planned service life.'}
+                        </p>
                       </div>
-                      <div className="near-eol-item-foot">
-                        <small>{item.category_name || 'Uncategorized'} | Base: {baseLevelLabel[item.base_level] || 'Normal'} | Final: {urgencyLabel[urgency]}</small>
-                        <strong>{Math.round(percent)}%</strong>
+
+                      <div className="near-eol-signal-group">
+                        {assetSignals.map((signal) => (
+                          <span className="near-eol-signal-chip" key={`${item.asset_id}-${signal}`}>{signal}</span>
+                        ))}
                       </div>
-                      <small className="near-eol-rule-meta">
-                        Condition: {item.condition_band} | Repairs (12m): {Number(item.maintenance_count_12m || 0)} | Last Maintenance: {formatDateSafe(item.last_maintenance_date)}
-                        {` | Last Count: ${formatDateSafe(item.last_physical_count_date)}`}
-                        {Number(item.missing_in_physical_count || 0) === 1 ? ' | Physical Count: Missing' : ''}
-                        {Number(item.location_mismatch_flag || 0) === 1 ? ' | Location: Mismatch' : ''}
-                        {Number(item.condition_mismatch_flag || 0) === 1 ? ' | Count Condition: Mismatch' : ''}
-                        {Number(item.status_inconsistent_flag || 0) === 1 ? ' | Status: Inconsistent' : ''}
-                        {item.triggered_rules?.length ? ` - Escalations: ${item.triggered_rules.join('; ')}` : ' - Escalations: none'}
-                      </small>
+
+                      {isEscalated && (
+                        <div className="near-eol-escalation-box">
+                          <span className="near-eol-section-label">Escalated Because</span>
+                          <p>
+                            Escalated from {baseLevelLabel[baseLevel] || 'Normal'} to {urgencyLabel[urgency]} because of asset health flags, not lifecycle usage alone.
+                          </p>
+                        </div>
+                      )}
+                      <div className="near-eol-rule-meta">
+                        <span className="near-eol-section-label">Triggered Rules</span>
+                        <p>{item.triggered_rules?.length ? item.triggered_rules.join('; ') : 'No escalation rules triggered.'}</p>
+                      </div>
                     </article>
                   );
                 })}

@@ -34,6 +34,8 @@ const getLocalDateInputValue = () => {
 
 const inferType = (rawType = '') => {
   const value = String(rawType || '').trim().toLowerCase();
+  if (value.includes('transfer')) return 'transfer';
+  if (value.includes('return')) return 'return';
   if (value.includes('prevent')) return 'preventive';
   if (value.includes('inspect')) return 'inspection';
   if (value.includes('upgrade')) return 'upgrade';
@@ -52,6 +54,8 @@ const inferStatus = (log) => {
 
 const prettyType = {
   repair: 'Repair',
+  return: 'Return',
+  transfer: 'Transfer',
   preventive: 'Preventive',
   inspection: 'Inspection',
   upgrade: 'Upgrade'
@@ -396,7 +400,7 @@ const Maintenance = ({ userType }) => {
 
       <section className="maint-track-toolbar">
         <div className="maint-type-tabs">
-          {['all', 'repair', 'preventive', 'inspection', 'upgrade'].map((type) => (
+          {['all', 'repair', 'return', 'transfer', 'preventive', 'inspection', 'upgrade'].map((type) => (
             <button
               key={type}
               type="button"

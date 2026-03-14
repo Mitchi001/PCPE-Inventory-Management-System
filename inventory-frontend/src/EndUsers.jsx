@@ -9,7 +9,7 @@ const EndUsers = () => {
   const [positionFilter, setPositionFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
-  const [options, setOptions] = useState({ positions: [] });
+  const [options, setOptions] = useState({ positions: [], offices: [] });
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
   const [formData, setFormData] = useState({
@@ -19,6 +19,7 @@ const EndUsers = () => {
     last_name: '',
     username: '',
     position: '',
+    office_id: '',
     contact_number: '',
     email: ''
   });
@@ -36,7 +37,8 @@ const EndUsers = () => {
       if (response.data.success) {
         setEndUsers(response.data.end_users);
         setOptions({
-          positions: response.data.positions || []
+          positions: response.data.positions || [],
+          offices: response.data.offices || []
         });
       }
     } catch (error) {
@@ -154,6 +156,7 @@ const EndUsers = () => {
       last_name: user.last_name,
       username: user.username,
       position: user.position || '',
+      office_id: user.office_id ? String(user.office_id) : '',
       contact_number: user.contact_number || '',
       email: user.email || ''
     });
@@ -175,6 +178,7 @@ const EndUsers = () => {
       last_name: '',
       username: '',
       position: '',
+      office_id: '',
       contact_number: '',
       email: ''
     });
@@ -236,6 +240,7 @@ const EndUsers = () => {
               <tr>
                 <th>Username</th>
                 <th>Full Name</th>
+                <th>Office</th>
                 <th>Position</th>
                 <th>Email</th>
                 <th>Contact</th>
@@ -248,6 +253,7 @@ const EndUsers = () => {
                   <tr key={user.user_id}>
                     <td className="fw-bold text-dark">{user.username}</td>
                     <td>{user.first_name} {user.middle_name} {user.last_name}</td>
+                    <td>{user.office_name || '-'}</td>
                     <td>{user.position || '-'}</td>
                     <td>{user.email || '-'}</td>
                     <td>{user.contact_number || '-'}</td>
@@ -273,7 +279,7 @@ const EndUsers = () => {
                 ))
               ) : (
                 <tr>
-                  <td colSpan="6" style={{textAlign:'center', padding:'20px', color:'#999'}}>
+                  <td colSpan="7" style={{textAlign:'center', padding:'20px', color:'#999'}}>
                     {endUsers.length === 0 ? 'No end users found' : 'No matching users'}
                   </td>
                 </tr>
@@ -362,6 +368,22 @@ const EndUsers = () => {
                       value={formData.position}
                       onChange={e => setFormData({ ...formData, position: e.target.value })}
                     />
+                  </div>
+
+                  <div className="form-group">
+                    <label>Office</label>
+                    <select
+                      className="form-control"
+                      value={formData.office_id}
+                      onChange={e => setFormData({ ...formData, office_id: e.target.value })}
+                    >
+                      <option value="">Select Office</option>
+                      {options.offices.map((office) => (
+                        <option key={office.office_id} value={office.office_id}>
+                          {office.office_name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   {!formData.user_id && (

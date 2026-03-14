@@ -14,7 +14,7 @@ import Messages from './Messages';
 import Alerts from './Alerts';
 import Maintenance from './Maintenance';
 import Login from './Login';
-import { LARAVEL_API_URLS, prefetchApi } from './api';
+import { LARAVEL_API_URLS, getCachedApi, prefetchApi } from './api';
 import './App.css';
 
 const KEEP_MOUNTED_PAGES = new Set([
@@ -29,6 +29,35 @@ const KEEP_MOUNTED_PAGES = new Set([
   'settings'
 ]);
 
+const safeDate = (value) => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toISOString();
+};
+
+const formatNotificationDate = (value) => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-CA');
+};
+
+const getEndUserRequestType = (maintenanceType = '') => {
+  const normalized = String(maintenanceType || '').trim().toLowerCase();
+  if (normalized.includes('transfer')) return 'Transfer';
+  if (normalized.includes('return')) return 'Return';
+  return 'Repair';
+};
+
+const getEndUserRequestStatus = (status = '') => {
+  const normalized = String(status || '').trim().toLowerCase();
+  if (['scheduled', 'ongoing', 'resolved', 'declined'].includes(normalized)) return normalized;
+  return 'requested';
+};
+
+const getNotificationSeenStorageKey = (userId) => `seenNotifications:${userId}`;
+
 function App() {
   const [currentPage, setCurrentPage] = useState('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -36,6 +65,7 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [visitedPages, setVisitedPages] = useState(() => new Set(['dashboard']));
   const endUserDashboardRef = useRef(null);
+  const notificationWrapRef = useRef(null);
   const [userInfo, setUserInfo] = useState({
     first_name: 'User',
     last_name: '',
@@ -43,12 +73,57 @@ function App() {
     user_type: '',
     profile_picture: null
   });
+  const [notificationOpen, setNotificationOpen] = useState(false);
+  const [notificationLoading, setNotificationLoading] = useState(false);
+  const [notificationItems, setNotificationItems] = useState([]);
+  const [seenNotificationIds, setSeenNotificationIds] = useState([]);
+  const [unreadMessageCount, setUnreadMessageCount] = useState(0);
 
   const API_URL = LARAVEL_API_URLS.settings;
   const AUTH_API_URL = LARAVEL_API_URLS.auth;
   const isAdmin = userInfo.user_type === 'Admin';
   const fullName = `${userInfo.first_name || ''} ${userInfo.last_name || ''}`.trim() || userInfo.username || 'User';
   const roleLabel = userInfo.user_type || 'User';
+  const notificationStorageKey = userInfo?.user_id ? getNotificationSeenStorageKey(userInfo.user_id) : '';
+  const unreadNotificationCount = notificationItems.filter((item) => !seenNotificationIds.includes(item.id)).length;
+
+  useEffect(() => {
+    if (!notificationOpen) return undefined;
+
+    const handlePointerDown = (event) => {
+      if (notificationWrapRef.current && !notificationWrapRef.current.contains(event.target)) {
+        setNotificationOpen(false);
+      }
+    };
+
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') {
+        setNotificationOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleEscape);
+
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [notificationOpen]);
+
+  useEffect(() => {
+    if (!authenticated || !notificationStorageKey) {
+      setSeenNotificationIds([]);
+      return;
+    }
+
+    try {
+      const storedIds = JSON.parse(localStorage.getItem(notificationStorageKey) || '[]');
+      setSeenNotificationIds(Array.isArray(storedIds) ? storedIds : []);
+    } catch (error) {
+      setSeenNotificationIds([]);
+    }
+  }, [authenticated, notificationStorageKey]);
 
   // Check if user is already logged in on app load
   useEffect(() => {
@@ -201,6 +276,189 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [authenticated, isAdmin]);
 
+  useEffect(() => {
+    if (!authenticated) {
+      setNotificationItems([]);
+      setUnreadMessageCount(0);
+      return undefined;
+    }
+
+    let isMounted = true;
+
+    const fetchNotifications = async () => {
+      setNotificationLoading(true);
+      try {
+        if (userInfo.user_type === 'End User') {
+          const currentUserId = Number(userInfo?.user_id || 0);
+          const [alertsResponse, messagesResponse, issuanceResponse] = await Promise.all([
+            getCachedApi(LARAVEL_API_URLS.alerts, {
+              withCredentials: true,
+              params: { action: 'maintenance_logs', limit: 200 }
+            }),
+            getCachedApi(LARAVEL_API_URLS.messages, { withCredentials: true }),
+            getCachedApi(LARAVEL_API_URLS.issuance, { withCredentials: true })
+          ]);
+
+          const maintenanceLogs = Array.isArray(alertsResponse.data?.maintenance_logs) ? alertsResponse.data.maintenance_logs : [];
+          const messageContacts = Array.isArray(messagesResponse.data?.users) ? messagesResponse.data.users : [];
+          const issuedAssets = Array.isArray(issuanceResponse.data) ? issuanceResponse.data : [];
+          const unreadMessagesTotal = messageContacts.reduce((sum, contact) => sum + Number(contact.unread_count || 0), 0);
+
+          const requestNotifications = maintenanceLogs
+            .filter((log) => Number(log.requested_by_user_id || 0) === currentUserId)
+            .map((log) => {
+              const requestType = getEndUserRequestType(log.maintenance_type);
+              const status = getEndUserRequestStatus(log.maintenance_status);
+              const assetLabel = log.asset_name || `Asset #${log.asset_id}`;
+              const title = `${requestType} Request ${status === 'declined' ? 'Declined' : status === 'resolved' ? 'Approved' : 'Received'}`;
+              const bodyByStatus = {
+                requested: `Your ${requestType.toLowerCase()} request for ${assetLabel} has been submitted and is pending review.`,
+                scheduled: `${assetLabel} has been scheduled for staff review.`,
+                ongoing: `${assetLabel} is currently being processed by the Property Custodian.`,
+                resolved: `${assetLabel} request has been approved or completed.`,
+                declined: `${assetLabel} request was declined.`
+              };
+
+              return {
+                id: `request-${log.maintenance_log_id}`,
+                title,
+                body: bodyByStatus[status] || `${assetLabel} has a new update.`,
+                date: log.created_at || log.maintenance_date,
+                tone: status === 'declined' ? 'danger' : status === 'resolved' || status === 'ongoing' ? 'info' : 'warning'
+              };
+            });
+
+          const messageNotifications = messageContacts
+            .filter((contact) => Number(contact.unread_count || 0) > 0)
+            .map((contact) => ({
+              id: `message-${contact.user_id}`,
+              title: 'Unread Message',
+              body: `${contact.unread_count} unread message(s) from ${(contact.full_name || '').trim() || 'a contact'}.`,
+              date: contact.last_message_at || '',
+              tone: 'info'
+            }));
+
+          const assignmentNotifications = issuedAssets
+            .filter((asset) => Number(asset.status_id || 0) === 2)
+            .slice(0, 5)
+            .map((asset) => ({
+              id: `asset-${asset.issuance_id || asset.asset_id}`,
+              title: 'Asset Assigned to You',
+              body: `${asset.asset_name || 'Asset'} (${asset.property_number || '-'}) is under your accountability${asset.accountability_reference_number ? ` via ${asset.accountability_reference_number}` : ''}.`,
+              date: asset.date_issued,
+              tone: 'success'
+            }));
+
+          const nextItems = [...requestNotifications, ...messageNotifications, ...assignmentNotifications]
+            .sort((left, right) => String(safeDate(right.date)).localeCompare(String(safeDate(left.date))))
+            .slice(0, 5);
+
+          if (isMounted) {
+            setUnreadMessageCount(unreadMessagesTotal);
+            setNotificationItems(nextItems);
+          }
+          return;
+        }
+
+        const [alertsResponse, maintenanceResponse, messagesResponse] = await Promise.all([
+          getCachedApi(LARAVEL_API_URLS.alerts, {
+            withCredentials: true,
+            params: { auto_run: 1 }
+          }),
+          getCachedApi(LARAVEL_API_URLS.alerts, {
+            withCredentials: true,
+            params: { action: 'maintenance_logs', limit: 200 }
+          }),
+          getCachedApi(LARAVEL_API_URLS.messages, { withCredentials: true })
+        ]);
+
+        const riskAssets = Array.isArray(alertsResponse.data?.risk_assets) ? alertsResponse.data.risk_assets : [];
+        const maintenanceLogs = Array.isArray(maintenanceResponse.data?.maintenance_logs) ? maintenanceResponse.data.maintenance_logs : [];
+        const messageContacts = Array.isArray(messagesResponse.data?.users) ? messagesResponse.data.users : [];
+        const unreadMessagesTotal = messageContacts.reduce((sum, contact) => sum + Number(contact.unread_count || 0), 0);
+
+        const unreadMessageItems = messageContacts
+          .filter((contact) => Number(contact.unread_count || 0) > 0)
+          .map((contact) => ({
+            id: `staff-message-${contact.user_id}`,
+            title: 'Unread Message',
+            body: `${contact.unread_count} unread message(s) from ${(contact.full_name || '').trim() || 'a contact'}.`,
+            date: contact.last_message_at || '',
+            tone: 'info'
+          }));
+
+        const pendingRequestItems = maintenanceLogs
+          .filter((log) => ['requested', 'scheduled', 'ongoing'].includes(String(log.maintenance_status || '').trim().toLowerCase()))
+          .slice(0, 5)
+          .map((log) => ({
+            id: `staff-request-${log.maintenance_log_id}`,
+            title: `${getEndUserRequestType(log.maintenance_type)} Request Update`,
+            body: `${log.asset_name || `Asset #${log.asset_id}`} currently has a ${String(log.maintenance_status || 'pending').toLowerCase()} maintenance request.`,
+            date: log.created_at || log.maintenance_date,
+            tone: 'warning'
+          }));
+
+        const criticalAssetItems = riskAssets
+          .slice(0, 5)
+          .map((asset) => ({
+            id: `risk-${asset.asset_id}`,
+            title: 'Asset Needs Attention',
+            body: `${asset.asset_name || 'Asset'} (${asset.property_number || '-'}) is flagged as ${String(asset.risk_level || 'at risk').replace(/_/g, ' ')}.`,
+            date: asset.last_maintenance_date || asset.acquisition_date || '',
+            tone: asset.risk_level === 'critical_condition' || Number(asset.life_percent || 0) >= 100 ? 'danger' : 'info'
+          }));
+
+        const nextItems = [...unreadMessageItems, ...pendingRequestItems, ...criticalAssetItems]
+          .sort((left, right) => String(safeDate(right.date)).localeCompare(String(safeDate(left.date))))
+          .slice(0, 5);
+
+        if (isMounted) {
+          setUnreadMessageCount(unreadMessagesTotal);
+          setNotificationItems(nextItems);
+        }
+      } catch (error) {
+        if (isMounted) {
+          setUnreadMessageCount(0);
+          setNotificationItems([]);
+        }
+      } finally {
+        if (isMounted) {
+          setNotificationLoading(false);
+        }
+      }
+    };
+
+    fetchNotifications();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [authenticated, userInfo?.user_id, userInfo?.user_type]);
+
+  const markNotificationsSeen = (ids = []) => {
+    if (!notificationStorageKey || ids.length === 0) return;
+    const nextSeenIds = Array.from(new Set([...seenNotificationIds, ...ids]));
+    if (nextSeenIds.length === seenNotificationIds.length) return;
+    setSeenNotificationIds(nextSeenIds);
+    localStorage.setItem(notificationStorageKey, JSON.stringify(nextSeenIds));
+  };
+
+  const openNotificationTarget = (notificationId, markAsSeen = false) => {
+    if (markAsSeen && notificationId) {
+      markNotificationsSeen([notificationId]);
+    }
+    setNotificationOpen(false);
+    if (userInfo.user_type === 'End User') {
+      endUserDashboardRef.current?.openRequestsTab();
+      return;
+    }
+    setCurrentPage('alerts');
+  };
+
+  const toggleNotifications = () => {
+    setNotificationOpen((prev) => !prev);
+  };
+
   const handleLoginSuccess = (userData) => {
     setUserInfo(prev => ({
       ...prev,
@@ -286,29 +544,99 @@ function App() {
               <p>Physical Count of Property & Equipment Inventory Management System</p>
             </div>
           </div>
-          <div className="user-profile">
-            <div className="text-right">
-              <span className="user-name">{userInfo.first_name} {userInfo.last_name}</span>
-              <span className="user-role">{userInfo.user_type}</span>
+          <div className="header-user-controls">
+            <div className="user-profile-actions">
+              <div className="notification-popover-wrap" ref={notificationWrapRef}>
+                <button
+                  type="button"
+                  className={`header-icon-button ${notificationOpen ? 'active' : ''}`}
+                  title="Notifications"
+                  aria-label="Open notifications"
+                  aria-expanded={notificationOpen}
+                  onClick={toggleNotifications}
+                >
+                  <i className="fas fa-bell"></i>
+                  {unreadNotificationCount > 0 && <span className="header-icon-badge">{Math.min(unreadNotificationCount, 9)}</span>}
+                </button>
+                {notificationOpen && (
+                  <div className="notification-popover" role="dialog" aria-label="Notifications">
+                    <div className="notification-popover-header">
+                      <h3>Notifications</h3>
+                    </div>
+                    <div className="notification-popover-list">
+                      {notificationLoading ? (
+                        <div className="notification-popover-empty">Loading notifications...</div>
+                      ) : notificationItems.length > 0 ? (
+                        notificationItems.map((item) => (
+                          (() => {
+                            const isUnread = !seenNotificationIds.includes(item.id);
+                            return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className={`notification-popover-item ${isUnread ? 'unread' : ''}`}
+                            onClick={() => openNotificationTarget(item.id, true)}
+                          >
+                            <span className={`notification-popover-icon ${item.tone}`}>
+                              <i className={item.tone === 'warning' ? 'fas fa-clipboard-list' : item.tone === 'danger' ? 'fas fa-exclamation-triangle' : item.tone === 'success' ? 'fas fa-box-open' : 'fas fa-comment-alt'}></i>
+                            </span>
+                            <span className="notification-popover-copy">
+                              <strong>
+                                {item.title}
+                                {isUnread && <span className="notification-item-unread-dot"></span>}
+                              </strong>
+                              <span>{item.body}</span>
+                              <small>{formatNotificationDate(item.date)}</small>
+                            </span>
+                          </button>
+                            );
+                          })()
+                        ))
+                      ) : (
+                        <div className="notification-popover-empty">No notifications yet.</div>
+                      )}
+                    </div>
+                    <button type="button" className="notification-popover-footer" onClick={() => openNotificationTarget()}>
+                      View all notifications
+                    </button>
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                className="header-icon-button"
+                title="Messages"
+                aria-label="Open messages"
+                onClick={() => endUserDashboardRef.current?.openMessagesTab()}
+              >
+                <i className="fas fa-comments"></i>
+                {unreadMessageCount > 0 && <span className="header-icon-badge">{Math.min(unreadMessageCount, 99)}</span>}
+              </button>
             </div>
-            <button 
-              className="avatar-circle"
-              title="User Profile"
-              onClick={() => endUserDashboardRef.current?.openProfileTab()}
-              style={{
-                backgroundImage: userInfo.profile_picture ? `url('${userInfo.profile_picture}')` : 'none',
-                backgroundSize: 'cover',
-                backgroundPosition: 'center'
-              }}
-            >
-              {!userInfo.profile_picture && <i className="fas fa-user"></i>}
-            </button>
+            <div className="user-profile">
+              <div className="text-right">
+                <span className="user-name">{userInfo.first_name} {userInfo.last_name}</span>
+                <span className="user-role">{userInfo.user_type}</span>
+              </div>
+              <button 
+                className="avatar-circle"
+                title="User Profile"
+                onClick={() => endUserDashboardRef.current?.openProfileTab()}
+                style={{
+                  backgroundImage: userInfo.profile_picture ? `url('${userInfo.profile_picture}')` : 'none',
+                  backgroundSize: 'cover',
+                  backgroundPosition: 'center'
+                }}
+              >
+                {!userInfo.profile_picture && <i className="fas fa-user"></i>}
+              </button>
+            </div>
           </div>
         </header>
 
         {/* END USER DASHBOARD */}
         <div className="main-layout">
-          <EndUserDashboard ref={endUserDashboardRef} userInfo={userInfo} onLogout={handleLogout} onProfileUpdate={handleProfileUpdate} />
+          <EndUserDashboard ref={endUserDashboardRef} userInfo={userInfo} onLogout={handleLogout} onProfileUpdate={handleProfileUpdate} onUnreadMessagesChange={setUnreadMessageCount} />
         </div>
       </div>
     );
@@ -327,23 +655,93 @@ function App() {
             <p>Physical Count of Property & Equipment Inventory Management System</p>
           </div>
         </div>
-        <div className="user-profile">
-          <div className="text-right">
-            <span className="user-name">{userInfo.first_name} {userInfo.last_name}</span>
-            <span className="user-role">{userInfo.user_type}</span>
+        <div className="header-user-controls">
+          <div className="user-profile-actions">
+            <div className="notification-popover-wrap" ref={notificationWrapRef}>
+              <button
+                type="button"
+                className={`header-icon-button ${notificationOpen ? 'active' : ''}`}
+                title="Notifications"
+                aria-label="Open notifications"
+                aria-expanded={notificationOpen}
+                onClick={toggleNotifications}
+              >
+                <i className="fas fa-bell"></i>
+                {unreadNotificationCount > 0 && <span className="header-icon-badge">{Math.min(unreadNotificationCount, 9)}</span>}
+              </button>
+              {notificationOpen && (
+                <div className="notification-popover" role="dialog" aria-label="Notifications">
+                  <div className="notification-popover-header">
+                    <h3>Notifications</h3>
+                  </div>
+                  <div className="notification-popover-list">
+                    {notificationLoading ? (
+                      <div className="notification-popover-empty">Loading notifications...</div>
+                    ) : notificationItems.length > 0 ? (
+                      notificationItems.map((item) => (
+                        (() => {
+                          const isUnread = !seenNotificationIds.includes(item.id);
+                          return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className={`notification-popover-item ${isUnread ? 'unread' : ''}`}
+                          onClick={() => openNotificationTarget(item.id, true)}
+                        >
+                          <span className={`notification-popover-icon ${item.tone}`}>
+                            <i className={item.tone === 'warning' ? 'fas fa-clipboard-list' : item.tone === 'danger' ? 'fas fa-exclamation-triangle' : item.tone === 'success' ? 'fas fa-box-open' : 'fas fa-comment-alt'}></i>
+                          </span>
+                          <span className="notification-popover-copy">
+                            <strong>
+                              {item.title}
+                              {isUnread && <span className="notification-item-unread-dot"></span>}
+                            </strong>
+                            <span>{item.body}</span>
+                            <small>{formatNotificationDate(item.date)}</small>
+                          </span>
+                        </button>
+                          );
+                        })()
+                      ))
+                    ) : (
+                      <div className="notification-popover-empty">No notifications yet.</div>
+                    )}
+                  </div>
+                  <button type="button" className="notification-popover-footer" onClick={() => openNotificationTarget()}>
+                    View all notifications
+                  </button>
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              className="header-icon-button"
+              title="Messages"
+              aria-label="Open messages"
+              onClick={() => setCurrentPage('messages')}
+            >
+              <i className="fas fa-comments"></i>
+              {unreadMessageCount > 0 && <span className="header-icon-badge">{Math.min(unreadMessageCount, 99)}</span>}
+            </button>
           </div>
-          <button 
-            className="avatar-circle"
-            onClick={() => setCurrentPage('settings')}
-            title="Click to view profile"
-            style={{
-              backgroundImage: userInfo.profile_picture ? `url('${userInfo.profile_picture}')` : 'none',
-              backgroundSize: 'cover',
-              backgroundPosition: 'center'
-            }}
-          >
-            {!userInfo.profile_picture && <i className="fas fa-user"></i>}
-          </button>
+          <div className="user-profile">
+            <div className="text-right">
+              <span className="user-name">{userInfo.first_name} {userInfo.last_name}</span>
+              <span className="user-role">{userInfo.user_type}</span>
+            </div>
+            <button 
+              className="avatar-circle"
+              onClick={() => setCurrentPage('settings')}
+              title="Click to view profile"
+              style={{
+                backgroundImage: userInfo.profile_picture ? `url('${userInfo.profile_picture}')` : 'none',
+                backgroundSize: 'cover',
+                backgroundPosition: 'center'
+              }}
+            >
+              {!userInfo.profile_picture && <i className="fas fa-user"></i>}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -494,7 +892,7 @@ function App() {
               <AuditLogs />
             </div>
           )}
-          {currentPage === 'messages' && <Messages />}
+          {currentPage === 'messages' && <Messages onUnreadChange={setUnreadMessageCount} />}
           {currentPage === 'alerts' && <Alerts userType={userInfo.user_type} />}
           {visitedPages.has('settings') && (
             <div style={{ display: currentPage === 'settings' ? 'block' : 'none' }}>

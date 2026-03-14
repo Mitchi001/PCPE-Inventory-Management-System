@@ -4,7 +4,33 @@ import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
 const API_URL = LARAVEL_API_URLS.messages;
 
-const Messages = () => {
+const areMessageListsEqual = (left = [], right = []) => {
+  if (left.length !== right.length) return false;
+  return left.every((item, index) => {
+    const other = right[index];
+    return other
+      && Number(item.chat_message_id) === Number(other.chat_message_id)
+      && Number(item.sender_user_id) === Number(other.sender_user_id)
+      && Number(item.receiver_user_id) === Number(other.receiver_user_id)
+      && String(item.message_text || '') === String(other.message_text || '')
+      && String(item.created_at || '') === String(other.created_at || '')
+      && Number(item.is_read || 0) === Number(other.is_read || 0);
+  });
+};
+
+const areUserListsEqual = (left = [], right = []) => {
+  if (left.length !== right.length) return false;
+  return left.every((item, index) => {
+    const other = right[index];
+    return other
+      && Number(item.user_id) === Number(other.user_id)
+      && String(item.full_name || '') === String(other.full_name || '')
+      && String(item.role || '') === String(other.role || '')
+      && Number(item.unread_count || 0) === Number(other.unread_count || 0);
+  });
+};
+
+const Messages = ({ onUnreadChange }) => {
   const [users, setUsers] = useState([]);
   const [selectedUserId, setSelectedUserId] = useState(0);
   const [messages, setMessages] = useState([]);
@@ -18,8 +44,10 @@ const Messages = () => {
     [users, selectedUserId]
   );
 
-  const fetchData = async (keepSelection = true, useCache = false) => {
-    setLoading(true);
+  const fetchData = async (keepSelection = true, useCache = false, silent = false) => {
+    if (!silent) {
+      setLoading(true);
+    }
     try {
       const params = {};
       if (selectedUserId > 0) params.peer_id = selectedUserId;
@@ -27,9 +55,12 @@ const Messages = () => {
       const res = await requester(API_URL, { withCredentials: true, params });
       const fetchedUsers = Array.isArray(res.data?.users) ? res.data.users : [];
       const fetchedMessages = Array.isArray(res.data?.messages) ? res.data.messages : [];
-      setUsers(fetchedUsers);
-      setMessages(fetchedMessages);
+      setUsers((prev) => (areUserListsEqual(prev, fetchedUsers) ? prev : fetchedUsers));
+      setMessages((prev) => (areMessageListsEqual(prev, fetchedMessages) ? prev : fetchedMessages));
       setError('');
+      if (onUnreadChange) {
+        onUnreadChange(Number(res.data?.unread_total || 0));
+      }
 
       if (!keepSelection && fetchedUsers.length > 0) {
         setSelectedUserId(Number(fetchedUsers[0].user_id));
@@ -39,11 +70,15 @@ const Messages = () => {
         setSelectedUserId(fetchedUsers.length > 0 ? Number(fetchedUsers[0].user_id) : 0);
       }
     } catch (err) {
-      setError(err?.response?.data?.message || 'Failed to load messages');
-      setUsers([]);
-      setMessages([]);
+      if (!silent) {
+        setError(err?.response?.data?.message || 'Failed to load messages');
+        setUsers([]);
+        setMessages([]);
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   };
 
@@ -54,7 +89,7 @@ const Messages = () => {
   useEffect(() => {
     if (!selectedUserId) return;
     fetchData(true);
-    const intervalId = setInterval(() => fetchData(true), 4000);
+    const intervalId = setInterval(() => fetchData(true, false, true), 4000);
     return () => clearInterval(intervalId);
   }, [selectedUserId]);
 

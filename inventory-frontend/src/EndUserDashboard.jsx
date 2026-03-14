@@ -1,10 +1,40 @@
-import { useState, useEffect, useImperativeHandle, forwardRef } from 'react';
+import { useState, useEffect, useImperativeHandle, forwardRef, useMemo } from 'react';
 import axios from 'axios';
 import Messages from './Messages';
+import EndUserRequests from './EndUserRequests';
 import { LARAVEL_API_URLS } from './api';
 
-const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, ref) => {
+const REQUEST_TYPE_META = {
+  repair: {
+    label: 'Repair',
+    subtitle: 'Report a malfunction',
+    icon: 'fas fa-wrench',
+    maintenanceType: 'Repair',
+    descriptionLabel: 'Describe the Issue',
+    descriptionPlaceholder: 'Describe what is wrong with the asset in detail...'
+  },
+  return: {
+    label: 'Return',
+    subtitle: 'Return to office',
+    icon: 'fas fa-arrow-left',
+    maintenanceType: 'Return Request',
+    descriptionLabel: 'Reason for Return',
+    descriptionPlaceholder: 'Explain why you are returning this asset...'
+  },
+  transfer: {
+    label: 'Transfer',
+    subtitle: 'Re-assign to user',
+    icon: 'fas fa-exchange-alt',
+    maintenanceType: 'Transfer Request',
+    descriptionLabel: 'Reason for Transfer',
+    descriptionPlaceholder: 'Explain why the asset needs to be transferred...'
+  }
+};
+
+const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUnreadMessagesChange }, ref) => {
   const [issuedAssets, setIssuedAssets] = useState([]);
+  const [assetRequestStatusByAssetId, setAssetRequestStatusByAssetId] = useState({});
+  const [recipientOptions, setRecipientOptions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('overview');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -32,6 +62,19 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, re
   const [assetSearch, setAssetSearch] = useState('');
   const [assetListTab, setAssetListTab] = useState('active');
   const [selectedAssetId, setSelectedAssetId] = useState(null);
+  const [documentSearch, setDocumentSearch] = useState('');
+  const [documentListTab, setDocumentListTab] = useState('active');
+  const [documentTypeFilter, setDocumentTypeFilter] = useState('');
+  const [selectedDocumentId, setSelectedDocumentId] = useState(null);
+  const [mountedTabs, setMountedTabs] = useState(() => new Set(['overview']));
+  const [assetRequestModalOpen, setAssetRequestModalOpen] = useState(false);
+  const [assetRequestSaving, setAssetRequestSaving] = useState(false);
+  const [assetRequestForm, setAssetRequestForm] = useState({
+    request_type: 'repair',
+    target_user_id: '',
+    description: ''
+  });
+  const [assetRequestErrors, setAssetRequestErrors] = useState({});
 
   const API_URL = LARAVEL_API_URLS.settings;
   const toConditionId = (value) => Number(value || 0);
@@ -48,35 +91,79 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, re
   useImperativeHandle(ref, () => ({
     openProfileTab: () => {
       setActiveTab('profile');
+    },
+    openMessagesTab: () => {
+      setActiveTab('messages');
+    },
+    openRequestsTab: () => {
+      setActiveTab('requests');
     }
   }));
 
   useEffect(() => {
-    // Fetch assets issued to this end user
-    const fetchIssuedAssets = async () => {
-      try {
-        setLoading(true);
-        const endUserId = userInfo?.end_user_id || userInfo?.user_id;
-        if (!endUserId) {
-          setIssuedAssets([]);
-          return;
-        }
-        const response = await axios.get(
+    setMountedTabs((prev) => {
+      if (prev.has(activeTab)) return prev;
+      const next = new Set(prev);
+      next.add(activeTab);
+      return next;
+    });
+  }, [activeTab]);
+
+  const fetchAssetWorkspace = async () => {
+    try {
+      setLoading(true);
+      const endUserId = userInfo?.end_user_id || userInfo?.user_id;
+      if (!endUserId) {
+        setIssuedAssets([]);
+        setAssetRequestStatusByAssetId({});
+        return;
+      }
+      const [issuanceResponse, maintenanceResponse, endUsersResponse] = await Promise.all([
+        axios.get(
           `${LARAVEL_API_URLS.issuance}?end_user_id=${endUserId}`,
           { withCredentials: true }
-        );
-        if (response.data && Array.isArray(response.data)) {
-          setIssuedAssets(response.data);
-        }
-      } catch (error) {
-        console.error('Error fetching issued assets:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
+        ),
+        axios.get(LARAVEL_API_URLS.alerts, {
+          withCredentials: true,
+          params: { action: 'maintenance_logs', limit: 200 }
+        }),
+        axios.get(LARAVEL_API_URLS.endUsers, { withCredentials: true })
+      ]);
 
+      if (issuanceResponse.data && Array.isArray(issuanceResponse.data)) {
+        setIssuedAssets(issuanceResponse.data);
+      }
+
+      const maintenanceLogs = Array.isArray(maintenanceResponse.data?.maintenance_logs) ? maintenanceResponse.data.maintenance_logs : [];
+      const currentUserId = Number(userInfo?.user_id || 0);
+      const latestStatusByAsset = maintenanceLogs
+        .filter((log) => Number(log.requested_by_user_id || 0) === currentUserId)
+        .sort((left, right) => {
+          const leftDate = String(left.created_at || left.maintenance_date || '');
+          const rightDate = String(right.created_at || right.maintenance_date || '');
+          return rightDate.localeCompare(leftDate);
+        })
+        .reduce((acc, log) => {
+          const assetId = Number(log.asset_id || 0);
+          if (!assetId || acc[assetId]) return acc;
+          acc[assetId] = String(log.maintenance_status || '').trim().toLowerCase();
+          return acc;
+        }, {});
+
+      setAssetRequestStatusByAssetId(latestStatusByAsset);
+
+      const endUsers = Array.isArray(endUsersResponse.data?.end_users) ? endUsersResponse.data.end_users : [];
+      setRecipientOptions(endUsers.filter((user) => Number(user.user_id) !== currentUserId));
+    } catch (error) {
+      console.error('Error fetching issued assets:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
     if (userInfo?.user_id || userInfo?.end_user_id) {
-      fetchIssuedAssets();
+      fetchAssetWorkspace();
     }
   }, [userInfo?.user_id, userInfo?.end_user_id]);
 
@@ -252,6 +339,78 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, re
     return date.toLocaleDateString();
   };
 
+  const currentAssetRequestMeta = REQUEST_TYPE_META[assetRequestForm.request_type];
+  const selectedAssetRequestStatus = selectedAsset ? assetRequestStatusByAssetId[Number(selectedAsset.asset_id || 0)] || '' : '';
+  const hasPendingAssetRequest = ['requested', 'scheduled', 'ongoing'].includes(selectedAssetRequestStatus);
+
+  const openAssetRequestModal = () => {
+    setAssetRequestErrors({});
+    setAssetRequestForm({
+      request_type: 'repair',
+      target_user_id: '',
+      description: ''
+    });
+    setAssetRequestModalOpen(true);
+  };
+
+  const closeAssetRequestModal = () => {
+    if (assetRequestSaving) return;
+    setAssetRequestModalOpen(false);
+  };
+
+  const submitAssetRequest = async () => {
+    if (!selectedAsset) return;
+
+    const errors = {};
+    if (!assetRequestForm.description.trim()) errors.description = 'Please enter a request reason.';
+    if (assetRequestForm.request_type === 'transfer' && !assetRequestForm.target_user_id) {
+      errors.target_user_id = 'Please select who will receive the asset.';
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setAssetRequestErrors(errors);
+      return;
+    }
+
+    setAssetRequestSaving(true);
+    setAssetRequestErrors({});
+
+    const selectedRecipient = recipientOptions.find((user) => Number(user.user_id) === Number(assetRequestForm.target_user_id));
+    const selectedMeta = REQUEST_TYPE_META[assetRequestForm.request_type];
+    const remarks = [];
+
+    if (assetRequestForm.request_type === 'transfer' && selectedRecipient) {
+      remarks.push(`Transfer To: ${[selectedRecipient.first_name, selectedRecipient.last_name].filter(Boolean).join(' ').trim()} (#${selectedRecipient.user_id})`);
+    }
+
+    try {
+      await axios.post(
+        LARAVEL_API_URLS.alerts,
+        {
+          action: 'add_maintenance_log',
+          asset_id: Number(selectedAsset.asset_id),
+          maintenance_type: selectedMeta.maintenanceType,
+          fault_type: assetRequestForm.description.trim(),
+          maintenance_status: 'requested',
+          remarks: remarks.join('\n')
+        },
+        { withCredentials: true }
+      );
+
+      setMessageType('success');
+      setMessage('Request submitted successfully.');
+      setAssetRequestModalOpen(false);
+      await fetchAssetWorkspace();
+      setTimeout(() => setMessage(''), 3000);
+    } catch (error) {
+      setAssetRequestErrors(error?.response?.data?.errors || {});
+      setMessageType('error');
+      setMessage(error?.response?.data?.message || 'Failed to submit request.');
+    } finally {
+      setAssetRequestSaving(false);
+    }
+  };
+
   const formatMoney = (value) => {
     const amount = Number(value || 0);
     if (!Number.isFinite(amount)) return 'PHP 0';
@@ -302,6 +461,78 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, re
     : '';
   const returnedCount = returnedIssuedAssets.length;
   const activeAssetValue = activeIssuedAssets.reduce((sum, asset) => sum + Number(asset.asset_value || 0), 0);
+  const accountabilityDocuments = useMemo(() => {
+    const groups = new Map();
+
+    issuedAssets.forEach((asset) => {
+      const key = asset.accountability_document_id || asset.accountability_reference_number || `${asset.reference_type || 'DOC'}-${asset.issuance_id || asset.asset_id}`;
+      const existing = groups.get(key);
+
+      if (!existing) {
+        groups.set(key, {
+          key,
+          accountability_document_id: asset.accountability_document_id || null,
+          accountability_reference_number: asset.accountability_reference_number || `Document ${key}`,
+          reference_type: asset.reference_type || 'PAR',
+          date_issued: asset.date_issued || null,
+          date_returned: asset.date_returned || null,
+          remarks: asset.remarks || '',
+          issued_by_name: `${asset.issued_by_first_name || ''} ${asset.issued_by_last_name || ''}`.trim(),
+          total_value: Number(asset.asset_value || 0),
+          assets: [asset],
+          asset_count: 1,
+          hasActiveAsset: Number(asset.status_id || 2) !== 3
+        });
+        return;
+      }
+
+      existing.assets.push(asset);
+      existing.asset_count += 1;
+      existing.total_value += Number(asset.asset_value || 0);
+      existing.date_issued = existing.date_issued || asset.date_issued || null;
+      existing.date_returned = asset.date_returned || existing.date_returned || null;
+      existing.remarks = existing.remarks || asset.remarks || '';
+      existing.issued_by_name = existing.issued_by_name || `${asset.issued_by_first_name || ''} ${asset.issued_by_last_name || ''}`.trim();
+      existing.hasActiveAsset = existing.hasActiveAsset || Number(asset.status_id || 2) !== 3;
+    });
+
+    return Array.from(groups.values())
+      .map((doc) => ({
+        ...doc,
+        document_status: doc.hasActiveAsset ? 'Active' : 'History',
+        assets: [...doc.assets].sort((left, right) => String(left.asset_name || '').localeCompare(String(right.asset_name || '')))
+      }))
+      .sort((left, right) => {
+        const leftDate = left.date_issued ? new Date(left.date_issued).getTime() : 0;
+        const rightDate = right.date_issued ? new Date(right.date_issued).getTime() : 0;
+        return rightDate - leftDate;
+      });
+  }, [issuedAssets]);
+  const activeDocuments = accountabilityDocuments.filter((doc) => doc.document_status === 'Active');
+  const historyDocuments = accountabilityDocuments.filter((doc) => doc.document_status === 'History');
+  const documentTypes = [...new Set(accountabilityDocuments.map((doc) => doc.reference_type).filter(Boolean))];
+  const selectedDocumentPool = documentListTab === 'history' ? historyDocuments : activeDocuments;
+  const filteredDocuments = selectedDocumentPool.filter((doc) => {
+    const query = documentSearch.trim().toLowerCase();
+    const matchesType = !documentTypeFilter || doc.reference_type === documentTypeFilter;
+    if (!matchesType) return false;
+    if (!query) return true;
+
+    const searchBlob = [
+      doc.accountability_reference_number,
+      doc.reference_type,
+      doc.remarks,
+      doc.issued_by_name,
+      ...doc.assets.flatMap((asset) => [asset.asset_name, asset.property_number, asset.description, asset.category_name])
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+
+    return searchBlob.includes(query);
+  });
+  const selectedDocument = filteredDocuments.find((doc) => String(doc.key) === String(selectedDocumentId)) || null;
+  const activeDocumentValue = activeDocuments.reduce((sum, doc) => sum + Number(doc.total_value || 0), 0);
   const overviewCards = [
     {
       key: 'assigned',
@@ -313,7 +544,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, re
     {
       key: 'docs',
       title: 'Active Docs',
-      value: activeIssuedAssets.length,
+      value: activeDocuments.length,
       icon: 'far fa-file-alt',
       tone: 'green'
     },
@@ -325,6 +556,52 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, re
       tone: 'slate'
     }
   ];
+
+  useEffect(() => {
+    const existsInList = filteredDocuments.some((doc) => String(doc.key) === String(selectedDocumentId));
+    if (!existsInList) {
+      setSelectedDocumentId(null);
+    }
+  }, [filteredDocuments, selectedDocumentId]);
+
+  useEffect(() => {
+    setSelectedDocumentId(null);
+  }, [documentListTab]);
+
+  const formatDateYmd = (value) => {
+    if (!value) return '-';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '-';
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
+
+  const downloadDocumentSummary = (documentRow) => {
+    if (!documentRow) return;
+
+    const lines = [
+      `Reference Number: ${documentRow.accountability_reference_number || '-'}`,
+      `Document Type: ${documentRow.reference_type || '-'}`,
+      `Status: ${documentRow.document_status || '-'}`,
+      `Date Issued: ${formatDateYmd(documentRow.date_issued)}`,
+      `Issued By: ${documentRow.issued_by_name || '-'}`,
+      `Total Value: ${formatMoney(documentRow.total_value)}`,
+      '',
+      'Included Assets:',
+      ...documentRow.assets.map((asset) => `- ${asset.asset_name || '-'} | ${asset.property_number || '-'} | ${formatMoney(asset.asset_value)}`)
+    ];
+
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/plain;charset=utf-8' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `${documentRow.accountability_reference_number || 'accountability-document'}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(link.href);
+  };
   return (
     <div className="dashboard-layout">
       {/* SIDEBAR */}
@@ -366,11 +643,29 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, re
           </li>
           <li>
             <button
+              className={activeTab === 'documents' ? 'active' : ''}
+              onClick={() => setActiveTab('documents')}
+              title="My Documents"
+            >
+              <i className="fas fa-folder-open"></i> <span className="enduser-nav-text">My Documents</span>
+            </button>
+          </li>
+          <li>
+            <button
               className={activeTab === 'messages' ? 'active' : ''}
               onClick={() => setActiveTab('messages')}
               title="Messages"
             >
               <i className="fas fa-comments"></i> <span className="enduser-nav-text">Messages</span>
+            </button>
+          </li>
+          <li>
+            <button
+              className={activeTab === 'requests' ? 'active' : ''}
+              onClick={() => setActiveTab('requests')}
+              title="Requests & Alerts"
+            >
+              <i className="far fa-bell"></i> <span className="enduser-nav-text">Requests & Alerts</span>
             </button>
           </li>
         </ul>
@@ -479,7 +774,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, re
       {activeTab === 'assets' && (
         <div className="enduser-assets-page">
           <div className="enduser-overview-heading">
-            <h2>My Assets</h2>
+            <h2><i className="fas fa-boxes"></i> My Assets</h2>
             <p>View and manage assets assigned to you</p>
           </div>
 
@@ -509,30 +804,38 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, re
 
           <div className={`enduser-assets-workspace ${selectedAsset ? 'split' : ''}`}>
             <div className="enduser-assets-list-panel">
-              <div className="enduser-assets-list-tabs">
-                <button
-                  type="button"
-                  className={assetListTab === 'active' ? 'active' : ''}
-                  onClick={() => setAssetListTab('active')}
-                >
-                  Active ({activeIssuedAssets.length})
-                </button>
-                <button
-                  type="button"
-                  className={assetListTab === 'returned' ? 'active' : ''}
-                  onClick={() => setAssetListTab('returned')}
-                >
-                  Returned ({returnedIssuedAssets.length})
-                </button>
-              </div>
-              <div className="enduser-assets-search">
-                <i className="fas fa-search"></i>
-                <input
-                  type="text"
-                  placeholder="Search assets..."
-                  value={assetSearch}
-                  onChange={(e) => setAssetSearch(e.target.value)}
-                />
+              <div className="enduser-documents-panel-head enduser-assets-panel-head">
+                <div className="enduser-documents-tab-shell enduser-assets-tab-shell">
+                  <div className="tab-group">
+                    <button
+                      type="button"
+                      className={`custom-tab ${assetListTab === 'active' ? 'active' : ''}`}
+                      onClick={() => setAssetListTab('active')}
+                    >
+                      <i className="fas fa-clipboard-list"></i>
+                      Active ({activeIssuedAssets.length})
+                    </button>
+                    <button
+                      type="button"
+                      className={`custom-tab ${assetListTab === 'returned' ? 'active' : ''}`}
+                      onClick={() => setAssetListTab('returned')}
+                    >
+                      <i className="fas fa-history"></i>
+                      Returned ({returnedIssuedAssets.length})
+                    </button>
+                  </div>
+                </div>
+                <div className="issuance-toolbar enduser-assets-toolbar enduser-assets-search-row">
+                  <div className="search-input-icon enduser-assets-search">
+                    <i className="fas fa-search"></i>
+                    <input
+                      type="text"
+                      placeholder="Search assets..."
+                      value={assetSearch}
+                      onChange={(e) => setAssetSearch(e.target.value)}
+                    />
+                  </div>
+                </div>
               </div>
 
               {loading ? (
@@ -548,13 +851,19 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, re
                     const conditionTone = conditionId <= 2 ? 'good' : conditionId === 3 ? 'fair' : 'poor';
                     const conditionLabel = getConditionLabel(asset.condition_id);
                     const isSelected = Number(asset.issuance_id || asset.asset_id) === Number(selectedAssetId);
+                    const requestStatus = assetRequestStatusByAssetId[Number(asset.asset_id || 0)] || '';
+                    const requestLabel = ['requested', 'scheduled'].includes(requestStatus)
+                      ? 'Request Pending'
+                      : requestStatus === 'ongoing'
+                        ? 'In Progress'
+                        : '';
 
                     return (
                       <button
                         key={asset.issuance_id || asset.asset_id}
                         type="button"
                         className={`enduser-asset-item ${isSelected ? 'selected' : ''}`}
-                        onClick={() => setSelectedAssetId(asset.issuance_id || asset.asset_id)}
+                        onClick={() => setSelectedAssetId(isSelected ? null : (asset.issuance_id || asset.asset_id))}
                       >
                         <span className="item-icon"><i className="fas fa-cube"></i></span>
                         <span className="item-main">
@@ -565,7 +874,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, re
                               <span className="dot"></span>
                               {conditionLabel}
                             </span>
-                            {asset.remarks && <span className="enduser-request-pill">{asset.remarks}</span>}
+                            {requestLabel && <span className="enduser-request-pill">{requestLabel}</span>}
                             {asset.accountability_reference_number && <span className="item-ref">{asset.accountability_reference_number}</span>}
                           </span>
                         </span>
@@ -585,6 +894,15 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, re
                     <p>{selectedAsset.property_number || '-'}</p>
                   </div>
                   <div className="detail-head-actions">
+                    {Number(selectedAsset.status_id || 0) === 2 && (
+                      <button
+                        type="button"
+                        className="btn btn-warning enduser-asset-request-btn"
+                        onClick={openAssetRequestModal}
+                      >
+                        <i className="fas fa-wrench"></i> Request
+                      </button>
+                    )}
                     <button type="button" className="detail-close" onClick={() => setSelectedAssetId(null)}>
                       <i className="fas fa-times"></i>
                     </button>
@@ -678,8 +996,323 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, re
         </div>
       )}
 
+      {assetRequestModalOpen && selectedAsset && (
+        <div className="modal-overlay" onClick={closeAssetRequestModal}>
+          <div className="modal-card enduser-request-modal enduser-asset-request-modal" onClick={(event) => event.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <h3>Asset Request</h3>
+                <p className="enduser-request-modal-subtitle">{selectedAsset.asset_name || 'Asset'} · {selectedAsset.property_number || '-'}</p>
+              </div>
+              <button onClick={closeAssetRequestModal} className="close-btn">&times;</button>
+            </div>
+
+            <div className="modal-body enduser-request-modal-body">
+              {hasPendingAssetRequest && (
+                <div className="enduser-request-warning">
+                  <i className="fas fa-exclamation-triangle"></i>
+                  <span>A pending request already exists for this asset.</span>
+                </div>
+              )}
+
+              <div className="form-group">
+                <label>Request Type</label>
+                <div className="enduser-asset-request-type-row">
+                  {Object.entries(REQUEST_TYPE_META).map(([key, meta]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className={`enduser-asset-request-tab ${assetRequestForm.request_type === key ? 'active' : ''}`}
+                      onClick={() => setAssetRequestForm((prev) => ({ ...prev, request_type: key, target_user_id: key === 'transfer' ? prev.target_user_id : '' }))}
+                      disabled={assetRequestSaving}
+                    >
+                      {meta.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {assetRequestForm.request_type === 'transfer' && (
+                <div className="form-group">
+                  <label>Transfer To <span className="text-red">*</span></label>
+                  <select
+                    className="form-control"
+                    value={assetRequestForm.target_user_id}
+                    onChange={(event) => setAssetRequestForm((prev) => ({ ...prev, target_user_id: event.target.value }))}
+                    disabled={assetRequestSaving}
+                  >
+                    <option value="">- Select recipient -</option>
+                    {recipientOptions.map((user) => (
+                      <option key={user.user_id} value={user.user_id}>
+                        {[user.first_name, user.last_name].filter(Boolean).join(' ')} ({user.username})
+                      </option>
+                    ))}
+                  </select>
+                  {assetRequestErrors.target_user_id ? <small className="maint-field-error">{assetRequestErrors.target_user_id}</small> : null}
+                </div>
+              )}
+
+              <div className="form-group">
+                <label>{currentAssetRequestMeta.descriptionLabel} <span className="text-red">*</span></label>
+                <textarea
+                  className="form-control"
+                  rows="5"
+                  placeholder={currentAssetRequestMeta.descriptionPlaceholder}
+                  value={assetRequestForm.description}
+                  onChange={(event) => setAssetRequestForm((prev) => ({ ...prev, description: event.target.value }))}
+                  disabled={assetRequestSaving}
+                />
+                {assetRequestErrors.description || assetRequestErrors.fault_type ? (
+                  <small className="maint-field-error">{assetRequestErrors.description || assetRequestErrors.fault_type}</small>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="modal-footer">
+              <button type="button" className="btn btn-gray" onClick={closeAssetRequestModal} disabled={assetRequestSaving}>
+                Cancel
+              </button>
+              <button type="button" className="btn btn-navy" onClick={submitAssetRequest} disabled={assetRequestSaving}>
+                {assetRequestSaving ? 'Submitting...' : 'Submit Request'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'documents' && (
+        <div className="enduser-assets-page enduser-documents-page">
+          <div className="enduser-overview-heading">
+            <h2><i className="fas fa-folder-open"></i> My Documents</h2>
+            <p>Access and review your accountability documents</p>
+          </div>
+
+          <div className="enduser-assets-summary">
+            <div className="enduser-assets-summary-card">
+              <span className="icon blue"><i className="far fa-file-alt"></i></span>
+              <div>
+                <p>Active Documents</p>
+                <h3>{activeDocuments.length}</h3>
+              </div>
+            </div>
+            <div className="enduser-assets-summary-card">
+              <span className="icon green"><i className="fas fa-dollar-sign"></i></span>
+              <div>
+                <p>Total Accountability Value</p>
+                <h3>{formatMoney(activeDocumentValue)}</h3>
+              </div>
+            </div>
+            <div className="enduser-assets-summary-card">
+              <span className="icon gray"><i className="fas fa-check-circle"></i></span>
+              <div>
+                <p>Returned / Closed Docs</p>
+                <h3>{historyDocuments.length}</h3>
+              </div>
+            </div>
+          </div>
+
+          <div className={`enduser-assets-workspace ${selectedDocument ? 'split' : ''}`}>
+            <div className="enduser-assets-list-panel">
+              <div className="enduser-documents-panel-head">
+                <div className="enduser-documents-tab-shell">
+                  <div className="tab-group">
+                    <button
+                      type="button"
+                      className={`custom-tab ${documentListTab === 'active' ? 'active' : ''}`}
+                      onClick={() => setDocumentListTab('active')}
+                    >
+                      <i className="fas fa-file-alt"></i>
+                      Active ({activeDocuments.length})
+                    </button>
+                    <button
+                      type="button"
+                      className={`custom-tab ${documentListTab === 'history' ? 'active' : ''}`}
+                      onClick={() => setDocumentListTab('history')}
+                    >
+                      <i className="fas fa-history"></i>
+                      History ({historyDocuments.length})
+                    </button>
+                  </div>
+                </div>
+                <div className={`issuance-toolbar enduser-assets-toolbar enduser-documents-toolbar ${selectedDocument ? 'split-layout' : ''}`}>
+                  <div className="search-input-icon enduser-documents-search">
+                    <i className="fas fa-search"></i>
+                    <input
+                      type="text"
+                      placeholder="Search by reference..."
+                      value={documentSearch}
+                      onChange={(e) => setDocumentSearch(e.target.value)}
+                    />
+                  </div>
+                  <select
+                    className="enduser-documents-type-select"
+                    value={documentTypeFilter}
+                    onChange={(e) => setDocumentTypeFilter(e.target.value)}
+                  >
+                    <option value="">All Types</option>
+                    {documentTypes.map((type) => (
+                      <option key={type} value={type}>{type}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              {loading ? (
+                <div className="enduser-assets-empty"><i className="fas fa-spinner fa-spin"></i> Loading...</div>
+              ) : filteredDocuments.length === 0 ? (
+                <div className="enduser-assets-empty">
+                  {documentSearch || documentTypeFilter ? 'No matching documents found.' : `No ${documentListTab} documents found.`}
+                </div>
+              ) : (
+                <div className="enduser-assets-list enduser-documents-list">
+                  {filteredDocuments.map((doc) => {
+                    const isSelected = String(doc.key) === String(selectedDocumentId);
+                    return (
+                      <button
+                        key={doc.key}
+                        type="button"
+                        className={`enduser-asset-item enduser-document-item ${isSelected ? 'selected' : ''}`}
+                        onClick={() => setSelectedDocumentId(isSelected ? null : doc.key)}
+                      >
+                        <span className="item-icon"><i className="far fa-file-alt"></i></span>
+                        <span className="item-main">
+                          <strong>{doc.accountability_reference_number || '-'}</strong>
+                          <small>{formatDateYmd(doc.date_issued)} · {doc.asset_count} item(s) · {formatMoney(doc.total_value)}</small>
+                          <span className="item-meta-row">
+                            <span className={`enduser-doc-type-pill ${(doc.reference_type || '').toLowerCase()}`}>
+                              <span className="dot"></span>
+                              {doc.reference_type || '-'}
+                            </span>
+                            <span className={`enduser-status-pill ${doc.document_status === 'History' ? 'returned' : ''}`}>
+                              <span className="dot"></span>
+                              {doc.document_status}
+                            </span>
+                          </span>
+                        </span>
+                        <span className="item-arrow"><i className="fas fa-chevron-right"></i></span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {selectedDocument && (
+              <div className="enduser-assets-detail-panel enduser-document-detail-panel">
+                <div className="detail-head">
+                  <div>
+                    <h3>{selectedDocument.accountability_reference_number || '-'}</h3>
+                    <p>Accountability Document</p>
+                  </div>
+                  <div className="detail-head-actions">
+                    <button
+                      type="button"
+                      className="enduser-doc-action-btn"
+                      onClick={() => window.print()}
+                    >
+                      <i className="fas fa-print"></i> Print {selectedDocument.reference_type || 'Document'}
+                    </button>
+                    <button type="button" className="detail-close" onClick={() => setSelectedDocumentId(null)}>
+                      <i className="fas fa-times"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="detail-grid">
+                  <div className="detail-block">
+                    <span className="label">Document Type</span>
+                    <p>
+                      <span className={`enduser-doc-type-pill ${(selectedDocument.reference_type || '').toLowerCase()}`}>
+                        <span className="dot"></span>
+                        {selectedDocument.reference_type || '-'}
+                      </span>
+                    </p>
+                  </div>
+                  <div className="detail-block">
+                    <span className="label">Status</span>
+                    <p>
+                      <span className={`enduser-status-pill ${selectedDocument.document_status === 'History' ? 'returned' : ''}`}>
+                        <span className="dot"></span>
+                        {selectedDocument.document_status}
+                      </span>
+                    </p>
+                  </div>
+                  <div className="detail-block"><span className="label">Date Issued</span><p>{formatDateYmd(selectedDocument.date_issued)}</p></div>
+                  <div className="detail-block"><span className="label">Issued By</span><p>{selectedDocument.issued_by_name || '-'}</p></div>
+                </div>
+
+                <div className="detail-block">
+                  <span className="label">Remarks</span>
+                  <p>{selectedDocument.remarks || 'No remarks recorded for this document.'}</p>
+                </div>
+
+                <div className="enduser-doc-assets-head">
+                  <span className="label">Included Assets ({selectedDocument.assets.length})</span>
+                </div>
+
+                <div className="enduser-doc-assets-card">
+                  <div className="enduser-doc-assets-list">
+                    {selectedDocument.assets.map((asset) => {
+                      const conditionId = toConditionId(asset.condition_id);
+                      const conditionTone = conditionId <= 2 ? 'good' : conditionId === 3 ? 'fair' : 'poor';
+                      return (
+                        <div className="enduser-doc-asset-row" key={asset.issuance_id || asset.asset_id}>
+                          <div className="enduser-doc-asset-main">
+                            <strong>{asset.asset_name || '-'}</strong>
+                            <small>{asset.property_number || '-'}</small>
+                            <p>{asset.description || 'No additional asset details.'}</p>
+                            <div className="enduser-doc-asset-meta">
+                              <span>{`S/N: ${asset.serial_no || asset.serial_number || '-'}`}</span>
+                              <span>{`Location: ${asset.location || '-'}`}</span>
+                            </div>
+                          </div>
+                          <div className="enduser-doc-asset-side">
+                            <strong>{formatMoney(asset.asset_value)}</strong>
+                            <span className={`enduser-condition-pill ${conditionTone}`}>
+                              <span className="dot"></span>
+                              {getConditionLabel(asset.condition_id)}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="enduser-doc-total-row">
+                    <span>Total Value</span>
+                    <strong>{formatMoney(selectedDocument.total_value)}</strong>
+                  </div>
+                </div>
+
+                <div className="enduser-doc-note">
+                  <i className="far fa-file-alt"></i>
+                  <span>
+                    {selectedDocument.reference_type === 'ICS'
+                      ? 'ICS documents cover semi-expendable assets under your accountability until they are formally returned or transferred.'
+                      : 'PAR documents confirm your accountability for non-expendable assets until they are formally returned or transferred.'}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  className="enduser-doc-export-btn"
+                  onClick={() => downloadDocumentSummary(selectedDocument)}
+                >
+                  <i className="fas fa-download"></i> Export Document
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {activeTab === 'messages' && (
-        <Messages />
+        <Messages onUnreadChange={onUnreadMessagesChange} />
+      )}
+
+      {mountedTabs.has('requests') && (
+        <div style={{ display: activeTab === 'requests' ? 'block' : 'none' }}>
+          <EndUserRequests userInfo={userInfo} issuedAssets={issuedAssets} />
+        </div>
       )}
 
       {/* Profile Tab */}
