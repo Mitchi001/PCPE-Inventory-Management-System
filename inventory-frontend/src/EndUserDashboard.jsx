@@ -417,10 +417,15 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
     return `PHP ${amount.toLocaleString()}`;
   };
 
+  const getEffectiveLastCountDate = (asset) =>
+    asset?.effective_last_count_date || asset?.last_physical_count_date || asset?.date_added || asset?.date_acquired || '';
+
   const getLifeMetrics = (asset) => {
     const usefulLifeYears = Math.max(1, Number(asset?.useful_life_years || 5));
     if (!asset?.date_acquired) {
       return {
+        usefulLifeYears,
+        ageYears: 0,
         usedPercent: 0,
         remainingYearsText: `${usefulLifeYears.toFixed(1)} yrs remaining`
       };
@@ -429,6 +434,8 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
     const acquired = new Date(asset.date_acquired);
     if (Number.isNaN(acquired.getTime())) {
       return {
+        usefulLifeYears,
+        ageYears: 0,
         usedPercent: 0,
         remainingYearsText: `${usefulLifeYears.toFixed(1)} yrs remaining`
       };
@@ -442,13 +449,48 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
     const remainingYears = Math.max(0, usefulLifeYears - ageYears);
 
     return {
+      usefulLifeYears,
+      ageYears,
       usedPercent,
       remainingYearsText: `${remainingYears.toFixed(1)} yrs remaining`
     };
   };
+
+  const getRiskAdjustmentRate = (riskLevel) => {
+    const normalized = String(riskLevel || '').trim().toLowerCase();
+    if (normalized === 'replacement_due') return 0.4;
+    if (normalized === 'critical_condition') return 0.25;
+    if (normalized === 'near_eol') return 0.1;
+    return 0;
+  };
+
+  const getRiskAdjustedLifeMetrics = (asset) => {
+    const base = getLifeMetrics(asset);
+    const adjustmentRate = getRiskAdjustmentRate(asset?.risk_level);
+    const adjustedUsefulLifeYears = Math.max(1, base.usefulLifeYears * (1 - adjustmentRate));
+    const adjustedUsedPercent = Math.max(0, Math.min(160, Math.round((base.ageYears / adjustedUsefulLifeYears) * 100)));
+    const adjustedRemainingYears = Math.max(0, adjustedUsefulLifeYears - base.ageYears);
+
+    return {
+      adjustedUsedPercent,
+      adjustedRemainingYearsText: `${adjustedRemainingYears.toFixed(1)} yrs remaining`,
+      adjustedUsefulLifeYears,
+      deductedYears: Math.max(0, base.usefulLifeYears - adjustedUsefulLifeYears),
+      adjustmentRate
+    };
+  };
   const selectedAssetLifeMetrics = selectedAsset
     ? getLifeMetrics(selectedAsset)
-    : { usedPercent: 0, remainingYearsText: '0.0 yrs remaining' };
+    : { usefulLifeYears: 5, ageYears: 0, usedPercent: 0, remainingYearsText: '0.0 yrs remaining' };
+  const selectedAssetRiskAdjustedMetrics = selectedAsset
+    ? getRiskAdjustedLifeMetrics(selectedAsset)
+    : {
+        adjustedUsedPercent: 0,
+        adjustedRemainingYearsText: '0.0 yrs remaining',
+        adjustedUsefulLifeYears: 5,
+        deductedYears: 0,
+        adjustmentRate: 0
+      };
   const fullName = `${userInfo?.first_name || ''} ${userInfo?.last_name || ''}`.trim() || userInfo?.username || 'User';
   const firstName = userInfo?.first_name || fullName;
   const roleLabel = userInfo?.user_type || 'End User';
@@ -933,7 +975,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
                   </div>
                   <div className="condition-meter">
                     <div className="condition-meter-head">
-                      <span>Useful Life Used</span>
+                      <span>Useful Life Progress</span>
                       <span>{selectedAssetLifeMetrics.usedPercent}% used · {selectedAssetLifeMetrics.remainingYearsText}</span>
                     </div>
                     <div className="condition-meter-track">
@@ -943,6 +985,33 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
                         }}
                       ></span>
                     </div>
+                  </div>
+                  <div className="condition-meter risk-adjusted">
+                    <div className="condition-meter-head">
+                      <span>Risk-Adjusted Useful Life</span>
+                      <span>{selectedAssetRiskAdjustedMetrics.adjustedUsedPercent}% used · {selectedAssetRiskAdjustedMetrics.adjustedRemainingYearsText}</span>
+                    </div>
+                    <div className="condition-meter-track risk-adjusted">
+                      <span
+                        style={{
+                          width: `${Math.min(selectedAssetRiskAdjustedMetrics.adjustedUsedPercent, 100)}%`
+                        }}
+                      ></span>
+                    </div>
+                    <small className="condition-meter-note">
+                      {Math.round(selectedAssetRiskAdjustedMetrics.adjustmentRate * 100)}% useful life deduction based on current risk level.
+                    </small>
+                  </div>
+                  <div className="enduser-condition-signals">
+                    <span className="enduser-condition-signal">
+                      Repairs: {Math.max(0, Number(selectedAsset.maintenance_count_12m || 0))}
+                    </span>
+                    <span className="enduser-condition-signal">
+                      Last maintenance: {formatDate(selectedAsset.last_maintenance_date)}
+                    </span>
+                    <span className="enduser-condition-signal">
+                      Last count: {formatDate(getEffectiveLastCountDate(selectedAsset))}
+                    </span>
                   </div>
                 </div>
 

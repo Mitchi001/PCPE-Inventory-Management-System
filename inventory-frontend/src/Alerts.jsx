@@ -54,20 +54,183 @@ const getConditionBand = (conditionScore) => {
 
 const formatDateSafe = (value) => {
   if (!value) return 'N/A';
+  const raw = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const [year, month, day] = raw.split('-').map(Number);
+    return new Date(year, month - 1, day).toLocaleDateString();
+  }
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return String(value);
   return d.toLocaleDateString();
 };
 
-const buildAssetSignals = (item) => {
+const getEffectiveLastCountDate = (item) =>
+  item?.effective_last_count_date || item?.last_physical_count_date || item?.date_added || '';
+
+const parseDateValue = (value) => {
+  if (!value) return null;
+  const raw = String(value).trim();
+  if (!raw) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const [year, month, day] = raw.split('-').map(Number);
+    const date = new Date(year, month - 1, day);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+const getPhysicalCountIntervalMonths = (frequency) =>
+  String(frequency || '').trim().toLowerCase() === 'semi-annual' ? 6 : 12;
+
+const isMissingCountDue = (item, physicalCountFrequency = 'Annual') => {
+  const missingFlag = Number(item?.missing_in_physical_count || 0) === 1;
+  if (!missingFlag) return false;
+
+  const actualLastCountRaw = String(item?.last_physical_count_date || '').trim();
+  if (actualLastCountRaw) return true;
+
+  const baselineDate = parseDateValue(item?.date_added || item?.date_acquired);
+  if (!baselineDate) return true;
+
+  const dueDate = new Date(baselineDate.getTime());
+  dueDate.setMonth(dueDate.getMonth() + getPhysicalCountIntervalMonths(physicalCountFrequency));
+
+  return new Date() >= dueDate;
+};
+
+const isFirstPhysicalCountNotYetDue = (item, physicalCountFrequency = 'Annual') =>
+  Number(item?.missing_in_physical_count || 0) === 1 &&
+  !String(item?.last_physical_count_date || '').trim() &&
+  !isMissingCountDue(item, physicalCountFrequency);
+
+const sanitizeTriggeredRules = (rules, missingCountDue) =>
+  (Array.isArray(rules) ? rules : []).filter((rule) => {
+    const text = String(rule || '').trim().toLowerCase();
+    const isMissingPhysicalCountRule = text.includes('missing') && text.includes('physical count');
+    const isScheduleBasedMaintenanceRule =
+      text.includes('maintenance delay') ||
+      text.includes('overdue maintenance') ||
+      text.includes('maintenance overdue') ||
+      text.includes('missing maintenance record');
+
+    if (isScheduleBasedMaintenanceRule) return false;
+    if (!missingCountDue && isMissingPhysicalCountRule) return false;
+    return true;
+  });
+
+const hasDisplayValue = (value) => value !== null && value !== undefined && String(value).trim() !== '';
+const normalizeCategoryKey = (value) => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+const getUsefulLifeProgressMetrics = (item) => {
+  const usefulLifeYears = Math.max(1, Number(item?.useful_life_years || 5));
+  const rawDate = String(item?.date_added || item?.date_acquired || '').trim();
+
+  if (rawDate) {
+    const acquired = new Date(rawDate);
+    if (!Number.isNaN(acquired.getTime())) {
+      const today = new Date();
+      const ageMs = Math.max(0, today.getTime() - acquired.getTime());
+      const ageYears = ageMs / (1000 * 60 * 60 * 24 * 365.25);
+      const usedPercent = Math.max(0, Math.min(100, Math.round((ageYears / usefulLifeYears) * 100)));
+
+      return {
+        ageYears,
+        usefulLifeYears,
+        usedPercent,
+        remainingYears: Math.max(0, usefulLifeYears - ageYears),
+        remainingYearsText: `${Math.max(0, usefulLifeYears - ageYears).toFixed(1)} yrs remaining`
+      };
+    }
+  }
+
+  const fallbackAgeYears = Math.max(0, Number(item?.age_years || 0));
+  const fallbackPercent = Math.max(0, Math.min(100, Math.round((fallbackAgeYears / usefulLifeYears) * 100)));
+
+  return {
+    ageYears: fallbackAgeYears,
+    usefulLifeYears,
+    usedPercent: fallbackPercent,
+    remainingYears: Math.max(0, usefulLifeYears - fallbackAgeYears),
+    remainingYearsText: `${Math.max(0, usefulLifeYears - fallbackAgeYears).toFixed(1)} yrs remaining`
+  };
+};
+
+const getLifecycleNote = (percent) => {
+  if (percent === 0) return 'No useful life progress recorded yet.';
+  if (percent < 80) return 'Useful life progress is still within the normal range.';
+  if (percent < 100) return 'Useful life progress is approaching end-of-life.';
+  if (percent === 100) return 'Useful life progress has reached the critical threshold.';
+  return 'Useful life progress has exceeded the planned service life.';
+};
+
+const getAppliedRiskFactors = (item, physicalCountFrequency = 'Annual') => {
+  const factors = [];
+  const conditionBand = String(item?.condition_band || '');
+  const maintenanceCount = Number(item?.maintenance_count_12m || 0);
+  const hasPhysicalCountIssue =
+    isMissingCountDue(item, physicalCountFrequency) ||
+    Number(item?.location_mismatch_flag || 0) === 1 ||
+    Number(item?.condition_mismatch_flag || 0) === 1;
+
+  if (conditionBand === 'Fair' || conditionBand === 'Poor') {
+    factors.push('Condition concern');
+  }
+
+  if (maintenanceCount >= 3) {
+    factors.push('Frequent repairs');
+  }
+
+  if (hasPhysicalCountIssue) {
+    factors.push('Physical count issue');
+  }
+
+  if (Number(item?.status_inconsistent_flag || 0) === 1) {
+    factors.push('Status inconsistency');
+  }
+
+  return factors;
+};
+
+const getRiskAdjustmentRate = (urgency) => {
+  if (urgency === 'overdue') return 0.4;
+  if (urgency === 'critical') return 0.25;
+  if (urgency === 'warning') return 0.1;
+  return 0;
+};
+
+const getRiskAdjustedLifeMetrics = (item) => {
+  const progressMetrics = getUsefulLifeProgressMetrics(item);
+  const usefulLifeYears = progressMetrics.usefulLifeYears;
+  const ageYears = progressMetrics.ageYears;
+  const urgency = String(item?.urgency || getUrgency(item));
+  const adjustmentRate = getRiskAdjustmentRate(urgency);
+  const adjustedUsefulLifeYears = Math.max(1, usefulLifeYears * (1 - adjustmentRate));
+  const adjustedUsedPercent = Math.max(0, Math.min(160, Math.round((ageYears / adjustedUsefulLifeYears) * 100)));
+  const adjustedRemainingYears = Math.max(0, adjustedUsefulLifeYears - ageYears);
+
+  return {
+    adjustedUsefulLifeYears,
+    adjustedUsedPercent,
+    adjustedRemainingYears,
+    deductedYears: Math.max(0, usefulLifeYears - adjustedUsefulLifeYears),
+    adjustmentRate
+  };
+};
+
+const buildAssetSignals = (item, physicalCountFrequency = 'Annual') => {
   const signals = [
     `Condition: ${item.condition_band}`,
     `Repairs: ${Number(item.maintenance_count_12m || 0)}`,
     `Last maintenance: ${formatDateSafe(item.last_maintenance_date)}`,
-    `Last count: ${formatDateSafe(item.last_physical_count_date)}`
+    `Last count: ${formatDateSafe(getEffectiveLastCountDate(item))}`
   ];
 
-  if (Number(item.missing_in_physical_count || 0) === 1) signals.push('Missing count');
+  if (isMissingCountDue(item, physicalCountFrequency)) {
+    signals.push('Missing count');
+  } else if (isFirstPhysicalCountNotYetDue(item, physicalCountFrequency)) {
+    signals.push(`First ${String(physicalCountFrequency || 'Annual').toLowerCase()} count not yet due`);
+  }
   if (Number(item.location_mismatch_flag || 0) === 1) signals.push('Location mismatch');
   if (Number(item.condition_mismatch_flag || 0) === 1) signals.push('Count condition mismatch');
   if (Number(item.status_inconsistent_flag || 0) === 1) signals.push('Status inconsistent');
@@ -93,6 +256,8 @@ const Alerts = ({ userType }) => {
   const [assetSearch, setAssetSearch] = useState('');
   const [urgencyFilter, setUrgencyFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [selectedAssetId, setSelectedAssetId] = useState(null);
+  const [physicalCountFrequency, setPhysicalCountFrequency] = useState('Annual');
 
   const fetchNearEol = async ({ silent = false, autoRun = false, useCache = false } = {}) => {
     if (!silent) setLoading(true);
@@ -111,6 +276,9 @@ const Alerts = ({ userType }) => {
         pending_extensions: Number(res.data?.near_eol_stats?.pending_extensions || 0),
         pending_replacements: Number(res.data?.near_eol_stats?.pending_replacements || 0)
       });
+      setPhysicalCountFrequency(
+        String(res.data?.physical_count_frequency || '').trim() === 'Semi-Annual' ? 'Semi-Annual' : 'Annual'
+      );
     } catch (err) {
       setMessageType('error');
       setMessage(err?.response?.data?.message || 'Failed to load Near-End-of-Life data.');
@@ -126,12 +294,17 @@ const Alerts = ({ userType }) => {
   }, [canManage]);
 
   const categories = useMemo(() => {
-    const unique = new Set();
+    const unique = new Map();
     assets.forEach((item) => {
-      const value = String(item?.category_name || '').trim();
-      if (value) unique.add(value);
+      const label = String(item?.category_name || '').trim();
+      const key = normalizeCategoryKey(label);
+      if (key && !unique.has(key)) {
+        unique.set(key, label);
+      }
     });
-    return Array.from(unique).sort((a, b) => a.localeCompare(b));
+    return Array.from(unique.entries())
+      .map(([value, label]) => ({ value, label }))
+      .sort((left, right) => left.label.localeCompare(right.label));
   }, [assets]);
 
   const normalizedAssets = useMemo(
@@ -142,15 +315,15 @@ const Alerts = ({ userType }) => {
         const urgency = getUrgency(item);
         const conditionBand = getConditionBand(item?.condition_score);
         const maintenanceCount = Number(item?.maintenance_count_12m || 0);
-        const lastMaintenanceDate = String(item?.last_maintenance_date || '');
-        const backendTriggeredRules = Array.isArray(item?.triggered_rules) ? item.triggered_rules : [];
+        const missingCountDue = isMissingCountDue(item, physicalCountFrequency);
+        const countNotYetDue = isFirstPhysicalCountNotYetDue(item, physicalCountFrequency);
+        const backendTriggeredRules = sanitizeTriggeredRules(item?.triggered_rules, missingCountDue);
         const triggeredRules = [...backendTriggeredRules];
 
         if (triggeredRules.length === 0) {
           if (conditionBand === 'Poor') triggeredRules.push('Poor condition');
           if (conditionBand === 'Fair' && baseLevel !== 'normal') triggeredRules.push('Fair condition on warning+ asset');
           if (maintenanceCount >= 3) triggeredRules.push('Frequent repairs (3+ / 12 months)');
-          if (baseLevel !== 'normal' && !lastMaintenanceDate) triggeredRules.push('Maintenance delay / missing maintenance record');
         }
 
         return {
@@ -158,24 +331,34 @@ const Alerts = ({ userType }) => {
           urgency,
           base_level: baseLevel,
           condition_band: conditionBand,
+          count_not_yet_due: countNotYetDue,
+          ui_missing_in_physical_count: missingCountDue ? 1 : 0,
           triggered_rules: triggeredRules,
           life_percent: lifePercent
         };
       }),
-    [assets]
+    [assets, physicalCountFrequency]
   );
 
   const filteredAssets = useMemo(() => {
     const q = assetSearch.trim().toLowerCase();
     return normalizedAssets.filter((item) => {
       const isUrgencyMatch = urgencyFilter === 'all' || item.urgency === urgencyFilter;
-      const cat = String(item?.category_name || '').trim();
+      const cat = normalizeCategoryKey(item?.category_name);
       const isCategoryMatch = categoryFilter === 'all' || cat === categoryFilter;
       const searchable = `${item.asset_name || ''} ${item.property_number || ''} ${item.classification_name || ''} ${item.category_name || ''}`.toLowerCase();
       const isSearchMatch = q.length === 0 || searchable.includes(q);
       return isUrgencyMatch && isCategoryMatch && isSearchMatch;
     });
   }, [normalizedAssets, assetSearch, urgencyFilter, categoryFilter]);
+
+  useEffect(() => {
+    if (categoryFilter === 'all') return;
+    const existsInOptions = categories.some((category) => category.value === categoryFilter);
+    if (!existsInOptions) {
+      setCategoryFilter('all');
+    }
+  }, [categories, categoryFilter]);
 
   const lifeExtensions = useMemo(
     () => normalizedAssets.filter((item) => item.urgency === 'warning'),
@@ -187,11 +370,48 @@ const Alerts = ({ userType }) => {
     [normalizedAssets]
   );
 
+  const selectedAsset = useMemo(
+    () => filteredAssets.find((item) => Number(item.asset_id) === Number(selectedAssetId)) || null,
+    [filteredAssets, selectedAssetId]
+  );
+
+  const selectedAssetProgress = selectedAsset ? getUsefulLifeProgressMetrics(selectedAsset) : {
+    ageYears: 0,
+    usefulLifeYears: 5,
+    usedPercent: 0,
+    remainingYears: 5,
+    remainingYearsText: '5.0 yrs remaining'
+  };
+  const selectedAssetPercent = clampPercent(selectedAssetProgress.usedPercent || 0);
+  const selectedAssetBaseLevel = getBaseLifecycleLevel(selectedAssetPercent);
+  const selectedAssetUrgency = selectedAsset?.urgency || 'warning';
+  const selectedAssetBaseTone = lifecycleTone[selectedAssetBaseLevel] || lifecycleTone.normal;
+  const selectedAssetSignals = selectedAsset ? buildAssetSignals(selectedAsset, physicalCountFrequency) : [];
+  const selectedAssetLastCountDate = getEffectiveLastCountDate(selectedAsset);
+  const selectedAssetEscalated = (levelRank[selectedAssetUrgency] ?? 0) > (levelRank[selectedAssetBaseLevel] ?? 0);
+  const selectedAssetAppliedFactorGroups = selectedAsset ? getAppliedRiskFactors(selectedAsset, physicalCountFrequency) : [];
+  const selectedAssetAppliedRiskFactors = Array.isArray(selectedAsset?.triggered_rules) ? selectedAsset.triggered_rules : [];
+  const selectedAssetRiskAdjustedLife = selectedAsset ? getRiskAdjustedLifeMetrics(selectedAsset) : {
+    adjustedUsefulLifeYears: 1,
+    adjustedUsedPercent: 0,
+    adjustedRemainingYears: 0,
+    deductedYears: 0,
+    adjustmentRate: 0
+  };
+
+  useEffect(() => {
+    if (selectedAssetId === null) return;
+    const existsInFilteredList = filteredAssets.some((item) => Number(item.asset_id) === Number(selectedAssetId));
+    if (!existsInFilteredList) {
+      setSelectedAssetId(null);
+    }
+  }, [filteredAssets, selectedAssetId]);
+
   return (
     <div className="app-container near-eol-page">
       <div className="near-eol-header">
         <h1><i className="fas fa-exclamation-triangle"></i> Near End-of-Life</h1>
-        <p>Rule-based lifecycle monitoring for extension planning and replacement prioritization.</p>
+        <p>Rule-based service-life monitoring for extension planning and replacement prioritization.</p>
       </div>
 
       {message && (
@@ -204,17 +424,17 @@ const Alerts = ({ userType }) => {
         <article className="near-eol-kpi warning">
           <span>Warning</span>
           <strong>{stats.warning}</strong>
-          <small>Lifecycle 80% to 99%</small>
+          <small>Life used 80% to 99%</small>
         </article>
         <article className="near-eol-kpi critical">
           <span>Critical</span>
           <strong>{stats.critical}</strong>
-          <small>Lifecycle = 100%</small>
+          <small>Life used = 100%</small>
         </article>
         <article className="near-eol-kpi overdue">
           <span>Overdue</span>
           <strong>{stats.overdue}</strong>
-          <small>Lifecycle &gt; 100%</small>
+          <small>Life used &gt; 100%</small>
         </article>
         <article className="near-eol-kpi value">
           <span>Est. Replacement Value</span>
@@ -235,17 +455,17 @@ const Alerts = ({ userType }) => {
 
       <section className="near-eol-panel">
         <div className="near-eol-panel-header">
-          <h3><i className="fas fa-cog"></i> Rule-Based Lifecycle Logic</h3>
-          <p>Final risk is computed from lifecycle usage, then escalated by condition, repair frequency, and maintenance delay.</p>
+          <h3><i className="fas fa-cog"></i> Rule-Based Life-Used Logic</h3>
+          <p>Final risk is computed from useful life progress, then explained using condition, repair history, physical-count issues, and status consistency.</p>
         </div>
         <div className="near-eol-rule-grid">
           <article className="near-eol-rule-card">
-            <h4>Base Lifecycle Status</h4>
+            <h4>Base Life-Used Status</h4>
             <p>Normal: &lt;80% | Warning: 80-99% | Critical: =100% | Overdue: &gt;100%</p>
           </article>
           <article className="near-eol-rule-card">
             <h4>Escalation Rules</h4>
-            <p>Poor/fair condition, frequent repairs, overdue maintenance, physical-count mismatch/missing, and issuance-status inconsistency raise risk and trigger inspection alerts.</p>
+            <p>Poor/fair condition, frequent repairs, physical-count mismatch/missing, and issuance-status inconsistency raise concern and trigger inspection alerts.</p>
           </article>
           <article className="near-eol-rule-card">
             <h4>Final Risk Levels</h4>
@@ -274,99 +494,222 @@ const Alerts = ({ userType }) => {
 
         {activeTab === 'assets' && (
           <>
-            <div className="near-eol-filter-row">
-              <input
-                type="search"
-                placeholder="Search asset..."
-                value={assetSearch}
-                onChange={(e) => setAssetSearch(e.target.value)}
-              />
-              <select value={urgencyFilter} onChange={(e) => setUrgencyFilter(e.target.value)}>
-                <option value="all">All Urgency</option>
-                <option value="warning">Warning</option>
-                <option value="critical">Critical</option>
-                <option value="overdue">Overdue</option>
-              </select>
-              <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
-                <option value="all">All Categories</option>
-                {categories.map((category) => (
-                  <option key={category} value={category}>{category}</option>
-                ))}
-              </select>
-            </div>
-
             {loading ? (
               <p className="faculty-empty">Loading near-end-of-life assets...</p>
             ) : filteredAssets.length > 0 ? (
-              <div className="near-eol-list">
-                {filteredAssets.map((item) => {
-                  const percent = clampPercent(item.life_percent);
-                  const urgency = item.urgency;
-                  const baseLevel = item.base_level || 'normal';
-                  const baseTone = lifecycleTone[baseLevel] || lifecycleTone.normal;
-                  const isEscalated = (levelRank[urgency] ?? 0) > (levelRank[baseLevel] ?? 0);
-                  const assetSignals = buildAssetSignals(item);
-                  return (
-                    <article className={`near-eol-item ${urgency}`} key={`${item.asset_id}-${item.updated_at || ''}`}>
-                      <div className="near-eol-item-head">
-                        <div className="near-eol-item-title">
-                          <h4>{item.asset_name || 'Unnamed Asset'}</h4>
-                          <p className="near-eol-item-subtitle">
-                            {item.property_number || `Asset #${item.asset_id}`} • {item.classification_name || 'Unclassified'} • {item.category_name || 'Uncategorized'}
-                          </p>
-                        </div>
-                        <span className={`near-eol-pill ${urgency}`}>{urgencyLabel[urgency]}</span>
-                      </div>
+              <div className={`enduser-assets-workspace near-eol-assets-workspace ${selectedAsset ? 'split' : ''}`}>
+                <div className="enduser-assets-list-panel near-eol-assets-list-panel">
+                  <div className="near-eol-filter-row near-eol-filter-row-panel">
+                    <input
+                      type="search"
+                      placeholder="Search asset..."
+                      value={assetSearch}
+                      onChange={(e) => setAssetSearch(e.target.value)}
+                    />
+                    <select value={urgencyFilter} onChange={(e) => setUrgencyFilter(e.target.value)}>
+                      <option value="all">All Urgency</option>
+                      <option value="warning">Warning</option>
+                      <option value="critical">Critical</option>
+                      <option value="overdue">Overdue</option>
+                    </select>
+                    <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+                      <option value="all">All Categories</option>
+                      {categories.map((category) => (
+                        <option key={category.value} value={category.value}>{category.label}</option>
+                      ))}
+                    </select>
+                  </div>
 
-                      <div className="near-eol-lifecycle-card">
-                        <div className="near-eol-lifecycle-head">
-                          <div>
-                            <span className="near-eol-section-label">Lifecycle Usage</span>
-                            <div className="near-eol-status-flow">
-                              <span className={`near-eol-mini-pill ${baseLevel}`}>{baseLevelLabel[baseLevel] || 'Normal'}</span>
-                              <i className="fas fa-arrow-right"></i>
-                              <span className={`near-eol-mini-pill ${urgency} strong`}>{urgencyLabel[urgency]}</span>
-                            </div>
-                          </div>
-                          <strong style={{ color: baseTone.color }}>{Math.round(percent)}%</strong>
-                        </div>
-                        <div className="near-eol-progress">
-                          <span style={{ width: `${Math.min(percent, 100)}%`, background: baseTone.fill }}></span>
-                        </div>
-                        <p className="near-eol-lifecycle-note">
-                          {percent === 0
-                            ? 'No lifecycle usage recorded yet.'
-                            : percent < 80
-                              ? 'Lifecycle is still within the normal range.'
-                              : percent < 100
-                                ? 'Lifecycle is approaching end-of-life.'
-                                : percent === 100
-                                  ? 'Lifecycle has reached the critical threshold.'
-                                  : 'Lifecycle has exceeded the planned service life.'}
+                  <div className="near-eol-asset-list">
+                    {filteredAssets.map((item) => {
+                      const progressMetrics = getUsefulLifeProgressMetrics(item);
+                      const percent = clampPercent(progressMetrics.usedPercent);
+                      const urgency = item.urgency;
+                      const isSelected = Number(selectedAssetId) === Number(item.asset_id);
+
+                      return (
+                        <button
+                          type="button"
+                          className={`near-eol-asset-item ${urgency} ${isSelected ? 'selected' : ''}`}
+                          key={`${item.asset_id}-${item.updated_at || ''}`}
+                          onClick={() => setSelectedAssetId(isSelected ? null : item.asset_id)}
+                        >
+                          <span className="near-eol-asset-icon"><i className="fas fa-cube"></i></span>
+                          <span className="near-eol-asset-main">
+                            <strong>{item.asset_name || 'Unnamed Asset'}</strong>
+                            <small>{item.property_number || `Asset #${item.asset_id}`}</small>
+                            <span className="near-eol-asset-meta">
+                              <span className={`near-eol-pill ${urgency}`}>{urgencyLabel[urgency]}</span>
+                              <span className="near-eol-asset-percent">Useful Life Progress: {Math.round(percent)}%</span>
+                            </span>
+                            <span className="near-eol-asset-submeta">
+                              {item.classification_name || 'Unclassified'} • {item.category_name || 'Uncategorized'}
+                            </span>
+                          </span>
+                          <span className="near-eol-asset-arrow"><i className="fas fa-chevron-right"></i></span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {selectedAsset && (
+                  <div className="enduser-assets-detail-panel near-eol-assets-detail-panel">
+                    <div className="detail-head near-eol-inline-detail-head">
+                      <div>
+                        <h3>{selectedAsset.asset_name || 'Unnamed Asset'}</h3>
+                        <p>
+                          {selectedAsset.property_number || `Asset #${selectedAsset.asset_id}`} • {selectedAsset.classification_name || 'Unclassified'} • {selectedAsset.category_name || 'Uncategorized'}
                         </p>
                       </div>
+                      <div className="detail-head-actions">
+                        <span className={`near-eol-pill ${selectedAssetUrgency}`}>{urgencyLabel[selectedAssetUrgency]}</span>
+                        <button type="button" className="detail-close" onClick={() => setSelectedAssetId(null)}>
+                          <i className="fas fa-times"></i>
+                        </button>
+                      </div>
+                    </div>
 
-                      <div className="near-eol-signal-group">
-                        {assetSignals.map((signal) => (
-                          <span className="near-eol-signal-chip" key={`${item.asset_id}-${signal}`}>{signal}</span>
+                    <div className="near-eol-detail-body near-eol-inline-detail-body">
+                      <section className="near-eol-detail-hero">
+                        <div className="near-eol-detail-hero-top">
+                          <div>
+                            <span className="near-eol-section-label">Current Condition</span>
+                            <h4>Asset Health Overview</h4>
+                          </div>
+                          <span className={`near-eol-pill ${selectedAssetUrgency}`}>{urgencyLabel[selectedAssetUrgency]}</span>
+                        </div>
+
+                        <div className="near-eol-age-summary">
+                          <div className="near-eol-age-summary-head">
+                            <span className="near-eol-age-summary-title">Useful Life Progress</span>
+                            <strong style={{ color: selectedAssetBaseTone.color }}>
+                              {Math.round(selectedAssetPercent)}% used · {selectedAssetProgress.remainingYearsText}
+                            </strong>
+                          </div>
+                          <div className="near-eol-progress">
+                            <span style={{ width: `${Math.min(selectedAssetPercent, 100)}%`, background: selectedAssetBaseTone.fill }}></span>
+                          </div>
+                          <p className="near-eol-lifecycle-note">{getLifecycleNote(selectedAssetPercent)}</p>
+                        </div>
+
+                        <div className="near-eol-age-summary near-eol-risk-summary">
+                          <div className="near-eol-age-summary-head">
+                            <span className="near-eol-age-summary-title">Risk-Adjusted Useful Life</span>
+                            <strong className="near-eol-risk-summary-value">
+                              {selectedAssetRiskAdjustedLife.adjustedUsedPercent}% used · {selectedAssetRiskAdjustedLife.adjustedRemainingYears.toFixed(1)} yrs remaining
+                            </strong>
+                          </div>
+                          <div className="near-eol-progress near-eol-risk-progress">
+                            <span style={{ width: `${Math.min(selectedAssetRiskAdjustedLife.adjustedUsedPercent, 100)}%` }}></span>
+                          </div>
+                          <p className="near-eol-lifecycle-note">
+                            {selectedAssetAppliedFactorGroups.length > 0
+                              ? `${Math.round(selectedAssetRiskAdjustedLife.adjustmentRate * 100)}% useful life deduction based on current risk level.`
+                              : 'No risk-based deduction applied.'}
+                          </p>
+                        </div>
+
+                        <div className="near-eol-metric-grid">
+                          <div className="near-eol-metric-card">
+                            <span className="near-eol-metric-label">Standard Useful Life</span>
+                            <strong>{hasDisplayValue(selectedAsset.useful_life_years) ? `${selectedAsset.useful_life_years} years` : 'N/A'}</strong>
+                            <small>Configured useful life benchmark for this asset.</small>
+                          </div>
+                          <div className="near-eol-metric-card">
+                            <span className="near-eol-metric-label">Applied Risk Factors</span>
+                            <strong>{selectedAssetAppliedRiskFactors.length}</strong>
+                            <small>
+                              {selectedAssetAppliedRiskFactors.length > 0
+                                ? selectedAssetAppliedRiskFactors.join('; ')
+                                : 'No additional risk factors applied.'}
+                            </small>
+                          </div>
+                          <div className="near-eol-metric-card">
+                            <span className="near-eol-metric-label">Risk Life Deduction</span>
+                            <strong>{selectedAssetRiskAdjustedLife.deductedYears.toFixed(1)} years</strong>
+                            <small>{Math.round(selectedAssetRiskAdjustedLife.adjustmentRate * 100)}% deduction based on the current risk level.</small>
+                          </div>
+                        </div>
+
+                        <div className="near-eol-detail-lifecycle">
+                          <span className="near-eol-section-label">Final Risk Assessment</span>
+                          <div className="near-eol-status-flow">
+                            <span className={`near-eol-mini-pill ${selectedAssetBaseLevel}`}>{baseLevelLabel[selectedAssetBaseLevel] || 'Normal'}</span>
+                            <i className="fas fa-arrow-right"></i>
+                            <span className={`near-eol-mini-pill ${selectedAssetUrgency} strong`}>{urgencyLabel[selectedAssetUrgency]}</span>
+                          </div>
+                        </div>
+                      </section>
+
+                      <div className="near-eol-detail-signals">
+                        {selectedAssetSignals.map((signal) => (
+                          <span className="near-eol-signal-chip" key={`detail-${selectedAsset.asset_id}-${signal}`}>{signal}</span>
                         ))}
                       </div>
 
-                      {isEscalated && (
+                      {selectedAssetEscalated && (
                         <div className="near-eol-escalation-box">
-                          <span className="near-eol-section-label">Escalated Because</span>
+                          <span className="near-eol-section-label">Risk Escalation</span>
                           <p>
-                            Escalated from {baseLevelLabel[baseLevel] || 'Normal'} to {urgencyLabel[urgency]} because of asset health flags, not lifecycle usage alone.
+                            Escalated from {baseLevelLabel[selectedAssetBaseLevel] || 'Normal'} to {urgencyLabel[selectedAssetUrgency]} because of asset health flags, not useful life progress alone.
                           </p>
                         </div>
                       )}
+
                       <div className="near-eol-rule-meta">
-                        <span className="near-eol-section-label">Triggered Rules</span>
-                        <p>{item.triggered_rules?.length ? item.triggered_rules.join('; ') : 'No escalation rules triggered.'}</p>
+                        <span className="near-eol-section-label">Risk Basis</span>
+                        <p>{selectedAsset.triggered_rules?.length ? selectedAsset.triggered_rules.join('; ') : 'No escalation rules triggered.'}</p>
                       </div>
-                    </article>
-                  );
-                })}
+
+                      <div className="near-eol-detail-grid">
+                        <div className="near-eol-detail-block">
+                          <span className="near-eol-detail-label">Condition Band</span>
+                          <p>{selectedAsset.condition_band || 'N/A'}</p>
+                        </div>
+                        <div className="near-eol-detail-block">
+                          <span className="near-eol-detail-label">Useful Life</span>
+                          <p>{hasDisplayValue(selectedAsset.useful_life_years) ? `${selectedAsset.useful_life_years} years` : 'N/A'}</p>
+                        </div>
+                        <div className="near-eol-detail-block">
+                          <span className="near-eol-detail-label">Asset Age</span>
+                          <p>{hasDisplayValue(selectedAsset.age_years) ? `${selectedAsset.age_years} years` : 'N/A'}</p>
+                        </div>
+                        <div className="near-eol-detail-block">
+                          <span className="near-eol-detail-label">Maintenance in 12 Months</span>
+                          <p>{Number(selectedAsset.maintenance_count_12m || 0)}</p>
+                        </div>
+                        <div className="near-eol-detail-block">
+                          <span className="near-eol-detail-label">Last Count</span>
+                          <p>{formatDateSafe(selectedAssetLastCountDate)}</p>
+                          {!selectedAsset.last_physical_count_date && selectedAsset.date_added && selectedAsset.count_not_yet_due && (
+                            <small>Using the date added until the first {physicalCountFrequency.toLowerCase()} count is due.</small>
+                          )}
+                          {!selectedAsset.last_physical_count_date && selectedAsset.date_added && !selectedAsset.count_not_yet_due && (
+                            <small>Using the date added because this asset has no physical count yet.</small>
+                          )}
+                        </div>
+                        <div className="near-eol-detail-block">
+                          <span className="near-eol-detail-label">Date Added</span>
+                          <p>{formatDateSafe(selectedAsset.date_added)}</p>
+                        </div>
+                        <div className="near-eol-detail-block">
+                          <span className="near-eol-detail-label">Last Maintenance</span>
+                          <p>{formatDateSafe(selectedAsset.last_maintenance_date)}</p>
+                        </div>
+                        <div className="near-eol-detail-block">
+                          <span className="near-eol-detail-label">Replacement Target Year</span>
+                          <p>{selectedAsset.predicted_replacement_year || 'N/A'}</p>
+                        </div>
+                      </div>
+
+                      <div className="near-eol-detail-note">
+                        <span className="near-eol-detail-label">Recommendation</span>
+                        <p>{selectedAsset.recommendation || 'No recommendation available.'}</p>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <p className="faculty-empty">No assets match your current filters.</p>
@@ -384,7 +727,7 @@ const Alerts = ({ userType }) => {
                     <span className="near-eol-pill warning">Suggested Extension</span>
                   </div>
                   <p>
-                    {item.property_number || `Asset #${item.asset_id}`} - Current {Math.round(item.life_percent || 0)}% life used
+                    {item.property_number || `Asset #${item.asset_id}`} - Current {Math.round(item.life_percent || 0)}% useful life progress
                   </p>
                   <small>{item.recommendation || 'Monitor and evaluate extension feasibility.'}</small>
                 </article>
