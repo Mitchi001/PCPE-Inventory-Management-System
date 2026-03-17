@@ -17,13 +17,6 @@ const formatDateSafe = (value) => {
   return d.toLocaleDateString();
 };
 
-const formatDateTime = (value) => {
-  if (!value) return '-';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return String(value);
-  return d.toLocaleString();
-};
-
 const getLocalDateInputValue = () => {
   const now = new Date();
   const yyyy = now.getFullYear();

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
@@ -55,13 +55,6 @@ const formatDate = (value) => {
   return date.toLocaleDateString();
 };
 
-const formatDateTime = (value) => {
-  if (!value) return '-';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return date.toLocaleString();
-};
-
 const getRequestType = (maintenanceType = '') => {
   const normalized = String(maintenanceType || '').trim().toLowerCase();
   if (normalized.includes('transfer')) return 'transfer';
@@ -113,7 +106,7 @@ const EndUserRequests = ({ userInfo, issuedAssets = [] }) => {
     description: ''
   });
 
-  const fetchPanelData = async ({ useCache = true } = {}) => {
+  const fetchPanelData = useCallback(async ({ useCache = true } = {}) => {
     setLoading(true);
     try {
       const requester = useCache ? getCachedApi : axios.get;
@@ -141,11 +134,11 @@ const EndUserRequests = ({ userInfo, issuedAssets = [] }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [userInfo?.user_id]);
 
   useEffect(() => {
     fetchPanelData({ useCache: true });
-  }, [userInfo?.user_id]);
+  }, [fetchPanelData]);
 
   useEffect(() => {
     if (!message) return undefined;
