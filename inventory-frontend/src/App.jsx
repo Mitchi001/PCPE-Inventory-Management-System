@@ -82,6 +82,8 @@ function App() {
   const API_URL = LARAVEL_API_URLS.settings;
   const AUTH_API_URL = LARAVEL_API_URLS.auth;
   const isAdmin = userInfo.user_type === 'Admin';
+  const isPropertyCustodian = userInfo.user_type === 'Property Custodian';
+  const canManageDataManagement = isAdmin || isPropertyCustodian;
   const fullName = `${userInfo.first_name || ''} ${userInfo.last_name || ''}`.trim() || userInfo.username || 'User';
   const roleLabel = userInfo.user_type || 'User';
   const notificationStorageKey = userInfo?.user_id ? getNotificationSeenStorageKey(userInfo.user_id) : '';
@@ -206,10 +208,10 @@ function App() {
 
   useEffect(() => {
     if (!authenticated) return;
-    if (userInfo.user_type !== 'Admin' && (currentPage === 'datamanagement' || currentPage === 'admin' || currentPage === 'auditlogs')) {
+    if ((!canManageDataManagement && currentPage === 'datamanagement') || (!isAdmin && (currentPage === 'admin' || currentPage === 'auditlogs'))) {
       setCurrentPage('dashboard');
     }
-  }, [authenticated, userInfo.user_type, currentPage]);
+  }, [authenticated, canManageDataManagement, currentPage, isAdmin]);
 
   useEffect(() => {
     if (!authenticated) {
@@ -246,19 +248,20 @@ function App() {
       [LARAVEL_API_URLS.alerts, { withCredentials: true, params: { action: 'maintenance_logs', limit: 200 } }],
     ];
 
-    if (isAdmin) {
+    if (canManageDataManagement) {
       [
         'department',
         'office',
         'category',
-        'classification',
         'supplier',
         'technician',
         'user',
       ].forEach((type) => {
         requests.push([LARAVEL_API_URLS.dataManagement, { withCredentials: true, params: { type } }]);
       });
+    }
 
+    if (isAdmin) {
       requests.push(
         [LARAVEL_API_URLS.users, { withCredentials: true }],
         [LARAVEL_API_URLS.endUsers, { withCredentials: true }],
@@ -274,7 +277,7 @@ function App() {
     }, 150);
 
     return () => window.clearTimeout(timer);
-  }, [authenticated, isAdmin]);
+  }, [authenticated, canManageDataManagement, isAdmin]);
 
   useEffect(() => {
     if (!authenticated) {
@@ -800,11 +803,6 @@ function App() {
                     <i className="fas fa-users-cog"></i> <span className="nav-text">Users Management</span>
                   </button>
                 </li>
-                <li>
-                  <button className={currentPage === 'datamanagement' ? 'active' : ''} onClick={() => setCurrentPage('datamanagement')} title="Data Management">
-                    <i className="fas fa-database"></i> <span className="nav-text">Data Management</span>
-                  </button>
-                </li>
               </>
             ) : (
               <>
@@ -833,6 +831,11 @@ function App() {
                 <li>
                   <button className={currentPage === 'endusers' ? 'active' : ''} onClick={() => setCurrentPage('endusers')} title="End Users">
                     <i className="fas fa-user-graduate"></i> <span className="nav-text">End Users</span>
+                  </button>
+                </li>
+                <li>
+                  <button className={currentPage === 'datamanagement' ? 'active' : ''} onClick={() => setCurrentPage('datamanagement')} title="Data Management">
+                    <i className="fas fa-database"></i> <span className="nav-text">Data Management</span>
                   </button>
                 </li>
               </>
@@ -871,7 +874,7 @@ function App() {
               <EndUsers />
             </div>
           )}
-          {visitedPages.has('datamanagement') && isAdmin && (
+          {visitedPages.has('datamanagement') && canManageDataManagement && (
             <div style={{ display: currentPage === 'datamanagement' ? 'block' : 'none' }}>
               <DataManagement />
             </div>

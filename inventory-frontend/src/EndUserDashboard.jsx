@@ -957,8 +957,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
                 </div>
 
                 <div className="detail-grid">
-                  <div className="detail-block"><span className="label">Classification</span><p>{selectedAsset.classification_name || '-'}</p></div>
-                  <div className="detail-block"><span className="label">Category</span><p>{selectedAsset.category_name || '-'}</p></div>
+                  <div className="detail-block"><span className="label">Classification</span><p>{selectedAsset.classification_name || selectedAsset.category_name || '-'}</p></div>
                   <div className="detail-block"><span className="label">Supplier</span><p>{selectedAsset.supplier_name || '-'}</p></div>
                   <div className="detail-block"><span className="label">Unit Value</span><p>{formatMoney(selectedAsset.asset_value)}</p></div>
                   <div className="detail-block"><span className="label">Date Issued</span><p>{formatDate(selectedAsset.date_issued)}</p></div>

@@ -13,10 +13,10 @@ const Assets = () => {
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
   const [deliveryItems, setDeliveryItems] = useState([]);
   
-  const [options, setOptions] = useState({ categories: [], classifications: [], suppliers: [], deliveries: [] });
+  const [options, setOptions] = useState({ categories: [], suppliers: [], deliveries: [] });
   const [formData, setFormData] = useState({
     asset_id: '', property_number: '', asset_name: '', description: '',
-    asset_classification_id: '', supplier_id: '', quantity: '', asset_value: '', date_acquired: '', po_number: '', invoice_number: '', property_prefix: '', delivery_id: '', delivery_code: '', condition: 'New'
+    category_id: '', supplier_id: '', quantity: '', asset_value: '', date_acquired: '', po_number: '', invoice_number: '', property_prefix: '', delivery_id: '', delivery_code: '', condition: 'New'
   });
 
   const API_URL = LARAVEL_API_URLS.assets;
@@ -29,7 +29,6 @@ const Assets = () => {
         setAssets(res.data.assets);
         setOptions({
           categories: res.data.categories || [],
-          classifications: res.data.classifications || [],
           suppliers: res.data.suppliers || [],
           deliveries: res.data.deliveries || []
         });
@@ -52,7 +51,7 @@ const Assets = () => {
 
   const filteredAssets = assets.filter(item => {
     const matchesSearch = item.asset_name.toLowerCase().includes(filterText.toLowerCase()) || item.property_number.toLowerCase().includes(filterText.toLowerCase());
-    const matchesCategory = categoryFilter ? item.asset_classification_id === categoryFilter : true;
+    const matchesCategory = categoryFilter ? String(item.category_id) === String(categoryFilter) : true;
     const matchesStatus = statusFilter ? item.status_id === statusFilter : true; 
     return matchesSearch && matchesCategory && matchesStatus;
   });
@@ -70,19 +69,19 @@ const Assets = () => {
         const hasCurrentLine =
           (formData.asset_name || '').trim() !== '' ||
           (formData.description || '').trim() !== '' ||
-          (formData.asset_classification_id || '') !== '' ||
+          (formData.category_id || '') !== '' ||
           (formData.quantity || '') !== '' ||
           (formData.asset_value || '') !== '';
 
         if (hasCurrentLine) {
-          if (!formData.asset_name || !formData.asset_classification_id || !formData.quantity || !formData.asset_value) {
+          if (!formData.asset_name || !formData.category_id || !formData.quantity || !formData.asset_value) {
             showToast('Complete the current item fields or clear them first.', 'error');
             return;
           }
           itemsToSubmit.push({
             asset_name: formData.asset_name,
             description: formData.description || '',
-            asset_classification_id: formData.asset_classification_id,
+            category_id: formData.category_id,
             quantity: formData.quantity,
             asset_value: formData.asset_value
           });
@@ -102,7 +101,7 @@ const Assets = () => {
             action: 'receive_batch',
             asset_name: line.asset_name,
             description: line.description || '',
-            asset_classification_id: line.asset_classification_id,
+            category_id: line.category_id,
             quantity: line.quantity,
             asset_value: line.asset_value,
             date_acquired: formData.date_acquired,
@@ -142,7 +141,7 @@ const Assets = () => {
       setFormData(item);
       setDeliveryItems([]);
     } else {
-      setFormData({ asset_id: '', property_number: '', asset_name: '', description: '', asset_classification_id: '', supplier_id: '', quantity: '', asset_value: '', date_acquired: '', po_number: '', invoice_number: '', property_prefix: '', delivery_id: '', delivery_code: '', condition: 'New' });
+      setFormData({ asset_id: '', property_number: '', asset_name: '', description: '', category_id: '', supplier_id: '', quantity: '', asset_value: '', date_acquired: '', po_number: '', invoice_number: '', property_prefix: '', delivery_id: '', delivery_code: '', condition: 'New' });
       setDeliveryItems([]);
     }
     setModalOpen(true);
@@ -153,24 +152,19 @@ const Assets = () => {
       ...formData,
       asset_name: '',
       description: '',
-      asset_classification_id: '',
+      category_id: '',
       quantity: '',
       asset_value: ''
     });
   };
 
   const getClassificationName = (id) => {
-    const found = (options.classifications || []).find(c => String(c.asset_classification_id) === String(id));
-    return found ? found.classification_name : '-';
-  };
-
-  const getCategoryNameByClassification = (id) => {
-    const found = (options.classifications || []).find(c => String(c.asset_classification_id) === String(id));
-    return found?.category_name || '-';
+    const found = (options.categories || []).find(c => String(c.category_id) === String(id));
+    return found ? found.category_name : '-';
   };
 
   const handleAddItem = () => {
-    if (!formData.asset_name || !formData.asset_classification_id || !formData.quantity || !formData.asset_value) {
+    if (!formData.asset_name || !formData.category_id || !formData.quantity || !formData.asset_value) {
       showToast('Asset name, classification, quantity, and asset value are required.', 'error');
       return;
     }
@@ -178,7 +172,7 @@ const Assets = () => {
     const line = {
       asset_name: formData.asset_name.trim(),
       description: formData.description || '',
-      asset_classification_id: formData.asset_classification_id,
+      category_id: formData.category_id,
       quantity: formData.quantity,
       asset_value: formData.asset_value
     };
@@ -245,7 +239,7 @@ const Assets = () => {
         <button className="btn-reset" onClick={() => {setFilterText(''); setCategoryFilter(''); setStatusFilter('')}}><i className="fas fa-sync-alt"></i> Reset Filters</button>
         <div className="filter-inputs">
           <div className="search-wrapper"><i className="fas fa-search"></i><input type="text" placeholder="Search item, prop #..." value={filterText} onChange={(e) => setFilterText(e.target.value)}/></div>
-          <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}><option value="">All Classification</option>{options.classifications.map(c => <option key={c.asset_classification_id} value={c.asset_classification_id}>{c.classification_name}</option>)}</select>
+          <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}><option value="">All Classification</option>{options.categories.map(c => <option key={c.category_id} value={c.category_id}>{c.category_name}</option>)}</select>
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="">All Statuses</option><option value="1">In Stock</option><option value="2">Issued</option><option value="4">Maintenance</option></select>
           <button onClick={() => openForm()} className="btn btn-green"><i className="fas fa-plus"></i> Add New Item</button>
         </div>
@@ -346,9 +340,9 @@ const Assets = () => {
                           <h4>Classification</h4>
                           <div className="form-group">
                               <label>Classification <span className="text-red">*</span></label>
-                              <select className="form-control" value={formData.asset_classification_id} onChange={e => setFormData({...formData, asset_classification_id: e.target.value})} required>
+                              <select className="form-control" value={formData.category_id || ''} onChange={e => setFormData({...formData, category_id: e.target.value})} required>
                                 <option value="">-- Select --</option>
-                                {options.classifications.map(c => <option key={c.asset_classification_id} value={c.asset_classification_id}>{c.classification_name}</option>)}
+                                {options.categories.map(c => <option key={c.category_id} value={c.category_id}>{c.category_name}</option>)}
                               </select>
                           </div>
                           <div className="form-group">
@@ -384,13 +378,10 @@ const Assets = () => {
                         </div>
                         <div className="form-group">
                           <label>Classification <span className="text-red">*</span></label>
-                          <select className="form-control" value={formData.asset_classification_id} onChange={e => setFormData({...formData, asset_classification_id: e.target.value})}>
+                          <select className="form-control" value={formData.category_id || ''} onChange={e => setFormData({...formData, category_id: e.target.value})}>
                             <option value="">-- Select --</option>
-                            {options.classifications.map(c => <option key={c.asset_classification_id} value={c.asset_classification_id}>{c.classification_name}</option>)}
+                            {options.categories.map(c => <option key={c.category_id} value={c.category_id}>{c.category_name}</option>)}
                           </select>
-                          <div style={{ marginTop: '6px', fontSize: '12px', color: '#666' }}>
-                            Category: <strong>{getCategoryNameByClassification(formData.asset_classification_id)}</strong>
-                          </div>
                         </div>
                         <div className="form-group">
                           <label>Quantity <span className="text-red">*</span></label>
@@ -434,7 +425,7 @@ const Assets = () => {
                                 <tr key={`${line.asset_name}-${idx}`}>
                                   <td>{line.asset_name}</td>
                                   <td>{line.description || '-'}</td>
-                                  <td>{getClassificationName(line.asset_classification_id)}</td>
+                                  <td>{getClassificationName(line.category_id)}</td>
                                   <td>{line.quantity}</td>
                                   <td>{line.asset_value}</td>
                                   <td>

@@ -384,7 +384,7 @@ const Reports = () => {
                   <table className="custom-table">
                     <thead>
                       <tr>
-                        <th>Classification</th>
+                        <th>Classification / Account Title</th>
                         <th>Count</th>
                         <th>Share</th>
                         <th>Total Value</th>

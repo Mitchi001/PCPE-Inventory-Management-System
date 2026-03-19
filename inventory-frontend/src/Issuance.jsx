@@ -4,7 +4,7 @@ import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
 const Issuance = () => {
   const [activeTab, setActiveTab] = useState('issued'); // 'issued' or 'available'
-  const [data, setData] = useState({ issued: [], available: [], users: [], condition_rates: [], classifications: [] });
+  const [data, setData] = useState({ issued: [], available: [], users: [], condition_rates: [], categories: [] });
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
   
@@ -144,20 +144,19 @@ const Issuance = () => {
     return list.filter(item => {
       const matchSearch = (item.asset_name || '').toLowerCase().includes(search.toLowerCase()) || 
                           (item.property_number || '').toLowerCase().includes(search.toLowerCase());
-      // Add category logic if your API returns category_id
-      const matchCategory = categoryFilter ? item.asset_classification_id == categoryFilter : true; 
+      const matchCategory = categoryFilter ? String(item.category_id) === String(categoryFilter) : true; 
       
       return matchSearch && matchCategory;
     });
   };
 
   const filteredList = getFilteredList();
-  const classificationById = (data.classifications || []).reduce((acc, row) => {
-    acc[String(row.asset_classification_id)] = row.classification_name;
+  const categoryById = (data.categories || []).reduce((acc, row) => {
+    acc[String(row.category_id)] = row.category_name;
     return acc;
   }, {});
   const getClassificationName = (item) =>
-    item.classification_name || classificationById[String(item.asset_classification_id)] || '-';
+    item.classification_name || item.category_name || categoryById[String(item.category_id)] || '-';
   const selectedAvailableAssets = (data.available || []).filter((item) =>
     selectedAssetIds.includes(Number(item.asset_id))
   );
@@ -306,10 +305,10 @@ const Issuance = () => {
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
           >
-            <option value="">All Categories</option>
-            {/* Populate dynamically if you have categories in data, else hardcode for now */}
-            <option value="1">ICT Equipment</option>
-            <option value="2">Furniture</option>
+            <option value="">All Classifications</option>
+            {data.categories.map((category) => (
+              <option key={category.category_id} value={category.category_id}>{category.category_name}</option>
+            ))}
           </select>
 
           <button 
@@ -358,7 +357,6 @@ const Issuance = () => {
                 <th>Property #</th>
                 <th>Item Name</th>
                 <th>Classification</th>
-                <th>Category</th>
                 <th>Condition</th>
                 <th>Action</th>
               </tr>
@@ -404,7 +402,6 @@ const Issuance = () => {
                 {activeTab === 'available' && (
                   <>
                     <td>{getClassificationName(item)}</td>
-                    <td>{item.category_name || 'General'}</td>
                     <td><span className="badge badge-new">New</span></td>
                     <td>
                       <button 
@@ -426,7 +423,7 @@ const Issuance = () => {
               </tr>
             )) : (
               <tr>
-                <td colSpan={7} className="text-center" style={{padding:'40px', color:'#999'}}>
+                <td colSpan={activeTab === 'issued' ? 7 : 6} className="text-center" style={{padding:'40px', color:'#999'}}>
                   No matching records found.
                 </td>
               </tr>

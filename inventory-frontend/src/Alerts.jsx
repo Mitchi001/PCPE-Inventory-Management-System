@@ -543,7 +543,7 @@ const Alerts = ({ userType }) => {
                               <span className="near-eol-asset-percent">Useful Life Progress: {Math.round(percent)}%</span>
                             </span>
                             <span className="near-eol-asset-submeta">
-                              {item.classification_name || 'Unclassified'} • {item.category_name || 'Uncategorized'}
+                              {item.classification_name || item.category_name || 'Unclassified'}
                             </span>
                           </span>
                           <span className="near-eol-asset-arrow"><i className="fas fa-chevron-right"></i></span>
@@ -559,7 +559,7 @@ const Alerts = ({ userType }) => {
                       <div>
                         <h3>{selectedAsset.asset_name || 'Unnamed Asset'}</h3>
                         <p>
-                          {selectedAsset.property_number || `Asset #${selectedAsset.asset_id}`} • {selectedAsset.classification_name || 'Unclassified'} • {selectedAsset.category_name || 'Uncategorized'}
+                          {selectedAsset.property_number || `Asset #${selectedAsset.asset_id}`} • {selectedAsset.classification_name || selectedAsset.category_name || 'Unclassified'}
                         </p>
                       </div>
                       <div className="detail-head-actions">

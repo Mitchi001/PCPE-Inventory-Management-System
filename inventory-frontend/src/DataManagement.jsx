@@ -8,7 +8,6 @@ const DataManagement = () => {
     department: [],
     office: [],
     category: [],
-    classification: [],
     supplier: [],
     technician: [],
     user: []
@@ -43,7 +42,7 @@ const DataManagement = () => {
   }, []);
 
   const refreshAllData = async (useCache = true) => {
-    const types = ['department', 'office', 'category', 'classification', 'supplier', 'technician', 'user'];
+    const types = ['department', 'office', 'category', 'supplier', 'technician', 'user'];
     const requester = useCache ? getCachedApi : axios.get;
     const results = await Promise.all(
       types.map(async (type) => {
@@ -152,21 +151,6 @@ const DataManagement = () => {
         head_of_office: '',
         head_of_office_display: '',
         standard_useful_life: '',
-        address: '',
-        contact_number: ''
-      });
-    } else if (type === 'classification') {
-      setEditingId(item.asset_classification_id);
-      setNewItem({
-        name: item.classification_name || '',
-        category_code: '',
-        category_id: item.category_id || '',
-        department_id: '',
-        department_head: '',
-        department_head_display: '',
-        head_of_office: '',
-        head_of_office_display: '',
-        standard_useful_life: item.standard_useful_life || '',
         address: '',
         contact_number: ''
       });
@@ -307,15 +291,15 @@ const DataManagement = () => {
             </div>
         </div>
 
-        {/* 3. ASSET CATEGORIES */}
+        {/* 3. ASSET CLASSIFICATIONS */}
         <div className="dm-card">
             <div className="dm-header">
-                <h3>Asset Categories</h3>
+                <h3>Asset Classifications</h3>
                 <button className="btn-add-mini" onClick={() => openAddModal('category')}>+ Add</button>
             </div>
             <div className="dm-scroll-area">
                 <table className="dm-table">
-                    <thead><tr><th>Name</th><th>Code</th><th>Action</th></tr></thead>
+                    <thead><tr><th>Classification</th><th>Code</th><th>Action</th></tr></thead>
                     <tbody>
                         {data.category.map(item => (
                             <tr key={item.category_id}>
@@ -332,35 +316,7 @@ const DataManagement = () => {
             </div>
         </div>
 
-        {/* 4. ASSET CLASSIFICATIONS */}
-        <div className="dm-card">
-            <div className="dm-header">
-                <h3>Asset Classifications</h3>
-                <button className="btn-add-mini" onClick={() => openAddModal('classification')}>+ Add</button>
-            </div>
-            <div className="dm-scroll-area">
-                <table className="dm-table">
-                    <thead><tr><th>Name</th><th>Life</th><th>Action</th></tr></thead>
-                    <tbody>
-                        {data.classification.map(item => (
-                            <tr key={item.asset_classification_id}>
-                                <td>
-                                    <div style={{fontWeight:'bold'}}>{item.classification_name}</div>
-                                    <div style={{fontSize:'11px', color:'#888'}}>{item.category_name || 'General'}</div>
-                                </td>
-                                <td>{item.standard_useful_life ? `${item.standard_useful_life} yrs` : '-'}</td>
-                                <td>
-                                    <button className="btn-action-icon edit" onClick={() => openEditModal('classification', item)}><i className="fas fa-edit"></i></button>
-                                    <button className="btn-action-icon delete" onClick={() => handleDelete(item.asset_classification_id, 'classification')}><i className="fas fa-trash"></i></button>
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        {/* 5. REGISTERED SUPPLIERS */}
+        {/* 4. REGISTERED SUPPLIERS */}
         <div className="dm-card full-width">
             <div className="dm-header">
                 <h3>Registered Suppliers</h3>
@@ -386,7 +342,7 @@ const DataManagement = () => {
             </div>
         </div>
 
-        {/* 6. TECHNICIANS */}
+        {/* 5. TECHNICIANS */}
         <div className="dm-card full-width">
             <div className="dm-header">
                 <h3>Technicians</h3>
@@ -419,17 +375,17 @@ const DataManagement = () => {
             <div className="modal-card">
                 <div className="modal-header">
                     {/* Dynamic Title */}
-                    <h3 style={{textTransform: 'capitalize'}}>{editingId ? `Edit ${activeType}` : `Add New ${activeType}`}</h3>
+                    <h3 style={{textTransform: 'capitalize'}}>{editingId ? `Edit ${activeType === 'category' ? 'classification' : activeType}` : `Add New ${activeType === 'category' ? 'classification' : activeType}`}</h3>
                     <button onClick={() => setModalOpen(false)} className="close-btn">&times;</button>
                 </div>
                 <form onSubmit={handleSave} className="modal-body">
                     
                     <div className="form-group">
-                        <label>Name <span className="text-red">*</span></label>
+                        <label>{activeType === 'category' ? 'Classification Name' : 'Name'} <span className="text-red">*</span></label>
                         <input 
                             type="text" 
                             className="form-control" 
-                            placeholder={`Enter ${activeType} name...`} 
+                            placeholder={activeType === 'category' ? 'Enter classification name...' : `Enter ${activeType} name...`} 
                             value={newItem.name} 
                             onChange={e => setNewItem({...newItem, name: e.target.value})} 
                             required 
@@ -437,39 +393,9 @@ const DataManagement = () => {
                         />
                     </div>
 
-                    {/* Show Dropdown ONLY if adding a Classification */}
-                    {activeType === 'classification' && (
-                        <>
-                            <div className="form-group">
-                                <label>Under Category <span className="text-red">*</span></label>
-                                <select 
-                                    className="form-control" 
-                                    value={newItem.category_id} 
-                                    onChange={e => setNewItem({...newItem, category_id: e.target.value})} 
-                                    required
-                                >
-                                    <option value="">-- Select Category --</option>
-                                    {categories.map(c => (
-                                        <option key={c.category_id} value={c.category_id}>{c.category_name}</option>
-                                    ))}
-                                </select>
-                            </div>
-                            <div className="form-group">
-                                <label>Useful Life (Years)</label>
-                                <input
-                                    type="number"
-                                    className="form-control"
-                                    min="1"
-                                    value={newItem.standard_useful_life}
-                                    onChange={e => setNewItem({...newItem, standard_useful_life: e.target.value})}
-                                />
-                            </div>
-                        </>
-                    )}
-
                     {activeType === 'category' && (
                         <div className="form-group">
-                            <label>Category Code</label>
+                            <label>Classification Code</label>
                             <input
                                 type="text"
                                 className="form-control"
