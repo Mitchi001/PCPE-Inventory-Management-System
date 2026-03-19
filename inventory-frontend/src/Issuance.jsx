@@ -4,9 +4,9 @@ import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
 const Issuance = () => {
   const [activeTab, setActiveTab] = useState('issued'); // 'issued' or 'available'
-  const [data, setData] = useState({ issued: [], available: [], users: [], condition_rates: [], categories: [] });
+  const [data, setData] = useState({ issued: [], available: [], users: [], condition_rates: [], classifications: [] });
   const [search, setSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('');
+  const [classificationFilter, setClassificationFilter] = useState('');
   
   // Modal States
   const [modalType, setModalType] = useState(null); // 'issue', 'issue_bulk', 'return', 'transfer'
@@ -144,24 +144,31 @@ const Issuance = () => {
     return list.filter(item => {
       const matchSearch = (item.asset_name || '').toLowerCase().includes(search.toLowerCase()) || 
                           (item.property_number || '').toLowerCase().includes(search.toLowerCase());
-      const matchCategory = categoryFilter ? String(item.category_id) === String(categoryFilter) : true; 
+      const matchClassification = classificationFilter ? String(item.classification_id || item.category_id) === String(classificationFilter) : true; 
       
-      return matchSearch && matchCategory;
+      return matchSearch && matchClassification;
     });
   };
 
   const filteredList = getFilteredList();
-  const categoryById = (data.categories || []).reduce((acc, row) => {
-    acc[String(row.category_id)] = row.category_name;
+  const classificationById = (data.classifications || []).reduce((acc, row) => {
+    acc[String(row.classification_id || row.category_id)] = row.classification_name || row.category_name;
+    return acc;
+  }, {});
+  const conditionById = (data.condition_rates || []).reduce((acc, row) => {
+    acc[String(row.condition_rate_id)] = row.condition_label;
     return acc;
   }, {});
   const getClassificationName = (item) =>
-    item.classification_name || item.category_name || categoryById[String(item.category_id)] || '-';
+    item.classification_name || item.category_name || classificationById[String(item.classification_id || item.category_id)] || '-';
+  const getConditionLabel = (conditionId) => conditionById[String(conditionId)] || '-';
   const selectedAvailableAssets = (data.available || []).filter((item) =>
     selectedAssetIds.includes(Number(item.asset_id))
   );
   const selectedIcsCount = selectedAvailableAssets.filter((item) => getReferenceTypeFromValue(item.asset_value) === 'ICS').length;
   const selectedParCount = selectedAvailableAssets.length - selectedIcsCount;
+  const singleReferenceType = formData.reference_type === 'ICS' ? 'ICS' : 'PAR';
+  const singleReferenceLabel = `${singleReferenceType} Reference #`;
 
   const toggleAssetSelection = (assetId) => {
     const normalizedId = Number(assetId);
@@ -302,18 +309,18 @@ const Issuance = () => {
           
           <select 
             className="filter-select"
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
+            value={classificationFilter}
+            onChange={(e) => setClassificationFilter(e.target.value)}
           >
             <option value="">All Classifications</option>
-            {data.categories.map((category) => (
-              <option key={category.category_id} value={category.category_id}>{category.category_name}</option>
+            {data.classifications.map((classification) => (
+              <option key={classification.classification_id || classification.category_id} value={classification.classification_id || classification.category_id}>{classification.classification_name || classification.category_name}</option>
             ))}
           </select>
 
           <button 
             className="btn-reset-light"
-            onClick={() => {setSearch(''); setCategoryFilter(''); setSelectedAssetIds([]);}}
+            onClick={() => {setSearch(''); setClassificationFilter(''); setSelectedAssetIds([]);}}
           >
             <i className="fas fa-sync-alt"></i> Reset
           </button>
@@ -339,7 +346,7 @@ const Issuance = () => {
               <tr>
                 <th>Property #</th>
                 <th>Current Holder</th>
-                <th>Item Name</th>
+                <th>Article</th>
                 <th>Description</th>
                 <th>Classification</th>
                 <th>Date Issued</th>
@@ -355,7 +362,7 @@ const Issuance = () => {
                   />
                 </th>
                 <th>Property #</th>
-                <th>Item Name</th>
+                <th>Article</th>
                 <th>Classification</th>
                 <th>Condition</th>
                 <th>Action</th>
@@ -410,7 +417,8 @@ const Issuance = () => {
                           setSelectedAsset(item);
                           setFormData({
                             ...resetFormData(),
-                            reference_type: getReferenceTypeFromValue(item.asset_value)
+                            reference_type: getReferenceTypeFromValue(item.asset_value),
+                            issued_condition_rate_id: item.condition_rate_id ? String(item.condition_rate_id) : ''
                           });
                           setModalType('issue');
                         }}
@@ -455,7 +463,7 @@ const Issuance = () => {
                   <strong>Selected Assets:</strong> {selectedAssetIds.length} item(s) | ICS: {selectedIcsCount} | PAR: {selectedParCount}
                 </p>
               ) : (
-                <p style={{marginBottom:'15px'}}><strong>Item:</strong> {selectedAsset?.asset_name}</p>
+                <p style={{marginBottom:'15px'}}><strong>Article:</strong> {selectedAsset?.asset_name}</p>
               )}
 
               {(modalType === 'issue' || modalType === 'issue_bulk') ? (
@@ -480,11 +488,15 @@ const Issuance = () => {
 
                   {modalType === 'issue' ? (
                     <div className="form-group">
-                      <label>Accountability Reference #</label>
+                      <label>{singleReferenceLabel}</label>
                       <input
                         type="text"
                         className="form-control"
-                        placeholder={referenceLoading.single ? 'Generating reference...' : 'Auto-generated (editable)'}
+                        placeholder={
+                          referenceLoading.single
+                            ? `Generating ${singleReferenceType} reference...`
+                            : `Auto-generated ${singleReferenceType} reference`
+                        }
                         required
                         value={formData.accountability_reference_number}
                         onChange={(e) => setFormData({ ...formData, accountability_reference_number: e.target.value })}
@@ -498,6 +510,7 @@ const Issuance = () => {
                         className="form-control"
                         placeholder={selectedIcsCount > 0 ? (referenceLoading.ics ? 'Generating ICS reference...' : 'Auto-generated ICS reference') : 'No ICS asset selected'}
                         required={selectedIcsCount > 0}
+                        disabled={selectedIcsCount === 0}
                         value={formData.accountability_reference_number_ics}
                         onChange={(e) => setFormData({ ...formData, accountability_reference_number_ics: e.target.value })}
                       />
@@ -512,6 +525,7 @@ const Issuance = () => {
                         className="form-control"
                         placeholder={selectedParCount > 0 ? (referenceLoading.par ? 'Generating PAR reference...' : 'Auto-generated PAR reference') : 'No PAR asset selected'}
                         required={selectedParCount > 0}
+                        disabled={selectedParCount === 0}
                         value={formData.accountability_reference_number_par}
                         onChange={(e) => setFormData({ ...formData, accountability_reference_number_par: e.target.value })}
                       />
@@ -520,18 +534,27 @@ const Issuance = () => {
 
                   <div className="form-group">
                     <label>Issued Condition</label>
-                    <select
-                      className="form-control"
-                      value={formData.issued_condition_rate_id}
-                      onChange={(e) => setFormData({ ...formData, issued_condition_rate_id: e.target.value })}
-                    >
-                      <option value="">-- Use current asset condition --</option>
-                      {(data.condition_rates || []).map((c) => (
-                        <option key={c.condition_rate_id} value={c.condition_rate_id}>
-                          {c.condition_label}
-                        </option>
-                      ))}
-                    </select>
+                    {modalType === 'issue' ? (
+                      <>
+                        <input
+                          type="text"
+                          className="form-control"
+                          value={getConditionLabel(formData.issued_condition_rate_id || selectedAsset?.condition_rate_id)}
+                          readOnly
+                        />
+                        <small className="text-muted">Automatically based on the asset&apos;s current condition.</small>
+                      </>
+                    ) : (
+                      <>
+                        <input
+                          type="text"
+                          className="form-control"
+                          value="Automatic per selected asset"
+                          readOnly
+                        />
+                        <small className="text-muted">Each selected asset keeps its current condition when issued.</small>
+                      </>
+                    )}
                   </div>
 
                   <div className="form-group issue-form-full">

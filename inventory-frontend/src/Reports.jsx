@@ -242,8 +242,8 @@ const Reports = () => {
       asset.asset_value !== null && asset.asset_value !== undefined ? formatCurrencyPhp(asset.asset_value) : '-'
     ]);
     downloadCsv(
-      `${viewDocument.accountability_reference_number || 'accountability-document'}-assets.csv`,
-      ['Property #', 'Asset', 'Value'],
+      `${viewDocument.accountability_reference_number || 'accountability-document'}-articles.csv`,
+      ['Property #', 'Article', 'Value'],
       rows
     );
   };

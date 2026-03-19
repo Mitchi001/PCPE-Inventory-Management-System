@@ -1,24 +1,57 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
+
+const FUND_OPTIONS = [
+  { value: 'GF', label: 'General Fund (GF)' },
+  { value: 'STF', label: 'Special Trust Fund (STF)' }
+];
+
+const isWholeNumber = (value) => /^\d+$/.test(String(value || '').trim());
+
+const resizeTextarea = (element) => {
+  if (!element) return;
+  element.style.height = 'auto';
+  element.style.height = `${element.scrollHeight}px`;
+};
+
+const createEmptyFormData = () => ({
+  asset_id: '',
+  property_number: '',
+  article_id: '',
+  article_name: '',
+  asset_name: '',
+  serial_number: '',
+  description: '',
+  classification_id: '',
+  fund_source: '',
+  supplier_id: '',
+  quantity: '',
+  has_serial_number: false,
+  asset_value: '',
+  date_acquired: '',
+  po_number: '',
+  invoice_number: '',
+  property_prefix: '',
+  delivery_id: '',
+  delivery_code: '',
+  condition: 'New'
+});
 
 const Assets = () => {
   const [assets, setAssets] = useState([]);
   const [filterText, setFilterText] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('');
+  const [classificationFilter, setClassificationFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [modalOpen, setModalOpen] = useState(false); // Modal State
+  const [modalOpen, setModalOpen] = useState(false);
+  const [viewAsset, setViewAsset] = useState(null);
   const [qrAsset, setQrAsset] = useState(null);
   const [qrLoadError, setQrLoadError] = useState(false);
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
   const [deliveryItems, setDeliveryItems] = useState([]);
-  
-  const [options, setOptions] = useState({ categories: [], suppliers: [], deliveries: [] });
-  const [formData, setFormData] = useState({
-    asset_id: '', property_number: '', asset_name: '', description: '',
-    category_id: '', supplier_id: '', quantity: '', asset_value: '', date_acquired: '', po_number: '', invoice_number: '', property_prefix: '', delivery_id: '', delivery_code: '', condition: 'New'
-  });
-
+  const [options, setOptions] = useState({ classifications: [], articles: [], suppliers: [], deliveries: [] });
+  const [formData, setFormData] = useState(createEmptyFormData());
+  const [serialEntry, setSerialEntry] = useState({ open: false, line: null, values: [] });
   const API_URL = LARAVEL_API_URLS.assets;
 
   const fetchData = async (useCache = true) => {
@@ -28,205 +61,354 @@ const Assets = () => {
       if (res.data.assets) {
         setAssets(res.data.assets);
         setOptions({
-          categories: res.data.categories || [],
+          classifications: res.data.classifications || res.data.categories || [],
+          articles: res.data.articles || [],
           suppliers: res.data.suppliers || [],
           deliveries: res.data.deliveries || []
         });
       }
-    } catch (error) { console.error("Error fetching assets:", error); }
+    } catch (error) {
+      console.error('Error fetching assets:', error);
+    }
   };
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => {
+    fetchData();
+  }, []);
+
   useEffect(() => {
     if (!toast.show) return undefined;
-    const timer = setTimeout(() => {
-      setToast(prev => ({ ...prev, show: false }));
-    }, 3000);
+    const timer = setTimeout(() => setToast((prev) => ({ ...prev, show: false })), 3000);
     return () => clearTimeout(timer);
   }, [toast.show]);
 
-  const showToast = (message, type = 'success') => {
-    setToast({ show: true, message, type });
+  useEffect(() => {
+    if (!modalOpen) return;
+    document.querySelectorAll('.asset-description-textarea').forEach((element) => resizeTextarea(element));
+  }, [modalOpen, formData.description]);
+
+  const showToast = (message, type = 'success') => setToast({ show: true, message, type });
+  const getAssetDisplayName = (item) => item.article_name || item.asset_name || '-';
+  const getClassificationName = (id) => {
+    const found = (options.classifications || []).find((row) => String(row.classification_id || row.category_id) === String(id));
+    return found ? found.classification_name || found.category_name : '-';
+  };
+  const getArticleName = (articleId) => {
+    const found = (options.articles || []).find((row) => String(row.article_id) === String(articleId));
+    return found ? found.article_name : '';
+  };
+  const getArticleRow = (articleId) =>
+    (options.articles || []).find((row) => String(row.article_id) === String(articleId)) || null;
+  const getFundLabel = (fundSource) => FUND_OPTIONS.find((row) => row.value === fundSource)?.label || '-';
+  const getStatusMeta = (statusId) => {
+    if (String(statusId) === '2') return { label: 'Issued', className: 'badge-issued' };
+    if (String(statusId) === '4') return { label: 'Maintenance', className: 'badge-maintenance' };
+    return { label: 'In Stock', className: 'badge-stock' };
+  };
+  const formatAssetValue = (value) => {
+    const numericValue = Number(value);
+    if (!Number.isFinite(numericValue)) return '-';
+    return numericValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
+  const getArticlesForClassification = (classificationId) =>
+    (options.articles || []).filter((row) => {
+      const isActive = row.is_active === undefined || Number(row.is_active) === 1;
+      return isActive && (!classificationId || String(row.classification_id || '') === String(classificationId));
+    });
+  const getQueuedSerialNumbers = () =>
+    deliveryItems.flatMap((line) => (line.serial_numbers || []).map((serial) => String(serial || '').trim().toLowerCase()));
+
+  const filteredAssets = assets.filter((item) => {
+    const searchValue = filterText.toLowerCase();
+    const matchesSearch =
+      String(getAssetDisplayName(item)).toLowerCase().includes(searchValue) ||
+      String(item.property_number || '').toLowerCase().includes(searchValue);
+    const matchesClassification = classificationFilter
+      ? String(item.classification_id || item.category_id) === String(classificationFilter)
+      : true;
+    const matchesStatus = statusFilter ? String(item.status_id) === String(statusFilter) : true;
+    return matchesSearch && matchesClassification && matchesStatus;
+  });
+
+  const resetCurrentItemFields = () => {
+    setFormData((prev) => ({
+      ...prev,
+      article_id: '',
+      article_name: '',
+      asset_name: '',
+      serial_number: '',
+      description: '',
+      classification_id: '',
+      fund_source: '',
+      quantity: '',
+      has_serial_number: false,
+      asset_value: ''
+    }));
   };
 
-  const filteredAssets = assets.filter(item => {
-    const matchesSearch = item.asset_name.toLowerCase().includes(filterText.toLowerCase()) || item.property_number.toLowerCase().includes(filterText.toLowerCase());
-    const matchesCategory = categoryFilter ? String(item.category_id) === String(categoryFilter) : true;
-    const matchesStatus = statusFilter ? item.status_id === statusFilter : true; 
-    return matchesSearch && matchesCategory && matchesStatus;
+  const updateArticleSelection = (articleId, nextClassificationId = formData.classification_id) => {
+    const article = getArticleRow(articleId);
+    const articleName = article?.article_name || '';
+    const resolvedClassificationId = String(nextClassificationId || article?.classification_id || '');
+    setFormData((prev) => ({
+      ...prev,
+      classification_id: resolvedClassificationId,
+      article_id: articleId,
+      article_name: articleName,
+      asset_name: articleName
+    }));
+  };
+
+  const openForm = (item = null) => {
+    if (item) {
+      setFormData({
+        ...createEmptyFormData(),
+        ...item,
+        asset_id: item.asset_id ? String(item.asset_id) : '',
+        article_id: item.article_id ? String(item.article_id) : '',
+        article_name: item.article_name || item.asset_name || '',
+        asset_name: item.asset_name || item.article_name || '',
+        serial_number: item.serial_number || item.serial_no || '',
+        classification_id: item.classification_id ? String(item.classification_id) : '',
+        fund_source: item.fund_source || '',
+        supplier_id: item.supplier_id ? String(item.supplier_id) : '',
+        asset_value: item.asset_value ?? '',
+        has_serial_number: Boolean(item.serial_number || item.serial_no),
+        date_acquired: item.date_acquired || ''
+      });
+      setDeliveryItems([]);
+    } else {
+      setFormData(createEmptyFormData());
+      setDeliveryItems([]);
+    }
+    setSerialEntry({ open: false, line: null, values: [] });
+    setModalOpen(true);
+  };
+
+  const removeDeliveryItem = (index) => setDeliveryItems((prev) => prev.filter((_, i) => i !== index));
+
+  const handleQuantityChange = (value) => {
+    if (value === '' || /^\d+$/.test(value)) {
+      setFormData((prev) => ({ ...prev, quantity: value }));
+    }
+  };
+
+  const handleDeliveryChange = (deliveryId) => {
+    if (!deliveryId) {
+      setFormData((prev) => ({ ...prev, delivery_id: '', delivery_code: '' }));
+      return;
+    }
+    const selected = (options.deliveries || []).find((row) => String(row.delivery_id) === String(deliveryId));
+    if (!selected) return;
+    setFormData((prev) => ({
+      ...prev,
+      delivery_id: String(selected.delivery_id),
+      delivery_code: selected.delivery_code || '',
+      supplier_id: selected.supplier_id ? String(selected.supplier_id) : '',
+      po_number: selected.po_number || '',
+      invoice_number: selected.invoice_number || '',
+      date_acquired: selected.date_received || prev.date_acquired || ''
+    }));
+  };
+
+  const buildDeliveryLineFromForm = () => ({
+    article_id: formData.article_id,
+    article_name: formData.article_name || getArticleName(formData.article_id),
+    description: formData.description || '',
+    classification_id: formData.classification_id,
+    fund_source: formData.fund_source,
+    quantity: formData.quantity,
+    asset_value: formData.asset_value,
+    has_serial_number: Boolean(formData.has_serial_number),
+    serial_numbers: []
   });
+
+  const appendDeliveryItem = (line) => {
+    setDeliveryItems((prev) => [...prev, line]);
+    resetCurrentItemFields();
+  };
+
+  const closeSerialEntry = () => setSerialEntry({ open: false, line: null, values: [] });
+
+  const openSerialEntry = (line) => {
+    const quantity = Number(line.quantity || 0);
+    setSerialEntry({
+      open: true,
+      line,
+      values: Array.from({ length: quantity }, () => '')
+    });
+  };
+
+  const handleSerialValueChange = (index, value) => {
+    setSerialEntry((prev) => {
+      const nextValues = [...prev.values];
+      nextValues[index] = value;
+      return { ...prev, values: nextValues };
+    });
+  };
+
+  const confirmSerialEntry = () => {
+    const serialValues = serialEntry.values.map((value) => String(value || '').trim());
+    if (serialValues.some((value) => value === '')) {
+      showToast('All serial numbers are required.', 'error');
+      return;
+    }
+
+    const normalizedSerialValues = serialValues.map((value) => value.toLowerCase());
+    if (new Set(normalizedSerialValues).size !== serialValues.length) {
+      showToast('Serial numbers must be unique.', 'error');
+      return;
+    }
+
+    const queuedSerialNumbers = new Set(getQueuedSerialNumbers());
+    const duplicateQueuedSerial = normalizedSerialValues.find((value) => queuedSerialNumbers.has(value));
+    if (duplicateQueuedSerial) {
+      showToast('One of the serial numbers is already queued in this delivery.', 'error');
+      return;
+    }
+
+    appendDeliveryItem({
+      ...serialEntry.line,
+      has_serial_number: true,
+      serial_numbers: serialValues
+    });
+    closeSerialEntry();
+  };
+
+  const handleAddItem = () => {
+    if (!isWholeNumber(formData.quantity) || Number(formData.quantity) <= 0) {
+      showToast('Quantity must be a whole number.', 'error');
+      return;
+    }
+    if (!formData.article_id || !formData.classification_id || !formData.quantity || !formData.asset_value) {
+      showToast('Article, classification, fund, quantity, and asset value are required.', 'error');
+      return;
+    }
+    if (!formData.fund_source) {
+      showToast('Fund is required.', 'error');
+      return;
+    }
+    const nextLine = buildDeliveryLineFromForm();
+    if (nextLine.has_serial_number) {
+      openSerialEntry(nextLine);
+      return;
+    }
+    appendDeliveryItem(nextLine);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      const isEdit = !!formData.asset_id;
-      if (isEdit) {
-        await axios.post(API_URL, { action: 'save', ...formData });
-        showToast('Asset Updated', 'success');
+      if (formData.asset_id) {
+        await axios.post(API_URL, {
+          action: 'save',
+          ...formData,
+          asset_name: formData.article_name || formData.asset_name
+        });
+        showToast('Asset updated', 'success');
       } else {
         let itemsToSubmit = [...deliveryItems];
-
         const hasCurrentLine =
-          (formData.asset_name || '').trim() !== '' ||
+          (formData.article_id || '').trim() !== '' ||
           (formData.description || '').trim() !== '' ||
-          (formData.category_id || '') !== '' ||
-          (formData.quantity || '') !== '' ||
-          (formData.asset_value || '') !== '';
-
+          (formData.classification_id || '').trim() !== '' ||
+          (formData.quantity || '').trim() !== '' ||
+          (formData.asset_value || '').trim() !== '';
         if (hasCurrentLine) {
-          if (!formData.asset_name || !formData.category_id || !formData.quantity || !formData.asset_value) {
-            showToast('Complete the current item fields or clear them first.', 'error');
+          if (!formData.article_id || !formData.classification_id || !formData.quantity || !formData.asset_value) {
+            showToast('Complete the current article fields or clear them first.', 'error');
+            return;
+          }
+          if (!isWholeNumber(formData.quantity) || Number(formData.quantity) <= 0) {
+            showToast('Quantity must be a whole number.', 'error');
+            return;
+          }
+          if (!formData.fund_source) {
+            showToast('Fund is required.', 'error');
+            return;
+          }
+          if (formData.has_serial_number) {
+            showToast('Click Add Item and complete the serial numbers for this line first.', 'error');
             return;
           }
           itemsToSubmit.push({
-            asset_name: formData.asset_name,
+            article_id: formData.article_id,
+            article_name: formData.article_name || getArticleName(formData.article_id),
             description: formData.description || '',
-            category_id: formData.category_id,
+            classification_id: formData.classification_id,
+            fund_source: formData.fund_source,
             quantity: formData.quantity,
-            asset_value: formData.asset_value
+            asset_value: formData.asset_value,
+            has_serial_number: false,
+            serial_numbers: []
           });
         }
-
         if (itemsToSubmit.length === 0) {
           showToast('Add at least one item before saving.', 'error');
           return;
         }
-
+        if (!formData.po_number || !formData.invoice_number) {
+          showToast('PO Number and Invoice Number are required.', 'error');
+          return;
+        }
         let deliveryId = formData.delivery_id ? Number(formData.delivery_id) : null;
         let totalCreated = 0;
-
-        for (let i = 0; i < itemsToSubmit.length; i++) {
+        for (let i = 0; i < itemsToSubmit.length; i += 1) {
           const line = itemsToSubmit[i];
           const payload = {
             action: 'receive_batch',
-            asset_name: line.asset_name,
+            article_id: line.article_id,
+            asset_name: line.article_name,
             description: line.description || '',
-            category_id: line.category_id,
+            classification_id: line.classification_id,
+            fund_source: line.fund_source,
             quantity: line.quantity,
             asset_value: line.asset_value,
+            has_serial_number: line.has_serial_number ? 1 : 0,
+            serial_numbers: line.serial_numbers || [],
             date_acquired: formData.date_acquired,
             property_prefix: formData.property_prefix,
             supplier_id: formData.supplier_id,
             po_number: formData.po_number,
             invoice_number: formData.invoice_number
           };
-
-          if (deliveryId) {
-            payload.delivery_id = deliveryId;
-          } else if (i === 0) {
-            if (formData.delivery_code) payload.delivery_code = formData.delivery_code;
-          }
-
+          if (deliveryId) payload.delivery_id = deliveryId;
+          else if (i === 0 && formData.delivery_code) payload.delivery_code = formData.delivery_code;
           const res = await axios.post(API_URL, payload);
-          if (!deliveryId && res?.data?.delivery_id) {
-            deliveryId = Number(res.data.delivery_id);
-          }
+          if (!deliveryId && res?.data?.delivery_id) deliveryId = Number(res.data.delivery_id);
           totalCreated += Number(res?.data?.created_count || 0);
         }
-
         showToast(`Delivery saved: ${totalCreated} assets created`, 'success');
       }
       setModalOpen(false);
+      setFormData(createEmptyFormData());
+      setDeliveryItems([]);
+      closeSerialEntry();
       invalidateApiCache(API_URL);
       fetchData(false);
-      setDeliveryItems([]);
     } catch (error) {
-      const message = error?.response?.data?.message || 'Error saving asset';
-      showToast(message, 'error');
+      showToast(error?.response?.data?.message || 'Error saving asset', 'error');
     }
-  };
-
-  const openForm = (item = null) => {
-    if (item) {
-      setFormData(item);
-      setDeliveryItems([]);
-    } else {
-      setFormData({ asset_id: '', property_number: '', asset_name: '', description: '', category_id: '', supplier_id: '', quantity: '', asset_value: '', date_acquired: '', po_number: '', invoice_number: '', property_prefix: '', delivery_id: '', delivery_code: '', condition: 'New' });
-      setDeliveryItems([]);
-    }
-    setModalOpen(true);
-  };
-
-  const resetCurrentItemFields = () => {
-    setFormData({
-      ...formData,
-      asset_name: '',
-      description: '',
-      category_id: '',
-      quantity: '',
-      asset_value: ''
-    });
-  };
-
-  const getClassificationName = (id) => {
-    const found = (options.categories || []).find(c => String(c.category_id) === String(id));
-    return found ? found.category_name : '-';
-  };
-
-  const handleAddItem = () => {
-    if (!formData.asset_name || !formData.category_id || !formData.quantity || !formData.asset_value) {
-      showToast('Asset name, classification, quantity, and asset value are required.', 'error');
-      return;
-    }
-
-    const line = {
-      asset_name: formData.asset_name.trim(),
-      description: formData.description || '',
-      category_id: formData.category_id,
-      quantity: formData.quantity,
-      asset_value: formData.asset_value
-    };
-
-    setDeliveryItems([...deliveryItems, line]);
-    resetCurrentItemFields();
-  };
-
-  const removeDeliveryItem = (index) => {
-    setDeliveryItems(deliveryItems.filter((_, i) => i !== index));
-  };
-
-  const handleDeliveryChange = (deliveryId) => {
-    if (!deliveryId) {
-      setFormData({
-        ...formData,
-        delivery_id: '',
-        delivery_code: '',
-      });
-      return;
-    }
-
-    const selected = (options.deliveries || []).find(d => String(d.delivery_id) === String(deliveryId));
-    if (!selected) return;
-
-    setFormData({
-      ...formData,
-      delivery_id: String(selected.delivery_id),
-      delivery_code: selected.delivery_code || '',
-      supplier_id: selected.supplier_id ? String(selected.supplier_id) : '',
-      po_number: selected.po_number || '',
-      invoice_number: selected.invoice_number || '',
-      date_acquired: selected.date_received || formData.date_acquired || ''
-    });
   };
 
   const openQrModal = (item) => {
     setQrLoadError(false);
     setQrAsset(item);
   };
-
+  const openViewModal = (item) => setViewAsset(item);
+  const closeViewModal = () => setViewAsset(null);
   const closeQrModal = () => {
     setQrAsset(null);
     setQrLoadError(false);
   };
-
-  const qrValue = qrAsset ? (qrAsset.qr_code_string || `BISU-${qrAsset.property_number || ''}`) : '';
+  const qrValue = qrAsset ? qrAsset.qr_code_string || `BISU-${qrAsset.property_number || ''}` : '';
   const qrImageUrl = qrValue
     ? `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(qrValue)}`
     : '';
+  const currentArticleOptions = getArticlesForClassification(formData.classification_id);
 
   return (
     <div className="app-container">
-      {/* HEADER */}
       <div className="page-header-row">
         <div>
           <h2 className="page-title"><i className="fas fa-home"></i> Manage Assets</h2>
@@ -234,220 +416,412 @@ const Assets = () => {
         </div>
       </div>
 
-      {/* FILTERS */}
       <div className="filter-bar">
-        <button className="btn-reset" onClick={() => {setFilterText(''); setCategoryFilter(''); setStatusFilter('')}}><i className="fas fa-sync-alt"></i> Reset Filters</button>
+        <button className="btn-reset" onClick={() => { setFilterText(''); setClassificationFilter(''); setStatusFilter(''); }}>
+          <i className="fas fa-sync-alt"></i> Reset Filters
+        </button>
         <div className="filter-inputs">
-          <div className="search-wrapper"><i className="fas fa-search"></i><input type="text" placeholder="Search item, prop #..." value={filterText} onChange={(e) => setFilterText(e.target.value)}/></div>
-          <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}><option value="">All Classification</option>{options.categories.map(c => <option key={c.category_id} value={c.category_id}>{c.category_name}</option>)}</select>
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}><option value="">All Statuses</option><option value="1">In Stock</option><option value="2">Issued</option><option value="4">Maintenance</option></select>
+          <div className="search-wrapper">
+            <i className="fas fa-search"></i>
+            <input type="text" placeholder="Search article, prop #..." value={filterText} onChange={(e) => setFilterText(e.target.value)} />
+          </div>
+          <select value={classificationFilter} onChange={(e) => setClassificationFilter(e.target.value)}>
+            <option value="">All Classifications</option>
+            {options.classifications.map((row) => (
+              <option key={row.classification_id || row.category_id} value={row.classification_id || row.category_id}>
+                {row.classification_name || row.category_name}
+              </option>
+            ))}
+          </select>
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <option value="">All Statuses</option>
+            <option value="1">In Stock</option>
+            <option value="2">Issued</option>
+            <option value="4">Maintenance</option>
+          </select>
           <button onClick={() => openForm()} className="btn btn-green"><i className="fas fa-plus"></i> Add New Item</button>
         </div>
       </div>
 
-      {/* TABLE */}
       <div className="table-wrapper">
         <table className="custom-table">
           <thead>
-            <tr><th>Property Number</th><th>Item</th><th>Description</th><th>Classification</th><th>Condition</th><th>Status</th><th>Action</th></tr>
+            <tr><th>Property Number</th><th>Article</th><th>Description</th><th>Classification</th><th>Fund</th><th>Condition</th><th>Status</th><th>Action</th></tr>
           </thead>
           <tbody>
-            {filteredAssets.length > 0 ? filteredAssets.map(item => (
+            {filteredAssets.length > 0 ? filteredAssets.map((item) => (
               <tr key={item.asset_id}>
                 <td className="fw-bold text-dark">{item.property_number}</td>
-                <td>{item.asset_name}</td>
+                <td>{getAssetDisplayName(item)}</td>
                 <td>{item.description || '-'}</td>
                 <td>{item.classification_name || 'General'}</td>
+                <td>{getFundLabel(item.fund_source)}</td>
                 <td><span className="badge badge-condition">New</span></td>
                 <td>
-                  {item.status_id == 1 && <span className="badge badge-stock">In Stock</span>}
-                  {item.status_id == 2 && <span className="badge badge-issued">Issued</span>}
-                  {item.status_id == 4 && <span className="badge badge-maintenance">Maintenance</span>}
+                  <span className={`badge ${getStatusMeta(item.status_id).className}`}>{getStatusMeta(item.status_id).label}</span>
                 </td>
                 <td>
                   <div className="action-buttons">
+                    <button onClick={() => openViewModal(item)} className="btn-icon btn-view" title="View"><i className="fas fa-eye"></i></button>
                     <button onClick={() => openQrModal(item)} className="btn-icon btn-qr" title="View QR Code"><i className="fas fa-qrcode"></i></button>
                     <button onClick={() => openForm(item)} className="btn-icon btn-edit" title="Edit"><i className="fas fa-edit"></i></button>
                     <button className="btn-icon btn-history" title="History"><i className="fas fa-history"></i></button>
                   </div>
                 </td>
               </tr>
-            )) : (<tr><td colSpan="7" className="text-center">No assets found.</td></tr>)}
+            )) : (
+              <tr><td colSpan="8" className="text-center">No assets found.</td></tr>
+            )}
           </tbody>
         </table>
       </div>
 
-      {/* --- LARGE MODAL FOR ADD/EDIT ASSET --- */}
       {modalOpen && (
         <div className="modal-overlay">
-            <div className="modal-card modal-lg"> {/* Added modal-lg class for wider width */}
-                <div className="modal-header">
-                    <h3>{formData.asset_id ? 'Edit Asset' : 'Receive New Asset Batch'}</h3>
-                    <button onClick={() => setModalOpen(false)} className="close-btn">&times;</button>
-                    {!formData.asset_id && (
-                      <div style={{ width: '100%', display: 'grid', gridTemplateColumns: formData.delivery_id ? '2fr 1fr 1fr' : '1fr 1fr 1fr 1fr', gap: '10px', marginTop: '10px' }}>
-                        <div className="form-group" style={{ marginBottom: 0 }}>
-                          <label>Delivery</label>
-                          <select className="form-control" value={formData.delivery_id || ''} onChange={e => handleDeliveryChange(e.target.value)}>
-                            <option value="">-- New Delivery --</option>
-                            {(options.deliveries || []).map(d => (
-                              <option key={d.delivery_id} value={d.delivery_id}>
-                                {(d.delivery_code || `DEL-${d.delivery_id}`)} {d.po_number ? `| PO: ${d.po_number}` : ''}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        {!formData.delivery_id && (
-                          <div className="form-group" style={{ marginBottom: 0 }}>
-                            <label>Supplier <span className="text-red">*</span></label>
-                            <select className="form-control" value={formData.supplier_id} onChange={e => setFormData({...formData, supplier_id: e.target.value})} required>
-                              <option value="">-- Select --</option>
-                              {options.suppliers.map(s => <option key={s.supplier_id} value={s.supplier_id}>{s.supplier_name}</option>)}
-                            </select>
-                          </div>
-                        )}
-                        <div className="form-group" style={{ marginBottom: 0 }}>
-                          <label>PO Number</label>
-                          <input className="form-control" value={formData.po_number || ''} onChange={e => setFormData({...formData, po_number: e.target.value})} disabled={!!formData.delivery_id} />
-                        </div>
-                        <div className="form-group" style={{ marginBottom: 0 }}>
-                          <label>Invoice Number</label>
-                          <input className="form-control" value={formData.invoice_number || ''} onChange={e => setFormData({...formData, invoice_number: e.target.value})} disabled={!!formData.delivery_id} />
-                        </div>
-                      </div>
-                    )}
+          <div className="modal-card modal-lg asset-batch-modal">
+            <div className="modal-header">
+              <h3>{formData.asset_id ? 'Edit Asset' : 'Receive New Asset Batch'}</h3>
+              <button onClick={() => setModalOpen(false)} className="close-btn">&times;</button>
+              {!formData.asset_id && (
+                <div className={`asset-batch-delivery-grid ${formData.delivery_id ? 'has-existing-delivery' : ''}`}>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label>Delivery</label>
+                    <select className="form-control" value={formData.delivery_id || ''} onChange={(e) => handleDeliveryChange(e.target.value)}>
+                      <option value="">-- New Delivery --</option>
+                      {(options.deliveries || []).map((row) => (
+                        <option key={row.delivery_id} value={row.delivery_id}>
+                          {(row.delivery_code || `DEL-${row.delivery_id}`)}{row.po_number ? ` | PO: ${row.po_number}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {!formData.delivery_id && (
+                    <div className="form-group" style={{ marginBottom: 0 }}>
+                      <label>Supplier <span className="text-red">*</span></label>
+                      <select className="form-control" value={formData.supplier_id} onChange={(e) => setFormData((prev) => ({ ...prev, supplier_id: e.target.value }))} required>
+                        <option value="">-- Select --</option>
+                        {options.suppliers.map((row) => <option key={row.supplier_id} value={row.supplier_id}>{row.supplier_name}</option>)}
+                      </select>
+                    </div>
+                  )}
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label>PO Number <span className="text-red">*</span></label>
+                    <input className="form-control" value={formData.po_number || ''} onChange={(e) => setFormData((prev) => ({ ...prev, po_number: e.target.value }))} disabled={!!formData.delivery_id} required={!formData.delivery_id} />
+                  </div>
+                  <div className="form-group" style={{ marginBottom: 0 }}>
+                    <label>Invoice Number <span className="text-red">*</span></label>
+                    <input className="form-control" value={formData.invoice_number || ''} onChange={(e) => setFormData((prev) => ({ ...prev, invoice_number: e.target.value }))} disabled={!!formData.delivery_id} required={!formData.delivery_id} />
+                  </div>
                 </div>
-                
-                <form onSubmit={handleSubmit} className="modal-body">
-                  {formData.asset_id ? (
-                      <div className="asset-form-grid">
-                      <div className="form-section">
-                          <h4>Identification</h4>
-                          <div className="form-group">
-                              <label>Property Number <span className="text-red">*</span></label>
-                              <input className="form-control" value={formData.property_number} onChange={e => setFormData({...formData, property_number: e.target.value})} required />
-                          </div>
-                          <div className="form-group">
-                              <label>Asset Name <span className="text-red">*</span></label>
-                              <input className="form-control" value={formData.asset_name} onChange={e => setFormData({...formData, asset_name: e.target.value})} required />
-                          </div>
-                          <div className="form-group">
-                              <label>Description</label>
-                              <textarea className="form-control" rows="2" value={formData.description} onChange={e => setFormData({...formData, description: e.target.value})}></textarea>
-                          </div>
-                      </div>
-                      <div className="form-section">
-                          <h4>Classification</h4>
-                          <div className="form-group">
-                              <label>Classification <span className="text-red">*</span></label>
-                              <select className="form-control" value={formData.category_id || ''} onChange={e => setFormData({...formData, category_id: e.target.value})} required>
-                                <option value="">-- Select --</option>
-                                {options.categories.map(c => <option key={c.category_id} value={c.category_id}>{c.category_name}</option>)}
-                              </select>
-                          </div>
-                          <div className="form-group">
-                              <label>Supplier</label>
-                              <select className="form-control" value={formData.supplier_id} onChange={e => setFormData({...formData, supplier_id: e.target.value})}>
-                                <option value="">-- Select --</option>
-                                {options.suppliers.map(s => <option key={s.supplier_id} value={s.supplier_id}>{s.supplier_name}</option>)}
-                              </select>
-                          </div>
-                      </div>
-                      <div className="form-section">
-                          <h4>Acquisition</h4>
-                          <div className="form-group">
-                              <label>Date Acquired</label>
-                              <input type="date" className="form-control" value={formData.date_acquired} onChange={e => setFormData({...formData, date_acquired: e.target.value})} />
-                          </div>
-                          <div className="form-group">
-                              <label>Asset Value (PHP)</label>
-                              <input type="number" className="form-control" value={formData.asset_value} onChange={e => setFormData({...formData, asset_value: e.target.value})} />
-                          </div>
+              )}
+            </div>
+
+            <form onSubmit={handleSubmit} className="modal-body">
+              {formData.asset_id ? (
+                <div className="asset-form-grid">
+                  <div className="form-section">
+                    <h4>Identification</h4>
+                    <div className="form-group">
+                      <label>Property Number <span className="text-red">*</span></label>
+                      <input className="form-control" value={formData.property_number} onChange={(e) => setFormData((prev) => ({ ...prev, property_number: e.target.value }))} required />
+                    </div>
+                    <div className="form-group">
+                      <label>Classification <span className="text-red">*</span></label>
+                      <select className="form-control" value={formData.classification_id || ''} onChange={(e) => setFormData((prev) => ({ ...prev, classification_id: e.target.value, article_id: '', article_name: '', asset_name: '' }))} required>
+                        <option value="">-- Select --</option>
+                        {options.classifications.map((row) => (
+                          <option key={row.classification_id || row.category_id} value={row.classification_id || row.category_id}>
+                            {row.classification_name || row.category_name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="form-group">
+                      <label>Article <span className="text-red">*</span></label>
+                      <select className="form-control" value={formData.article_id || ''} onChange={(e) => updateArticleSelection(e.target.value)} disabled={!formData.classification_id} required>
+                        <option value="">{formData.classification_id ? '-- Select Article --' : '-- Select Classification First --'}</option>
+                        {currentArticleOptions.map((row) => <option key={row.article_id} value={row.article_id}>{row.article_name}</option>)}
+                      </select>
+                    </div>
+                    <div className="form-group">
+                      <label>Description <span className="text-red">*</span></label>
+                      <textarea
+                        className="form-control asset-description-textarea"
+                        rows="2"
+                        value={formData.description}
+                        onChange={(e) => {
+                          setFormData((prev) => ({ ...prev, description: e.target.value }));
+                          resizeTextarea(e.target);
+                        }}
+                        required
+                      ></textarea>
+                    </div>
+                    <div className="form-group">
+                      <label>Serial Number</label>
+                      <input
+                        className="form-control"
+                        value={formData.serial_number || ''}
+                        onChange={(e) => setFormData((prev) => ({ ...prev, serial_number: e.target.value, has_serial_number: e.target.value.trim() !== '' }))}
+                        placeholder="Enter serial number if available"
+                      />
+                    </div>
+                  </div>
+                  <div className="form-section">
+                    <h4>Source</h4>
+                    <div className="form-group">
+                      <label>Fund <span className="text-red">*</span></label>
+                      <select className="form-control" value={formData.fund_source || ''} onChange={(e) => setFormData((prev) => ({ ...prev, fund_source: e.target.value }))} required>
+                        <option value="">-- Select Fund --</option>
+                        {FUND_OPTIONS.map((row) => <option key={row.value} value={row.value}>{row.label}</option>)}
+                      </select>
+                    </div>
+                    <div className="form-group">
+                      <label>Supplier</label>
+                      <select className="form-control" value={formData.supplier_id} onChange={(e) => setFormData((prev) => ({ ...prev, supplier_id: e.target.value }))}>
+                        <option value="">-- Select --</option>
+                        {options.suppliers.map((row) => <option key={row.supplier_id} value={row.supplier_id}>{row.supplier_name}</option>)}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="form-section">
+                    <h4>Acquisition</h4>
+                    <div className="form-group">
+                      <label>Date Acquired <span className="text-red">*</span></label>
+                      <input type="date" className="form-control" value={formData.date_acquired} onChange={(e) => setFormData((prev) => ({ ...prev, date_acquired: e.target.value }))} required />
+                    </div>
+                    <div className="form-group">
+                      <label>Asset Value (PHP)</label>
+                      <input type="number" className="form-control" value={formData.asset_value} onChange={(e) => setFormData((prev) => ({ ...prev, asset_value: e.target.value }))} />
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="asset-batch-entry-card">
+                    <div className="asset-batch-entry-head">
+                      <div>
+                        <h4>Batch Item Details</h4>
+                        <p>Select the article, fund, and value for the next item in this delivery.</p>
                       </div>
                     </div>
-                  ) : (
-                    <>
-                      <div style={{ display: 'grid', gridTemplateColumns: '2fr 2fr 2fr 1fr 1fr', gap: '12px', marginBottom: '12px' }}>
-                        <div className="form-group">
-                          <label>Asset Name <span className="text-red">*</span></label>
-                          <input className="form-control" value={formData.asset_name} onChange={e => setFormData({...formData, asset_name: e.target.value})} />
-                        </div>
-                        <div className="form-group">
-                          <label>Description</label>
-                          <input className="form-control" value={formData.description} onChange={e => setFormData({...formData, description: e.target.value})} />
-                        </div>
-                        <div className="form-group">
-                          <label>Classification <span className="text-red">*</span></label>
-                          <select className="form-control" value={formData.category_id || ''} onChange={e => setFormData({...formData, category_id: e.target.value})}>
-                            <option value="">-- Select --</option>
-                            {options.categories.map(c => <option key={c.category_id} value={c.category_id}>{c.category_name}</option>)}
-                          </select>
-                        </div>
-                        <div className="form-group">
-                          <label>Quantity <span className="text-red">*</span></label>
-                          <input type="number" min="1" className="form-control" value={formData.quantity} onChange={e => setFormData({...formData, quantity: e.target.value})} />
-                        </div>
-                        <div className="form-group">
-                          <label>Asset Value <span className="text-red">*</span></label>
-                          <input type="number" className="form-control" value={formData.asset_value} onChange={e => setFormData({...formData, asset_value: e.target.value})} />
-                        </div>
-                      </div>
 
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: '12px', alignItems: 'end', marginBottom: '12px' }}>
-                        <div className="form-group">
-                          <label>Date Acquired</label>
-                          <input type="date" className="form-control" value={formData.date_acquired} onChange={e => setFormData({...formData, date_acquired: e.target.value})} />
-                        </div>
-                        <div className="form-group">
-                          <label>Property Prefix</label>
-                          <input className="form-control" value={formData.property_prefix || ''} onChange={e => setFormData({...formData, property_prefix: e.target.value})} />
-                        </div>
-                        <button type="button" className="btn btn-blue" onClick={handleAddItem}>
-                          {deliveryItems.length === 0 ? 'Add Item' : 'Add Another Item'}
-                        </button>
-                      </div>
-
-                      {deliveryItems.length > 0 && (
-                        <div className="table-wrapper" style={{ marginBottom: '10px' }}>
-                          <table className="custom-table">
-                            <thead>
-                              <tr>
-                                <th>Asset Name</th>
-                                <th>Description</th>
-                                <th>Classification</th>
-                                <th>Quantity</th>
-                                <th>Asset Value</th>
-                                <th>Action</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {deliveryItems.map((line, idx) => (
-                                <tr key={`${line.asset_name}-${idx}`}>
-                                  <td>{line.asset_name}</td>
-                                  <td>{line.description || '-'}</td>
-                                  <td>{getClassificationName(line.category_id)}</td>
-                                  <td>{line.quantity}</td>
-                                  <td>{line.asset_value}</td>
-                                  <td>
-                                    <button type="button" className="btn-icon btn-delete" onClick={() => removeDeliveryItem(idx)} title="Remove">
-                                      <i className="fas fa-trash"></i>
-                                    </button>
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
-                    </>
-                  )}
-                  
-                  <div className="modal-footer full-width">
-                      <button type="button" onClick={() => setModalOpen(false)} className="btn btn-gray">Cancel</button>
-                      <button type="submit" className="btn btn-green">{formData.asset_id ? 'Save Asset' : 'Save Delivery Items'}</button>
+                    <div className="asset-batch-line-grid">
+                    <div className="form-group">
+                      <label>Classification <span className="text-red">*</span></label>
+                      <select className="form-control" value={formData.classification_id || ''} onChange={(e) => setFormData((prev) => ({ ...prev, classification_id: e.target.value, article_id: '', article_name: '', asset_name: '' }))}>
+                        <option value="">-- Select --</option>
+                        {options.classifications.map((row) => (
+                          <option key={row.classification_id || row.category_id} value={row.classification_id || row.category_id}>
+                            {row.classification_name || row.category_name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="form-group">
+                      <label>Article <span className="text-red">*</span></label>
+                      <select className="form-control" value={formData.article_id || ''} onChange={(e) => updateArticleSelection(e.target.value, formData.classification_id)}>
+                        <option value="">{formData.classification_id ? '-- Select Article --' : '-- Select Article --'}</option>
+                        {currentArticleOptions.map((row) => <option key={row.article_id} value={row.article_id}>{formData.classification_id ? row.article_name : `${row.article_name} - ${row.classification_name || 'Unclassified'}`}</option>)}
+                      </select>
+                    </div>
+                    <div className="form-group">
+                      <label>Fund <span className="text-red">*</span></label>
+                      <select className="form-control" value={formData.fund_source || ''} onChange={(e) => setFormData((prev) => ({ ...prev, fund_source: e.target.value }))}>
+                        <option value="">-- Select Fund --</option>
+                        {FUND_OPTIONS.map((row) => <option key={row.value} value={row.value}>{row.label}</option>)}
+                      </select>
+                    </div>
+                    <div className="form-group">
+                      <label>Quantity <span className="text-red">*</span></label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        className="form-control"
+                        value={formData.quantity}
+                        onChange={(e) => handleQuantityChange(e.target.value)}
+                      />
+                    </div>
+                    <div className="form-group">
+                      <label>Asset Value <span className="text-red">*</span></label>
+                      <input type="number" className="form-control asset-value-input" value={formData.asset_value} onChange={(e) => setFormData((prev) => ({ ...prev, asset_value: e.target.value }))} />
+                    </div>
                   </div>
-                </form>
+
+                  <div className="asset-serial-toggle">
+                    <label className="asset-serial-checkbox">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(formData.has_serial_number)}
+                        onChange={(e) => setFormData((prev) => ({ ...prev, has_serial_number: e.target.checked }))}
+                      />
+                      <span>This asset has serial number</span>
+                    </label>
+                    <p>When checked, clicking Add Item will open a serial-number list based on the quantity.</p>
+                  </div>
+
+                  <div className="asset-batch-meta-grid">
+                    <div className="form-group">
+                      <label>Description <span className="text-red">*</span></label>
+                      <textarea
+                        className="form-control asset-description-textarea"
+                        rows="2"
+                        value={formData.description}
+                        onChange={(e) => {
+                          setFormData((prev) => ({ ...prev, description: e.target.value }));
+                          resizeTextarea(e.target);
+                        }}
+                        required
+                      ></textarea>
+                    </div>
+                    <div className="form-group">
+                      <label>Date Acquired <span className="text-red">*</span></label>
+                      <input type="date" className="form-control" value={formData.date_acquired} onChange={(e) => setFormData((prev) => ({ ...prev, date_acquired: e.target.value }))} required />
+                    </div>
+                    <div className="form-group">
+                      <label>Property Prefix</label>
+                      <input className="form-control" value={formData.property_prefix || ''} onChange={(e) => setFormData((prev) => ({ ...prev, property_prefix: e.target.value }))} />
+                    </div>
+                    <div className="asset-batch-action-group">
+                      <span className="asset-batch-action-spacer" aria-hidden="true">Action</span>
+                      <button type="button" className="btn btn-blue" onClick={handleAddItem}>{deliveryItems.length === 0 ? 'Add Item' : 'Add Another Item'}</button>
+                    </div>
+                  </div>
+                  </div>
+
+                  {deliveryItems.length > 0 && (
+                    <div className="table-wrapper asset-batch-items-table" style={{ marginBottom: '10px' }}>
+                      <table className="custom-table">
+                        <thead>
+                          <tr><th>Article</th><th>Description</th><th>Classification</th><th>Fund</th><th>Quantity</th><th>Serial Numbers</th><th>Asset Value</th><th>Action</th></tr>
+                        </thead>
+                        <tbody>
+                          {deliveryItems.map((line, idx) => (
+                            <tr key={`${line.article_id}-${idx}`}>
+                              <td>{line.article_name}</td>
+                              <td>{line.description || '-'}</td>
+                              <td>{getClassificationName(line.classification_id)}</td>
+                              <td>{getFundLabel(line.fund_source)}</td>
+                              <td>{line.quantity}</td>
+                              <td>{line.has_serial_number ? (line.serial_numbers || []).join(', ') : '-'}</td>
+                              <td>{line.asset_value}</td>
+                              <td>
+                                <button type="button" className="btn-icon btn-delete" onClick={() => removeDeliveryItem(idx)} title="Remove"><i className="fas fa-trash"></i></button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </>
+              )}
+
+              <div className="modal-footer full-width">
+                <button type="button" onClick={() => setModalOpen(false)} className="btn btn-gray">Cancel</button>
+                <button type="submit" className="btn btn-green">{formData.asset_id ? 'Save Asset' : 'Save Delivery Items'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {serialEntry.open && (
+        <div className="modal-overlay asset-serial-overlay" onClick={closeSerialEntry}>
+          <div className="modal-card asset-serial-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Enter Serial Numbers</h3>
+              <button onClick={closeSerialEntry} className="close-btn">&times;</button>
             </div>
+            <div className="modal-body">
+              <p className="asset-serial-helper">
+                Enter one serial number for each <strong>{serialEntry.line?.article_name || 'asset'}</strong>.
+              </p>
+              <div className="asset-serial-list">
+                {serialEntry.values.map((value, index) => (
+                  <div className="form-group" key={`serial-${index}`}>
+                    <label>Serial Number {index + 1}</label>
+                    <input
+                      className="form-control"
+                      value={value}
+                      onChange={(e) => handleSerialValueChange(index, e.target.value)}
+                      placeholder={`Enter serial number ${index + 1}`}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button type="button" onClick={closeSerialEntry} className="btn btn-gray">Cancel</button>
+              <button type="button" onClick={confirmSerialEntry} className="btn btn-blue">Save Serial Numbers</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {viewAsset && (
+        <div className="modal-overlay" onClick={closeViewModal}>
+          <div className="modal-card asset-view-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>View Asset</h3>
+              <button onClick={closeViewModal} className="close-btn">&times;</button>
+            </div>
+            <div className="modal-body">
+              <div className="asset-view-grid">
+                <div className="asset-view-item">
+                  <span className="asset-view-label">Property Number</span>
+                  <strong>{viewAsset.property_number || '-'}</strong>
+                </div>
+                <div className="asset-view-item">
+                  <span className="asset-view-label">Article</span>
+                  <strong>{getAssetDisplayName(viewAsset)}</strong>
+                </div>
+                <div className="asset-view-item">
+                  <span className="asset-view-label">Classification</span>
+                  <strong>{viewAsset.classification_name || getClassificationName(viewAsset.classification_id) || '-'}</strong>
+                </div>
+                <div className="asset-view-item">
+                  <span className="asset-view-label">Fund</span>
+                  <strong>{getFundLabel(viewAsset.fund_source)}</strong>
+                </div>
+                <div className="asset-view-item">
+                  <span className="asset-view-label">Asset Value</span>
+                  <strong>{formatAssetValue(viewAsset.asset_value)}</strong>
+                </div>
+                <div className="asset-view-item">
+                  <span className="asset-view-label">Date Acquired</span>
+                  <strong>{viewAsset.date_acquired || '-'}</strong>
+                </div>
+                <div className="asset-view-item">
+                  <span className="asset-view-label">Supplier</span>
+                  <strong>{viewAsset.supplier_name || '-'}</strong>
+                </div>
+                <div className="asset-view-item">
+                  <span className="asset-view-label">Serial Number</span>
+                  <strong>{viewAsset.serial_number || viewAsset.serial_no || '-'}</strong>
+                </div>
+                <div className="asset-view-item">
+                  <span className="asset-view-label">Status</span>
+                  <strong><span className={`badge ${getStatusMeta(viewAsset.status_id).className}`}>{getStatusMeta(viewAsset.status_id).label}</span></strong>
+                </div>
+                <div className="asset-view-item">
+                  <span className="asset-view-label">Condition</span>
+                  <strong>{viewAsset.condition_label || 'New'}</strong>
+                </div>
+                <div className="asset-view-item asset-view-item-wide">
+                  <span className="asset-view-label">Description</span>
+                  <div className="asset-view-copy">{viewAsset.description || '-'}</div>
+                </div>
+                <div className="asset-view-item asset-view-item-wide">
+                  <span className="asset-view-label">QR Code String</span>
+                  <div className="asset-view-copy">{viewAsset.qr_code_string || `BISU-${viewAsset.property_number || ''}`}</div>
+                </div>
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button type="button" onClick={closeViewModal} className="btn btn-gray">Close</button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -461,34 +835,19 @@ const Assets = () => {
             <div className="modal-body">
               <div className="qr-meta">
                 <p><strong>Property Number:</strong> {qrAsset.property_number || '-'}</p>
-                <p><strong>Asset Name:</strong> {qrAsset.asset_name || '-'}</p>
+                <p><strong>Article:</strong> {getAssetDisplayName(qrAsset)}</p>
                 <p><strong>QR String:</strong> {qrValue || '-'}</p>
               </div>
-
               {!qrLoadError && qrImageUrl ? (
                 <div className="qr-preview-wrap">
-                  <img
-                    src={qrImageUrl}
-                    alt={`QR Code for ${qrAsset.property_number || 'asset'}`}
-                    className="qr-preview-image"
-                    onError={() => setQrLoadError(true)}
-                  />
+                  <img src={qrImageUrl} alt={`QR Code for ${qrAsset.property_number || 'asset'}`} className="qr-preview-image" onError={() => setQrLoadError(true)} />
                 </div>
               ) : (
-                <div className="qr-fallback">
-                  Unable to load QR image. Use this code: <strong>{qrValue}</strong>
-                </div>
+                <div className="qr-fallback">Unable to load QR image. Use this code: <strong>{qrValue}</strong></div>
               )}
             </div>
             <div className="modal-footer">
-              <a
-                className="btn btn-blue"
-                href={qrImageUrl}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Open QR Image
-              </a>
+              <a className="btn btn-blue" href={qrImageUrl} target="_blank" rel="noreferrer">Open QR Image</a>
               <button type="button" onClick={closeQrModal} className="btn btn-gray">Close</button>
             </div>
           </div>

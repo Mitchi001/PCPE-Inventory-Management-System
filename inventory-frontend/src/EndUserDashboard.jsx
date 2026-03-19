@@ -310,7 +310,6 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
       asset.classification_name,
       asset.remarks,
       asset.accountability_reference_number,
-      asset.category_name,
       asset.supplier_name
     ]
       .filter(Boolean)
@@ -565,7 +564,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
       doc.reference_type,
       doc.remarks,
       doc.issued_by_name,
-      ...doc.assets.flatMap((asset) => [asset.asset_name, asset.property_number, asset.description, asset.category_name])
+      ...doc.assets.flatMap((asset) => [asset.asset_name, asset.property_number, asset.description, asset.classification_name || asset.category_name])
     ]
       .filter(Boolean)
       .join(' ')
@@ -768,7 +767,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
                     <thead>
                       <tr>
                         <th>Property No.</th>
-                        <th>Item Name</th>
+                          <th>Article</th>
                         <th>Condition</th>
                         <th>Status</th>
                       </tr>
@@ -1069,8 +1068,8 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
           <div className="modal-card enduser-request-modal enduser-asset-request-modal" onClick={(event) => event.stopPropagation()}>
             <div className="modal-header">
               <div>
-                <h3>Asset Request</h3>
-                <p className="enduser-request-modal-subtitle">{selectedAsset.asset_name || 'Asset'} · {selectedAsset.property_number || '-'}</p>
+                  <h3>Asset Request</h3>
+                  <p className="enduser-request-modal-subtitle">{selectedAsset.asset_name || 'Article'} · {selectedAsset.property_number || '-'}</p>
               </div>
               <button onClick={closeAssetRequestModal} className="close-btn">&times;</button>
             </div>

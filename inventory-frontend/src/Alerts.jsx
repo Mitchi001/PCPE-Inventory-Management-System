@@ -120,7 +120,7 @@ const sanitizeTriggeredRules = (rules, missingCountDue) =>
   });
 
 const hasDisplayValue = (value) => value !== null && value !== undefined && String(value).trim() !== '';
-const normalizeCategoryKey = (value) => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+const normalizeClassificationKey = (value) => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
 
 const getUsefulLifeProgressMetrics = (item) => {
   const usefulLifeYears = Math.max(1, Number(item?.useful_life_years || 5));
@@ -255,7 +255,7 @@ const Alerts = ({ userType }) => {
   const [activeTab, setActiveTab] = useState('assets');
   const [assetSearch, setAssetSearch] = useState('');
   const [urgencyFilter, setUrgencyFilter] = useState('all');
-  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [classificationFilter, setClassificationFilter] = useState('all');
   const [selectedAssetId, setSelectedAssetId] = useState(null);
   const [physicalCountFrequency, setPhysicalCountFrequency] = useState('Annual');
 
@@ -293,11 +293,11 @@ const Alerts = ({ userType }) => {
     return () => clearInterval(timer);
   }, [canManage]);
 
-  const categories = useMemo(() => {
+  const classifications = useMemo(() => {
     const unique = new Map();
     assets.forEach((item) => {
-      const label = String(item?.category_name || '').trim();
-      const key = normalizeCategoryKey(label);
+      const label = String(item?.classification_name || item?.category_name || '').trim();
+      const key = normalizeClassificationKey(label);
       if (key && !unique.has(key)) {
         unique.set(key, label);
       }
@@ -344,21 +344,21 @@ const Alerts = ({ userType }) => {
     const q = assetSearch.trim().toLowerCase();
     return normalizedAssets.filter((item) => {
       const isUrgencyMatch = urgencyFilter === 'all' || item.urgency === urgencyFilter;
-      const cat = normalizeCategoryKey(item?.category_name);
-      const isCategoryMatch = categoryFilter === 'all' || cat === categoryFilter;
+      const classification = normalizeClassificationKey(item?.classification_name || item?.category_name);
+      const isClassificationMatch = classificationFilter === 'all' || classification === classificationFilter;
       const searchable = `${item.asset_name || ''} ${item.property_number || ''} ${item.classification_name || ''} ${item.category_name || ''}`.toLowerCase();
       const isSearchMatch = q.length === 0 || searchable.includes(q);
-      return isUrgencyMatch && isCategoryMatch && isSearchMatch;
+      return isUrgencyMatch && isClassificationMatch && isSearchMatch;
     });
-  }, [normalizedAssets, assetSearch, urgencyFilter, categoryFilter]);
+  }, [normalizedAssets, assetSearch, urgencyFilter, classificationFilter]);
 
   useEffect(() => {
-    if (categoryFilter === 'all') return;
-    const existsInOptions = categories.some((category) => category.value === categoryFilter);
+    if (classificationFilter === 'all') return;
+    const existsInOptions = classifications.some((classification) => classification.value === classificationFilter);
     if (!existsInOptions) {
-      setCategoryFilter('all');
+      setClassificationFilter('all');
     }
-  }, [categories, categoryFilter]);
+  }, [classifications, classificationFilter]);
 
   const lifeExtensions = useMemo(
     () => normalizedAssets.filter((item) => item.urgency === 'warning'),
@@ -512,10 +512,10 @@ const Alerts = ({ userType }) => {
                       <option value="critical">Critical</option>
                       <option value="overdue">Overdue</option>
                     </select>
-                    <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
-                      <option value="all">All Categories</option>
-                      {categories.map((category) => (
-                        <option key={category.value} value={category.value}>{category.label}</option>
+                    <select value={classificationFilter} onChange={(e) => setClassificationFilter(e.target.value)}>
+                      <option value="all">All Classifications</option>
+                      {classifications.map((classification) => (
+                        <option key={classification.value} value={classification.value}>{classification.label}</option>
                       ))}
                     </select>
                   </div>

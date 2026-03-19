@@ -8,12 +8,13 @@ const DataManagement = () => {
     department: [],
     office: [],
     category: [],
+    article: [],
     supplier: [],
     technician: [],
     user: []
   });
   
-  const [categories, setCategories] = useState([]); // Specifically for the dropdown
+  const [classifications, setClassifications] = useState([]);
   
   // Modal State
   const [modalOpen, setModalOpen] = useState(false);
@@ -22,8 +23,8 @@ const DataManagement = () => {
   const [feedback, setFeedback] = useState({ text: '', type: '' });
   const [newItem, setNewItem] = useState({
     name: '',
-    category_code: '',
-    category_id: '',
+    classification_code: '',
+    classification_id: '',
     department_id: '',
     department_head: '',
     department_head_display: '',
@@ -42,7 +43,7 @@ const DataManagement = () => {
   }, []);
 
   const refreshAllData = async (useCache = true) => {
-    const types = ['department', 'office', 'category', 'supplier', 'technician', 'user'];
+    const types = ['department', 'office', 'category', 'article', 'supplier', 'technician', 'user'];
     const requester = useCache ? getCachedApi : axios.get;
     const results = await Promise.all(
       types.map(async (type) => {
@@ -61,8 +62,7 @@ const DataManagement = () => {
 
     setData(newData);
     
-    // Also set categories for dropdown usage
-    if (newData.category) setCategories(newData.category);
+    if (newData.category) setClassifications(newData.category);
   };
 
   const showFeedback = (text, type = 'success') => {
@@ -78,8 +78,8 @@ const DataManagement = () => {
     setEditingId(null);
     setNewItem({
       name: '',
-      category_code: '',
-      category_id: '',
+      classification_code: '',
+      classification_id: '',
       department_id: '',
       department_head: '',
       department_head_display: '',
@@ -113,8 +113,8 @@ const DataManagement = () => {
       setEditingId(item.department_id);
       setNewItem({
         name: item.department_name || '',
-        category_code: '',
-        category_id: '',
+        classification_code: '',
+        classification_id: '',
         department_id: '',
         department_head: item.department_head || '',
         department_head_display: getUserDisplay(item.department_head, item.first_name, item.last_name),
@@ -128,8 +128,8 @@ const DataManagement = () => {
       setEditingId(item.office_id);
       setNewItem({
         name: item.office_name || '',
-        category_code: '',
-        category_id: '',
+        classification_code: '',
+        classification_id: '',
         department_id: item.department_id || '',
         department_head: '',
         department_head_display: '',
@@ -142,9 +142,24 @@ const DataManagement = () => {
     } else if (type === 'category') {
       setEditingId(item.category_id);
       setNewItem({
-        name: item.category_name || '',
-        category_code: item.category_code || '',
-        category_id: '',
+        name: item.classification_name || item.category_name || '',
+        classification_code: item.classification_code || item.category_code || '',
+        classification_id: '',
+        department_id: '',
+        department_head: '',
+        department_head_display: '',
+        head_of_office: '',
+        head_of_office_display: '',
+        standard_useful_life: item.standard_useful_life_years || '',
+        address: '',
+        contact_number: ''
+      });
+    } else if (type === 'article') {
+      setEditingId(item.article_id);
+      setNewItem({
+        name: item.article_name || '',
+        classification_code: '',
+        classification_id: item.classification_id || '',
         department_id: '',
         department_head: '',
         department_head_display: '',
@@ -158,8 +173,8 @@ const DataManagement = () => {
       setEditingId(item.supplier_id);
       setNewItem({
         name: item.supplier_name || '',
-        category_code: '',
-        category_id: '',
+        classification_code: '',
+        classification_id: '',
         department_id: '',
         department_head: '',
         department_head_display: '',
@@ -173,8 +188,8 @@ const DataManagement = () => {
       setEditingId(item.technician_id);
       setNewItem({
         name: item.technician_name || '',
-        category_code: '',
-        category_id: '',
+        classification_code: '',
+        classification_id: '',
         department_id: '',
         department_head: '',
         department_head_display: '',
@@ -192,6 +207,10 @@ const DataManagement = () => {
   const handleSave = async (e) => {
     e.preventDefault();
     if(!newItem.name) return;
+    if(activeType === 'article' && !newItem.classification_id) {
+      showFeedback('Classification is required for an article.', 'error');
+      return;
+    }
 
     try {
       await axios.post(API_URL, { 
@@ -199,11 +218,14 @@ const DataManagement = () => {
         type: activeType, 
         id: editingId,
         name: newItem.name, 
-        category_code: newItem.category_code,
-        category_id: newItem.category_id,
+        classification_code: newItem.classification_code,
+        classification_id: newItem.classification_id,
+        category_code: newItem.classification_code,
+        category_id: newItem.classification_id,
         department_id: newItem.department_id,
         department_head: newItem.department_head,
         head_of_office: newItem.head_of_office,
+        standard_useful_life_years: newItem.standard_useful_life,
         standard_useful_life: newItem.standard_useful_life,
         address: newItem.address,
         contact_number: newItem.contact_number
@@ -299,15 +321,41 @@ const DataManagement = () => {
             </div>
             <div className="dm-scroll-area">
                 <table className="dm-table">
-                    <thead><tr><th>Classification</th><th>Code</th><th>Action</th></tr></thead>
+                    <thead><tr><th>Classification</th><th>Code</th><th>Useful Life</th><th>Action</th></tr></thead>
                     <tbody>
                         {data.category.map(item => (
-                            <tr key={item.category_id}>
-                                <td>{item.category_name}</td>
-                                <td>{item.category_code || '-'}</td>
+                            <tr key={item.classification_id || item.category_id}>
+                                <td>{item.classification_name || item.category_name}</td>
+                                <td>{item.classification_code || item.category_code || '-'}</td>
+                                <td>{item.standard_useful_life_years ? `${item.standard_useful_life_years} yrs` : '-'}</td>
                                 <td>
                                     <button className="btn-action-icon edit" onClick={() => openEditModal('category', item)}><i className="fas fa-edit"></i></button>
-                                    <button className="btn-action-icon delete" onClick={() => handleDelete(item.category_id, 'category')}><i className="fas fa-trash"></i></button>
+                                    <button className="btn-action-icon delete" onClick={() => handleDelete(item.classification_id || item.category_id, 'category')}><i className="fas fa-trash"></i></button>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {/* 4. REGISTERED SUPPLIERS */}
+        <div className="dm-card">
+            <div className="dm-header">
+                <h3>Articles</h3>
+                <button className="btn-add-mini" onClick={() => openAddModal('article')}>+ Add</button>
+            </div>
+            <div className="dm-scroll-area">
+                <table className="dm-table">
+                    <thead><tr><th>Article</th><th>Classification</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {data.article.map(item => (
+                            <tr key={item.article_id}>
+                                <td>{item.article_name}</td>
+                                <td>{item.classification_name || '-'}</td>
+                                <td>
+                                    <button className="btn-action-icon edit" onClick={() => openEditModal('article', item)}><i className="fas fa-edit"></i></button>
+                                    <button className="btn-action-icon delete" onClick={() => handleDelete(item.article_id, 'article')}><i className="fas fa-trash"></i></button>
                                 </td>
                             </tr>
                         ))}
@@ -381,11 +429,11 @@ const DataManagement = () => {
                 <form onSubmit={handleSave} className="modal-body">
                     
                     <div className="form-group">
-                        <label>{activeType === 'category' ? 'Classification Name' : 'Name'} <span className="text-red">*</span></label>
+                        <label>{activeType === 'category' ? 'Classification Name' : activeType === 'article' ? 'Article Name' : 'Name'} <span className="text-red">*</span></label>
                         <input 
                             type="text" 
                             className="form-control" 
-                            placeholder={activeType === 'category' ? 'Enter classification name...' : `Enter ${activeType} name...`} 
+                            placeholder={activeType === 'category' ? 'Enter classification name...' : activeType === 'article' ? 'Enter article name...' : `Enter ${activeType} name...`} 
                             value={newItem.name} 
                             onChange={e => setNewItem({...newItem, name: e.target.value})} 
                             required 
@@ -394,15 +442,46 @@ const DataManagement = () => {
                     </div>
 
                     {activeType === 'category' && (
+                        <>
+                            <div className="form-group">
+                                <label>Classification Code</label>
+                                <input
+                                    type="text"
+                                    className="form-control"
+                                    placeholder="e.g. ICT"
+                                    value={newItem.classification_code}
+                                    onChange={e => setNewItem({...newItem, classification_code: e.target.value})}
+                                />
+                            </div>
+                            <div className="form-group">
+                                <label>Standard Useful Life (Years)</label>
+                                <input
+                                    type="number"
+                                    className="form-control"
+                                    min="1"
+                                    value={newItem.standard_useful_life}
+                                    onChange={e => setNewItem({...newItem, standard_useful_life: e.target.value})}
+                                />
+                            </div>
+                        </>
+                    )}
+
+                    {activeType === 'article' && (
                         <div className="form-group">
-                            <label>Classification Code</label>
-                            <input
-                                type="text"
+                            <label>Classification <span className="text-red">*</span></label>
+                            <select
                                 className="form-control"
-                                placeholder="e.g. ICT"
-                                value={newItem.category_code}
-                                onChange={e => setNewItem({...newItem, category_code: e.target.value})}
-                            />
+                                value={newItem.classification_id}
+                                onChange={e => setNewItem({...newItem, classification_id: e.target.value})}
+                                required
+                            >
+                                <option value="">-- Select Classification --</option>
+                                {classifications.map(item => (
+                                    <option key={item.classification_id || item.category_id} value={item.classification_id || item.category_id}>
+                                        {item.classification_name || item.category_name}
+                                    </option>
+                                ))}
+                            </select>
                         </div>
                     )}
 
