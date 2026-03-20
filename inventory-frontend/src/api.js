@@ -1,6 +1,13 @@
 import axios from 'axios';
 
-export const LARAVEL_API_BASE_URL = 'http://localhost:8000/api';
+const defaultApiHost =
+  typeof window !== 'undefined' && window.location.hostname
+    ? window.location.hostname
+    : 'localhost';
+
+export const LARAVEL_API_BASE_URL = (
+  import.meta.env.VITE_LARAVEL_API_BASE_URL || `http://${defaultApiHost}:8000/api`
+).replace(/\/+$/, '');
 
 export const LARAVEL_API_URLS = {
   auth: `${LARAVEL_API_BASE_URL}/auth`,
