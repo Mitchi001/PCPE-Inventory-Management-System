@@ -13,6 +13,7 @@ import AuditLogs from './AuditLogs';
 import Messages from './Messages';
 import Alerts from './Alerts';
 import Maintenance from './Maintenance';
+import PropertyTags from './PropertyTags';
 import Login from './Login';
 import { LARAVEL_API_URLS, getCachedApi, prefetchApi } from './api';
 import './App.css';
@@ -26,7 +27,8 @@ const KEEP_MOUNTED_PAGES = new Set([
   'admin',
   'reports',
   'auditlogs',
-  'settings'
+  'settings',
+  'propertytags'
 ]);
 
 const safeDate = (value) => {
@@ -799,6 +801,11 @@ function App() {
                   </button>
                 </li>
                 <li>
+                  <button className={currentPage === 'propertytags' ? 'active' : ''} onClick={() => setCurrentPage('propertytags')} title="Property Tags">
+                    <i className="fas fa-tags"></i> <span className="nav-text">Property Tags</span>
+                  </button>
+                </li>
+                <li>
                   <button className={currentPage === 'admin' ? 'active' : ''} onClick={() => setCurrentPage('admin')} title="Users Management">
                     <i className="fas fa-users-cog"></i> <span className="nav-text">Users Management</span>
                   </button>
@@ -826,6 +833,11 @@ function App() {
                 <li>
                   <button className={currentPage === 'messages' ? 'active' : ''} onClick={() => setCurrentPage('messages')} title="Messages">
                     <i className="fas fa-comments"></i> <span className="nav-text">Messages</span>
+                  </button>
+                </li>
+                <li>
+                  <button className={currentPage === 'propertytags' ? 'active' : ''} onClick={() => setCurrentPage('propertytags')} title="Property Tags">
+                    <i className="fas fa-tags"></i> <span className="nav-text">Property Tags</span>
                   </button>
                 </li>
                 <li>
@@ -897,6 +909,11 @@ function App() {
           )}
           {currentPage === 'messages' && <Messages onUnreadChange={setUnreadMessageCount} />}
           {currentPage === 'alerts' && <Alerts userType={userInfo.user_type} />}
+          {visitedPages.has('propertytags') && (
+            <div style={{ display: currentPage === 'propertytags' ? 'block' : 'none' }}>
+              <PropertyTags />
+            </div>
+          )}
           {visitedPages.has('settings') && (
             <div style={{ display: currentPage === 'settings' ? 'block' : 'none' }}>
               <Settings onProfileUpdate={handleProfileUpdate} userInfo={userInfo} />
