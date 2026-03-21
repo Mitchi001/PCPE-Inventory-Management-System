@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
+import { canManageSystemSettings } from './access';
 
 const defaultSystemSettings = {
   default_useful_life_years: 5,
@@ -59,8 +60,8 @@ const Settings = ({ onProfileUpdate, userInfo }) => {
   const API_URL = LARAVEL_API_URLS.settings;
 
   const isAdmin = useMemo(() => {
-    const immediateRoleMatch = userInfo?.user_type === 'Admin' || Number(userInfo?.user_type_id) === 1;
-    const loadedRoleMatch = userData.user_type === 'Admin' || Number(userData.user_type_id) === 1;
+    const immediateRoleMatch = canManageSystemSettings(userInfo?.user_type || '');
+    const loadedRoleMatch = canManageSystemSettings(userData.user_type || '');
 
     return immediateRoleMatch || loadedRoleMatch;
   }, [userInfo, userData]);

@@ -21,6 +21,8 @@ export const LARAVEL_API_URLS = {
   messages: `${LARAVEL_API_BASE_URL}/messages`,
   reports: `${LARAVEL_API_BASE_URL}/reports`,
   alerts: `${LARAVEL_API_BASE_URL}/alerts`,
+  inventorySessions: `${LARAVEL_API_BASE_URL}/inventory-sessions`,
+  inventoryCounts: `${LARAVEL_API_BASE_URL}/inventory-counts`,
 };
 
 const DEFAULT_CACHE_TTL_MS = 30000;

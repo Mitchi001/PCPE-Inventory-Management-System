@@ -1,0 +1,174 @@
+import { useEffect, useState } from 'react';
+
+const STATUS_TONES = {
+  active: 'blue',
+  ongoing: 'blue',
+  completed: 'green',
+  valid: 'green',
+  approved: 'green',
+  confirmed: 'green',
+  open: 'yellow',
+  pending: 'yellow',
+  needs: 'yellow',
+  review: 'yellow',
+  reinspection: 'yellow',
+  recheck: 'yellow',
+  discrepancy: 'red',
+  rejected: 'red',
+  mismatch: 'red',
+  missing: 'red'
+};
+
+export const formatDate = (value) => {
+  if (!value) return '-';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleDateString();
+};
+
+export const formatDateTime = (value) => {
+  if (!value) return '-';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '-' : date.toLocaleString();
+};
+
+export const getStatusTone = (label = '', fallback = 'blue') => {
+  const normalized = String(label).trim().toLowerCase();
+  const match = Object.entries(STATUS_TONES).find(([key]) => normalized.includes(key));
+  return match ? match[1] : fallback;
+};
+
+export const usePageReady = (delay = 320) => {
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setLoading(false), delay);
+    return () => window.clearTimeout(timer);
+  }, [delay]);
+
+  return loading;
+};
+
+export const usePanelToast = () => {
+  const [toast, setToast] = useState(null);
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = window.setTimeout(() => setToast(null), 2600);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  return {
+    toast,
+    showToast: (message, type = 'success') => {
+      setToast({ id: Date.now(), message, type });
+    },
+    clearToast: () => setToast(null)
+  };
+};
+
+export const InventoryPageHeader = ({ icon, title, subtitle, actions }) => (
+  <div className="dashboard-header-main custodian-page-header inventory-role-header">
+    <div>
+      <h1 className="dashboard-title">
+        {icon ? <i className={icon}></i> : null} {title}
+      </h1>
+      <p className="dashboard-subtitle">{subtitle}</p>
+    </div>
+    {actions ? <div className="inventory-header-actions">{actions}</div> : null}
+  </div>
+);
+
+export const InventorySummaryCards = ({ cards }) => (
+  <div className="custodian-kpi-grid inventory-role-kpi-grid">
+    {cards.map((card) => (
+      <div className="custodian-kpi-card inventory-kpi-card" key={card.key}>
+        <div className="custodian-kpi-head">
+          <div>
+            <p>{card.title}</p>
+            <h3 className={`inventory-kpi-value ${String(card.value).length > 12 ? 'compact' : ''}`}>{card.value}</h3>
+            {card.caption ? <span className="inventory-kpi-caption">{card.caption}</span> : null}
+          </div>
+          <span className={`custodian-kpi-icon ${card.tone}`}>
+            <i className={card.icon}></i>
+          </span>
+        </div>
+        <div className="custodian-kpi-track">
+          <span className={`custodian-kpi-fill ${card.tone}`} style={{ width: `${Math.min(100, Math.max(20, Number(card.percent || 40)))}%` }}></span>
+        </div>
+      </div>
+    ))}
+  </div>
+);
+
+export const InventoryStatusBadge = ({ label, tone }) => (
+  <span className={`inventory-status-badge ${tone || getStatusTone(label)}`}>{label}</span>
+);
+
+export const InventoryToast = ({ toast }) =>
+  toast ? (
+    <div className={`toast-notification ${toast.type === 'error' ? 'toast-error' : 'toast-success'}`}>
+      <i className={`fas ${toast.type === 'error' ? 'fa-exclamation-circle' : 'fa-check-circle'}`}></i>
+      <span>{toast.message}</span>
+    </div>
+  ) : null;
+
+export const InventoryConfirmModal = ({
+  open,
+  title,
+  message,
+  confirmLabel,
+  confirmTone = 'btn-blue',
+  onConfirm,
+  onClose
+}) => {
+  if (!open) return null;
+
+  return (
+    <div className="modal-overlay confirm-overlay" onClick={onClose}>
+      <div className="modal-card confirm-modal inventory-confirm-modal" onClick={(event) => event.stopPropagation()}>
+        <div className="modal-header">
+          <h3>{title}</h3>
+          <button type="button" className="close-btn" onClick={onClose}>
+            <i className="fas fa-times"></i>
+          </button>
+        </div>
+        <div className="modal-body">
+          <p className="confirm-modal-message">{message}</p>
+        </div>
+        <div className="modal-footer inventory-modal-actions">
+          <button type="button" className="btn btn-gray" onClick={onClose}>Cancel</button>
+          <button type="button" className={`btn ${confirmTone}`} onClick={onConfirm}>{confirmLabel}</button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const InventoryEmptyState = ({ icon, title, description }) => (
+  <div className="inventory-empty-state">
+    <span className="inventory-empty-icon">
+      <i className={icon}></i>
+    </span>
+    <h3>{title}</h3>
+    <p>{description}</p>
+  </div>
+);
+
+export const InventoryNotificationList = ({ items, emptyText = 'No notifications available.' }) => (
+  <div className="inventory-notification-list">
+    {items.length > 0 ? (
+      items.map((item) => (
+        <div className="inventory-notification-card" key={item.id}>
+          <div className="inventory-notification-head">
+            <strong>{item.title}</strong>
+            <InventoryStatusBadge label={item.tone === 'green' ? 'Completed' : item.tone === 'red' ? 'Needs Review' : item.tone === 'yellow' ? 'Pending' : 'Active'} tone={item.tone} />
+          </div>
+          <p>{item.body}</p>
+          <small>{formatDateTime(item.date)}</small>
+        </div>
+      ))
+    ) : (
+      <div className="inventory-table-state">{emptyText}</div>
+    )}
+  </div>
+);

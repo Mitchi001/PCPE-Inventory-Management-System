@@ -14,8 +14,22 @@ import Messages from './Messages';
 import Alerts from './Alerts';
 import Maintenance from './Maintenance';
 import PropertyTags from './PropertyTags';
+import InventorySessions from './InventorySessions';
+import ClerkDashboard from './ClerkDashboard';
+import ClerkInventorySessions from './ClerkInventorySessions';
+import InspectorDashboard from './InspectorDashboard';
+import PhysicalCount from './PhysicalCount';
+import ScannedAssets from './ScannedAssets';
+import DiscrepancyPreview from './DiscrepancyPreview';
+import PhysicalCountReview from './PhysicalCountReview';
+import DiscrepancyValidation from './DiscrepancyValidation';
+import ConditionVerification from './ConditionVerification';
+import DisposalVerification from './DisposalVerification';
+import InspectorReports from './InspectorReports';
+import InventoryRoleNotifications from './InventoryRoleNotifications';
 import Login from './Login';
 import { LARAVEL_API_URLS, getCachedApi, prefetchApi } from './api';
+import { canAccessStaffPage, canManageDataManagement, canManageUsers, canViewAuditLogs, getStaffNavItems } from './access';
 import './App.css';
 
 const KEEP_MOUNTED_PAGES = new Set([
@@ -24,11 +38,21 @@ const KEEP_MOUNTED_PAGES = new Set([
   'assets',
   'endusers',
   'datamanagement',
-  'admin',
+  'users',
   'reports',
   'auditlogs',
   'settings',
-  'propertytags'
+  'propertytags',
+  'inventorySessions',
+  'clerkInventorySessions',
+  'physicalCount',
+  'scannedAssets',
+  'discrepancyPreview',
+  'physicalCountReview',
+  'discrepancyValidation',
+  'conditionVerification',
+  'disposalVerification',
+  'notifications'
 ]);
 
 const safeDate = (value) => {
@@ -63,6 +87,7 @@ const getNotificationSeenStorageKey = (userId) => `seenNotifications:${userId}`;
 function App() {
   const [currentPage, setCurrentPage] = useState('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [navGroupState, setNavGroupState] = useState({});
   const [authenticated, setAuthenticated] = useState(false);
   const [loading, setLoading] = useState(true);
   const [visitedPages, setVisitedPages] = useState(() => new Set(['dashboard']));
@@ -83,13 +108,37 @@ function App() {
 
   const API_URL = LARAVEL_API_URLS.settings;
   const AUTH_API_URL = LARAVEL_API_URLS.auth;
-  const isAdmin = userInfo.user_type === 'Admin';
-  const isPropertyCustodian = userInfo.user_type === 'Property Custodian';
-  const canManageDataManagement = isAdmin || isPropertyCustodian;
+  const isClerkInventory = userInfo.user_type === 'Clerk Inventory';
+  const isInspector = userInfo.user_type === 'Inspector';
+  const canViewMaintenanceLogs = ['Admin', 'Property Custodian', 'End User'].includes(userInfo.user_type);
+  const canManageData = canManageDataManagement(userInfo.user_type);
+  const canManageUserRecords = canManageUsers(userInfo.user_type);
+  const canOpenAuditLogs = canViewAuditLogs(userInfo.user_type);
+  const staffNavItems = getStaffNavItems(userInfo.user_type);
+  const showSettingsInSidebar = !(isClerkInventory || isInspector);
   const fullName = `${userInfo.first_name || ''} ${userInfo.last_name || ''}`.trim() || userInfo.username || 'User';
   const roleLabel = userInfo.user_type || 'User';
   const notificationStorageKey = userInfo?.user_id ? getNotificationSeenStorageKey(userInfo.user_id) : '';
   const unreadNotificationCount = notificationItems.filter((item) => !seenNotificationIds.includes(item.id)).length;
+  const isNavItemActive = (item) => item.page === currentPage || (Array.isArray(item.children) && item.children.some((child) => isNavItemActive(child)));
+  const isNavGroupOpen = (item) => {
+    if (!Array.isArray(item.children)) return false;
+    if (typeof navGroupState[item.page] === 'boolean') {
+      return navGroupState[item.page];
+    }
+    return isNavItemActive(item);
+  };
+  const toggleNavGroup = (item) => {
+    if (!Array.isArray(item.children)) return;
+    if (sidebarCollapsed) {
+      setCurrentPage(item.children[0]?.page || 'dashboard');
+      return;
+    }
+    setNavGroupState((prev) => ({
+      ...prev,
+      [item.page]: !isNavGroupOpen(item)
+    }));
+  };
 
   useEffect(() => {
     if (!notificationOpen) return undefined;
@@ -210,10 +259,13 @@ function App() {
 
   useEffect(() => {
     if (!authenticated) return;
-    if ((!canManageDataManagement && currentPage === 'datamanagement') || (!isAdmin && (currentPage === 'admin' || currentPage === 'auditlogs'))) {
+    if ((!canManageData && currentPage === 'datamanagement')
+      || (!canManageUserRecords && currentPage === 'users')
+      || (!canOpenAuditLogs && currentPage === 'auditlogs')
+      || !canAccessStaffPage(userInfo.user_type, currentPage)) {
       setCurrentPage('dashboard');
     }
-  }, [authenticated, canManageDataManagement, currentPage, isAdmin]);
+  }, [authenticated, canManageData, canManageUserRecords, canOpenAuditLogs, currentPage, userInfo.user_type]);
 
   useEffect(() => {
     if (!authenticated) {
@@ -247,10 +299,13 @@ function App() {
       [LARAVEL_API_URLS.reports, { withCredentials: true, params: { mode: 'summary' } }],
       [LARAVEL_API_URLS.messages, { withCredentials: true }],
       [LARAVEL_API_URLS.alerts, { withCredentials: true, params: { auto_run: 1 } }],
-      [LARAVEL_API_URLS.alerts, { withCredentials: true, params: { action: 'maintenance_logs', limit: 200 } }],
     ];
 
-    if (canManageDataManagement) {
+    if (canViewMaintenanceLogs) {
+      requests.push([LARAVEL_API_URLS.alerts, { withCredentials: true, params: { action: 'maintenance_logs', limit: 200 } }]);
+    }
+
+    if (canManageData) {
       [
         'department',
         'office',
@@ -263,7 +318,13 @@ function App() {
       });
     }
 
-    if (isAdmin) {
+    requests.push(
+      [LARAVEL_API_URLS.inventorySessions, { withCredentials: true }],
+      [LARAVEL_API_URLS.inventorySessions, { withCredentials: true, params: { mode: 'monitor' } }],
+      [LARAVEL_API_URLS.inventoryCounts, { withCredentials: true, params: { view: 'scans' } }],
+    );
+
+    if (canManageUserRecords) {
       requests.push(
         [LARAVEL_API_URLS.users, { withCredentials: true }],
         [LARAVEL_API_URLS.endUsers, { withCredentials: true }],
@@ -279,7 +340,7 @@ function App() {
     }, 150);
 
     return () => window.clearTimeout(timer);
-  }, [authenticated, canManageDataManagement, isAdmin]);
+  }, [authenticated, canManageData, canManageUserRecords, canViewMaintenanceLogs]);
 
   useEffect(() => {
     if (!authenticated) {
@@ -293,6 +354,14 @@ function App() {
     const fetchNotifications = async () => {
       setNotificationLoading(true);
       try {
+        if (isClerkInventory || isInspector) {
+          if (isMounted) {
+            setNotificationItems([]);
+            setUnreadMessageCount(0);
+          }
+          return;
+        }
+
         if (userInfo.user_type === 'End User') {
           const currentUserId = Number(userInfo?.user_id || 0);
           const [alertsResponse, messagesResponse, issuanceResponse] = await Promise.all([
@@ -370,10 +439,12 @@ function App() {
             withCredentials: true,
             params: { auto_run: 1 }
           }),
-          getCachedApi(LARAVEL_API_URLS.alerts, {
-            withCredentials: true,
-            params: { action: 'maintenance_logs', limit: 200 }
-          }),
+          canViewMaintenanceLogs
+            ? getCachedApi(LARAVEL_API_URLS.alerts, {
+              withCredentials: true,
+              params: { action: 'maintenance_logs', limit: 200 }
+            })
+            : Promise.resolve({ data: { maintenance_logs: [] } }),
           getCachedApi(LARAVEL_API_URLS.messages, { withCredentials: true })
         ]);
 
@@ -438,7 +509,7 @@ function App() {
     return () => {
       isMounted = false;
     };
-  }, [authenticated, userInfo?.user_id, userInfo?.user_type]);
+  }, [authenticated, canViewMaintenanceLogs, isClerkInventory, isInspector, userInfo?.user_id, userInfo?.user_type]);
 
   const markNotificationsSeen = (ids = []) => {
     if (!notificationStorageKey || ids.length === 0) return;
@@ -455,6 +526,14 @@ function App() {
     setNotificationOpen(false);
     if (userInfo.user_type === 'End User') {
       endUserDashboardRef.current?.openRequestsTab();
+      return;
+    }
+    if (isClerkInventory) {
+      setCurrentPage(notificationId ? 'discrepancyPreview' : 'notifications');
+      return;
+    }
+    if (isInspector) {
+      setCurrentPage(notificationId ? 'discrepancyValidation' : 'notifications');
       return;
     }
     setCurrentPage('alerts');
@@ -771,93 +850,57 @@ function App() {
             </div>
           )}
 
-                    <ul className="nav-menu">
-            <li><button className={currentPage === 'dashboard' ? 'active' : ''} onClick={() => setCurrentPage('dashboard')} title="Dashboard"><i className="fas fa-th-large"></i><span className="nav-text">Dashboard</span></button></li>
-            {userInfo.user_type === 'Admin' ? (
-              <>
-                <li>
-                  <button className={currentPage === 'reports' ? 'active' : ''} onClick={() => setCurrentPage('reports')} title="Reports">
-                    <i className="fas fa-chart-line"></i> <span className="nav-text">Reports</span>
+          <ul className="nav-menu">
+            {staffNavItems.map((item) => (
+              Array.isArray(item.children) ? (
+                <li key={item.page} className={`nav-group ${isNavGroupOpen(item) ? 'open' : ''}`}>
+                  <button
+                    className={isNavItemActive(item) ? 'active' : ''}
+                    onClick={() => toggleNavGroup(item)}
+                    title={item.label}
+                  >
+                    <i className={item.icon}></i>
+                    <span className="nav-text">{item.label}</span>
+                    {!sidebarCollapsed && <span className="nav-group-chevron"><i className={`fas ${isNavGroupOpen(item) ? 'fa-chevron-down' : 'fa-chevron-right'}`}></i></span>}
+                  </button>
+                  {!sidebarCollapsed && isNavGroupOpen(item) && (
+                    <ul className="nav-submenu">
+                      {item.children.map((child) => (
+                        <li key={child.page}>
+                          <button
+                            className={currentPage === child.page ? 'active' : ''}
+                            onClick={() => setCurrentPage(child.page)}
+                            title={child.label}
+                          >
+                            <i className={child.icon}></i>
+                            <span className="nav-text">{child.label}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              ) : (
+                <li key={item.page}>
+                  <button
+                    className={currentPage === item.page ? 'active' : ''}
+                    onClick={() => setCurrentPage(item.page)}
+                    title={item.label}
+                  >
+                    <i className={item.icon}></i>
+                    <span className="nav-text">{item.label}</span>
                   </button>
                 </li>
-                <li>
-                  <button className={currentPage === 'auditlogs' ? 'active' : ''} onClick={() => setCurrentPage('auditlogs')} title="Audit Logs">
-                    <i className="fas fa-clipboard-list"></i> <span className="nav-text">Audit Logs</span>
-                  </button>
-                </li>
-                <li>
-                  <button className={currentPage === 'alerts' ? 'active' : ''} onClick={() => setCurrentPage('alerts')} title="Near End-of-Life">
-                    <i className="fas fa-exclamation-triangle"></i> <span className="nav-text">Near End-of-Life</span>
-                  </button>
-                </li>
-                <li>
-                  <button className={currentPage === 'maintenance' ? 'active' : ''} onClick={() => setCurrentPage('maintenance')} title="Maintenance">
-                    <i className="fas fa-tools"></i> <span className="nav-text">Maintenance</span>
-                  </button>
-                </li>
-                <li>
-                  <button className={currentPage === 'messages' ? 'active' : ''} onClick={() => setCurrentPage('messages')} title="Messages">
-                    <i className="fas fa-comments"></i> <span className="nav-text">Messages</span>
-                  </button>
-                </li>
-                <li>
-                  <button className={currentPage === 'propertytags' ? 'active' : ''} onClick={() => setCurrentPage('propertytags')} title="Property Tags">
-                    <i className="fas fa-tags"></i> <span className="nav-text">Property Tags</span>
-                  </button>
-                </li>
-                <li>
-                  <button className={currentPage === 'admin' ? 'active' : ''} onClick={() => setCurrentPage('admin')} title="Users Management">
-                    <i className="fas fa-users-cog"></i> <span className="nav-text">Users Management</span>
-                  </button>
-                </li>
-              </>
-            ) : (
-              <>
-                <li><button className={currentPage === 'assets' ? 'active' : ''} onClick={() => setCurrentPage('assets')} title="Assets"><i className="fas fa-cube"></i><span className="nav-text">Assets</span></button></li>
-                <li><button className={currentPage === 'issuance' ? 'active' : ''} onClick={() => setCurrentPage('issuance')} title="Issuance"><i className="fas fa-exchange-alt"></i><span className="nav-text">Issuance</span></button></li>
-                <li>
-                  <button className={currentPage === 'reports' ? 'active' : ''} onClick={() => setCurrentPage('reports')} title="Reports">
-                    <i className="fas fa-file-alt"></i> <span className="nav-text">Reports</span>
-                  </button>
-                </li>
-                <li>
-                  <button className={currentPage === 'alerts' ? 'active' : ''} onClick={() => setCurrentPage('alerts')} title="Near End-of-Life">
-                    <i className="fas fa-exclamation-triangle"></i> <span className="nav-text">Near End-of-Life</span>
-                  </button>
-                </li>
-                <li>
-                  <button className={currentPage === 'maintenance' ? 'active' : ''} onClick={() => setCurrentPage('maintenance')} title="Maintenance">
-                    <i className="fas fa-tools"></i> <span className="nav-text">Maintenance</span>
-                  </button>
-                </li>
-                <li>
-                  <button className={currentPage === 'messages' ? 'active' : ''} onClick={() => setCurrentPage('messages')} title="Messages">
-                    <i className="fas fa-comments"></i> <span className="nav-text">Messages</span>
-                  </button>
-                </li>
-                <li>
-                  <button className={currentPage === 'propertytags' ? 'active' : ''} onClick={() => setCurrentPage('propertytags')} title="Property Tags">
-                    <i className="fas fa-tags"></i> <span className="nav-text">Property Tags</span>
-                  </button>
-                </li>
-                <li>
-                  <button className={currentPage === 'endusers' ? 'active' : ''} onClick={() => setCurrentPage('endusers')} title="End Users">
-                    <i className="fas fa-user-graduate"></i> <span className="nav-text">End Users</span>
-                  </button>
-                </li>
-                <li>
-                  <button className={currentPage === 'datamanagement' ? 'active' : ''} onClick={() => setCurrentPage('datamanagement')} title="Data Management">
-                    <i className="fas fa-database"></i> <span className="nav-text">Data Management</span>
-                  </button>
-                </li>
-              </>
-            )}
+              )
+            ))}
           </ul>
 
           <div className="sidebar-footer-menu">
-            <button className={currentPage === 'settings' ? 'active' : ''} onClick={() => setCurrentPage('settings')} title="Settings">
-              <i className="fas fa-cog"></i> <span className="nav-text">Settings</span>
-            </button>
+            {showSettingsInSidebar && (
+              <button className={currentPage === 'settings' ? 'active' : ''} onClick={() => setCurrentPage('settings')} title="Settings">
+                <i className="fas fa-cog"></i> <span className="nav-text">Settings</span>
+              </button>
+            )}
             <button className="logout-btn" onClick={handleLogout} title="Logout">
               <i className="fas fa-sign-out-alt"></i> <span className="nav-text">Logout</span>
             </button>
@@ -868,7 +911,13 @@ function App() {
         <div className="content-area">
           {visitedPages.has('dashboard') && (
             <div style={{ display: currentPage === 'dashboard' ? 'block' : 'none' }}>
-              <Dashboard userType={userInfo.user_type} onNavigate={setCurrentPage} />
+              {isClerkInventory ? (
+                <ClerkDashboard onNavigate={setCurrentPage} userInfo={userInfo} isActive={currentPage === 'dashboard'} />
+              ) : isInspector ? (
+                <InspectorDashboard onNavigate={setCurrentPage} userInfo={userInfo} isActive={currentPage === 'dashboard'} />
+              ) : (
+                <Dashboard userType={userInfo.user_type} onNavigate={setCurrentPage} />
+              )}
             </div>
           )}
           {visitedPages.has('issuance') && (
@@ -886,28 +935,78 @@ function App() {
               <EndUsers />
             </div>
           )}
-          {visitedPages.has('datamanagement') && canManageDataManagement && (
+          {visitedPages.has('datamanagement') && canManageData && (
             <div style={{ display: currentPage === 'datamanagement' ? 'block' : 'none' }}>
               <DataManagement />
             </div>
-          )} 
-          {visitedPages.has('admin') && userInfo.user_type === 'Admin' && (
-            <div style={{ display: currentPage === 'admin' ? 'block' : 'none' }}>
+          )}
+          {visitedPages.has('users') && canManageUserRecords && (
+            <div style={{ display: currentPage === 'users' ? 'block' : 'none' }}>
               <Admin />
             </div>
-          )} 
+          )}
+          {visitedPages.has('inventorySessions') && canManageUserRecords && (
+            <div style={{ display: currentPage === 'inventorySessions' ? 'block' : 'none' }}>
+              <InventorySessions />
+            </div>
+          )}
+          {visitedPages.has('clerkInventorySessions') && (
+            <div style={{ display: currentPage === 'clerkInventorySessions' ? 'block' : 'none' }}>
+              <ClerkInventorySessions userInfo={userInfo} isActive={currentPage === 'clerkInventorySessions'} />
+            </div>
+          )}
+          {visitedPages.has('physicalCount') && (
+            <div style={{ display: currentPage === 'physicalCount' ? 'block' : 'none' }}>
+              <PhysicalCount userInfo={userInfo} isActive={currentPage === 'physicalCount'} />
+            </div>
+          )}
+          {visitedPages.has('scannedAssets') && (
+            <div style={{ display: currentPage === 'scannedAssets' ? 'block' : 'none' }}>
+              <ScannedAssets userInfo={userInfo} isActive={currentPage === 'scannedAssets'} />
+            </div>
+          )}
+          {visitedPages.has('discrepancyPreview') && (
+            <div style={{ display: currentPage === 'discrepancyPreview' ? 'block' : 'none' }}>
+              <DiscrepancyPreview userInfo={userInfo} isActive={currentPage === 'discrepancyPreview'} />
+            </div>
+          )}
+          {visitedPages.has('physicalCountReview') && (
+            <div style={{ display: currentPage === 'physicalCountReview' ? 'block' : 'none' }}>
+              <PhysicalCountReview userInfo={userInfo} isActive={currentPage === 'physicalCountReview'} />
+            </div>
+          )}
+          {visitedPages.has('discrepancyValidation') && (
+            <div style={{ display: currentPage === 'discrepancyValidation' ? 'block' : 'none' }}>
+              <DiscrepancyValidation userInfo={userInfo} isActive={currentPage === 'discrepancyValidation'} />
+            </div>
+          )}
+          {visitedPages.has('conditionVerification') && (
+            <div style={{ display: currentPage === 'conditionVerification' ? 'block' : 'none' }}>
+              <ConditionVerification userInfo={userInfo} isActive={currentPage === 'conditionVerification'} />
+            </div>
+          )}
+          {visitedPages.has('disposalVerification') && (
+            <div style={{ display: currentPage === 'disposalVerification' ? 'block' : 'none' }}>
+              <DisposalVerification />
+            </div>
+          )}
           {currentPage === 'maintenance' && <Maintenance userType={userInfo.user_type} />}
           {visitedPages.has('reports') && (
             <div style={{ display: currentPage === 'reports' ? 'block' : 'none' }}>
-              <Reports userType={userInfo.user_type} />
+              {isInspector ? <InspectorReports userInfo={userInfo} /> : <Reports userType={userInfo.user_type} />}
             </div>
           )}
-          {visitedPages.has('auditlogs') && userInfo.user_type === 'Admin' && (
+          {visitedPages.has('auditlogs') && canOpenAuditLogs && (
             <div style={{ display: currentPage === 'auditlogs' ? 'block' : 'none' }}>
               <AuditLogs />
             </div>
           )}
           {currentPage === 'messages' && <Messages onUnreadChange={setUnreadMessageCount} />}
+          {visitedPages.has('notifications') && (
+            <div style={{ display: currentPage === 'notifications' ? 'block' : 'none' }}>
+              <InventoryRoleNotifications role={isInspector ? 'inspector' : 'clerk'} userInfo={userInfo} isActive={currentPage === 'notifications'} />
+            </div>
+          )}
           {currentPage === 'alerts' && <Alerts userType={userInfo.user_type} />}
           {visitedPages.has('propertytags') && (
             <div style={{ display: currentPage === 'propertytags' ? 'block' : 'none' }}>

@@ -2,6 +2,13 @@ import { useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS } from './api';
 
+const DEMO_ACCOUNTS = [
+  { username: 'juan_custodian', password: 'password123', role: 'Property Custodian' },
+  { username: 'clerk_inventory', password: 'password123', role: 'Clerk Inventory' },
+  { username: 'inspector_one', password: 'password123', role: 'Inspector' },
+  { username: 'maria_clara', password: 'password123', role: 'End User' },
+];
+
 const Login = ({ onLoginSuccess }) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -141,11 +148,15 @@ const Login = ({ onLoginSuccess }) => {
               {/* Demo Credentials */}
               <div className="demo-credentials">
                 <p>Demo Accounts:</p>
-                <code>Username: juan_custodian (Property Custodian)</code>
-                <code>Password: password123</code>
-                <hr style={{ margin: '10px 0', borderColor: '#ddd' }} />
-                <code>Username: maria_clara (End User)</code>
-                <code>Password: password123</code>
+                <div className="demo-credentials-grid">
+                  {DEMO_ACCOUNTS.map((account) => (
+                    <div key={account.username} className="demo-account-item">
+                      <strong>{account.role}</strong>
+                      <code>Username: {account.username}</code>
+                      <code>Password: {account.password}</code>
+                    </div>
+                  ))}
+                </div>
               </div>
             </form>
           </div>
