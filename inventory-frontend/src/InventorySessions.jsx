@@ -5,10 +5,39 @@ import { LARAVEL_API_URLS } from './api';
 const defaultForm = {
   session_name: '',
   scope_type: 'office',
-  scope_value: '',
+  scope_department_id: '',
+  scope_office_ids: [],
   assigned_clerk_user_id: '',
   assigned_inspector_user_id: '',
   remarks: '',
+};
+
+const groupOfficesByDepartment = (offices) => {
+  const groups = new Map();
+
+  (Array.isArray(offices) ? offices : []).forEach((office) => {
+    const key = office.department_id ? String(office.department_id) : 'independent';
+    const label = office.department_name || 'Independent Offices';
+
+    if (!groups.has(key)) {
+      groups.set(key, { key, label, offices: [] });
+    }
+
+    groups.get(key).offices.push(office);
+  });
+
+  return Array.from(groups.values())
+    .map((group) => ({
+      ...group,
+      offices: [...group.offices].sort((left, right) =>
+        String(left.office_name || '').localeCompare(String(right.office_name || '')),
+      ),
+    }))
+    .sort((left, right) => {
+      if (left.key === 'independent') return 1;
+      if (right.key === 'independent') return -1;
+      return left.label.localeCompare(right.label);
+    });
 };
 
 const InventorySessions = () => {
@@ -16,12 +45,19 @@ const InventorySessions = () => {
   const [currentSession, setCurrentSession] = useState(null);
   const [clerks, setClerks] = useState([]);
   const [inspectors, setInspectors] = useState([]);
+  const [departments, setDepartments] = useState([]);
+  const [offices, setOffices] = useState([]);
   const [form, setForm] = useState(defaultForm);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+
+  const officeGroups = groupOfficesByDepartment(offices);
+  const selectedDepartment =
+    departments.find((item) => String(item.department_id) === String(form.scope_department_id)) || null;
+  const selectedOffices = offices.filter((item) => form.scope_office_ids.includes(String(item.office_id)));
 
   const fetchSessions = useCallback(async () => {
     setLoading(true);
@@ -33,6 +69,8 @@ const InventorySessions = () => {
       setCurrentSession(res.data?.current_session || null);
       setClerks(Array.isArray(res.data?.clerks) ? res.data.clerks : []);
       setInspectors(Array.isArray(res.data?.inspectors) ? res.data.inspectors : []);
+      setDepartments(Array.isArray(res.data?.scope_options?.departments) ? res.data.scope_options.departments : []);
+      setOffices(Array.isArray(res.data?.scope_options?.offices) ? res.data.scope_options.offices : []);
       setError('');
     } catch (fetchError) {
       setError(fetchError?.response?.data?.message || 'Unable to load inventory sessions.');
@@ -70,7 +108,9 @@ const InventorySessions = () => {
       setShowCreateForm(false);
       await fetchSessions();
     } catch (submitError) {
-      setError(submitError?.response?.data?.message || 'Unable to save inventory session.');
+      const validationErrors = submitError?.response?.data?.errors || {};
+      const firstValidationMessage = Object.values(validationErrors)?.[0]?.[0];
+      setError(firstValidationMessage || submitError?.response?.data?.message || 'Unable to save inventory session.');
     } finally {
       setSaving(false);
     }
@@ -78,12 +118,27 @@ const InventorySessions = () => {
 
   const handleCreate = async (event) => {
     event.preventDefault();
+
+    if (form.scope_type === 'department' && !form.scope_department_id) {
+      setError('Please select a department scope.');
+      return;
+    }
+
+    if (form.scope_type === 'office' && form.scope_office_ids.length === 0) {
+      setError('Please select at least one office scope.');
+      return;
+    }
+
     await submitAction(
       {
         action: 'create',
-        ...form,
+        session_name: form.session_name,
+        scope_type: form.scope_type,
+        scope_department_id: form.scope_type === 'department' ? Number(form.scope_department_id) : null,
+        scope_office_ids: form.scope_type === 'office' ? form.scope_office_ids.map((value) => Number(value)) : [],
         assigned_clerk_user_id: form.assigned_clerk_user_id ? Number(form.assigned_clerk_user_id) : null,
         assigned_inspector_user_id: form.assigned_inspector_user_id ? Number(form.assigned_inspector_user_id) : null,
+        remarks: form.remarks,
       },
       'Inventory session created successfully.',
     );
@@ -101,6 +156,31 @@ const InventorySessions = () => {
       },
       successMessage,
     );
+  };
+
+  const handleScopeTypeChange = (scopeType) => {
+    setForm((prev) => ({
+      ...prev,
+      scope_type: scopeType,
+      scope_department_id: '',
+      scope_office_ids: [],
+    }));
+    setError('');
+  };
+
+  const toggleOfficeSelection = (officeId) => {
+    const nextOfficeId = String(officeId);
+
+    setForm((prev) => {
+      const alreadySelected = prev.scope_office_ids.includes(nextOfficeId);
+      return {
+        ...prev,
+        scope_office_ids: alreadySelected
+          ? prev.scope_office_ids.filter((value) => value !== nextOfficeId)
+          : [...prev.scope_office_ids, nextOfficeId],
+      };
+    });
+    setError('');
   };
 
   return (
@@ -256,51 +336,117 @@ const InventorySessions = () => {
                 <select
                   className="form-control"
                   value={form.scope_type}
-                  onChange={(event) => setForm((prev) => ({ ...prev, scope_type: event.target.value }))}
+                  onChange={(event) => handleScopeTypeChange(event.target.value)}
                 >
                   <option value="office">Office</option>
                   <option value="department">Department</option>
-                  <option value="room">Room</option>
-                  <option value="building">Building</option>
                 </select>
               </div>
 
               <div className="form-group">
                 <label>Scope Value</label>
-                <input
-                  className="form-control"
-                  value={form.scope_value}
-                  onChange={(event) => setForm((prev) => ({ ...prev, scope_value: event.target.value }))}
-                  placeholder="Supply Office / Room 204"
-                />
+
+                {form.scope_type === 'department' ? (
+                  <>
+                    <select
+                      className="form-control"
+                      value={form.scope_department_id}
+                      onChange={(event) => {
+                        setForm((prev) => ({ ...prev, scope_department_id: event.target.value }));
+                        setError('');
+                      }}
+                    >
+                      <option value="">Select Department</option>
+                      {departments.map((department) => (
+                        <option key={department.department_id} value={department.department_id}>
+                          {department.department_name}
+                        </option>
+                      ))}
+                    </select>
+                    <small style={{ display: 'block', marginTop: '8px', color: '#64748b' }}>
+                      {selectedDepartment
+                        ? `This session will cover all offices under ${selectedDepartment.department_name}.`
+                        : 'Selecting a department includes its offices automatically.'}
+                    </small>
+                  </>
+                ) : (
+                  <div
+                    className="inventory-scope-office-picker"
+                    style={{
+                      border: '1px solid #d6d9e0',
+                      borderRadius: '10px',
+                      padding: '12px',
+                      maxHeight: '220px',
+                      overflowY: 'auto',
+                      background: '#fff',
+                    }}
+                  >
+                    {officeGroups.length > 0 ? officeGroups.map((group) => (
+                      <div key={group.key} className="inventory-scope-group" style={{ marginBottom: '12px' }}>
+                        <div style={{ fontWeight: 600, color: '#334155', marginBottom: '8px' }}>{group.label}</div>
+                        {group.offices.map((office) => {
+                          const officeId = String(office.office_id);
+                          const checked = form.scope_office_ids.includes(officeId);
+
+                          return (
+                            <label
+                              key={office.office_id}
+                              className="inventory-scope-option"
+                            >
+                              <input
+                                className="inventory-scope-checkbox"
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleOfficeSelection(office.office_id)}
+                              />
+                              <span className="inventory-scope-option-text">{office.office_name}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )) : (
+                      <div style={{ color: '#64748b' }}>No offices available yet. Add offices in Data Management first.</div>
+                    )}
+                  </div>
+                )}
+
+                {form.scope_type === 'office' && (
+                  <small style={{ display: 'block', marginTop: '8px', color: '#64748b' }}>
+                    {selectedOffices.length > 0
+                      ? `${selectedOffices.length} office${selectedOffices.length > 1 ? 's' : ''} selected.`
+                      : 'Select one or more offices, including independent offices if needed.'}
+                  </small>
+                )}
               </div>
 
-              <div className="form-group">
-                <label>Assigned Clerk</label>
-                <select
-                  className="form-control"
-                  value={form.assigned_clerk_user_id}
-                  onChange={(event) => setForm((prev) => ({ ...prev, assigned_clerk_user_id: event.target.value }))}
-                >
-                  <option value="">Select Clerk Inventory</option>
-                  {clerks.map((user) => (
-                    <option key={user.user_id} value={user.user_id}>{user.full_name}</option>
-                  ))}
-                </select>
-              </div>
+              <div className="inventory-sessions-form-staff">
+                <div className="form-group">
+                  <label>Assigned Clerk</label>
+                  <select
+                    className="form-control"
+                    value={form.assigned_clerk_user_id}
+                    onChange={(event) => setForm((prev) => ({ ...prev, assigned_clerk_user_id: event.target.value }))}
+                  >
+                    <option value="">Select Clerk Inventory</option>
+                    {clerks.map((user) => (
+                      <option key={user.user_id} value={user.user_id}>{user.full_name}</option>
+                    ))}
+                  </select>
+                </div>
 
-              <div className="form-group">
-                <label>Assigned Inspector</label>
-                <select
-                  className="form-control"
-                  value={form.assigned_inspector_user_id}
-                  onChange={(event) => setForm((prev) => ({ ...prev, assigned_inspector_user_id: event.target.value }))}
-                >
-                  <option value="">Select Inspector</option>
-                  {inspectors.map((user) => (
-                    <option key={user.user_id} value={user.user_id}>{user.full_name}</option>
-                  ))}
-                </select>
+                <div className="form-group">
+                  <label>Assigned Inspector</label>
+                  <select
+                    className="form-control"
+                    value={form.assigned_inspector_user_id}
+                    onChange={(event) => setForm((prev) => ({ ...prev, assigned_inspector_user_id: event.target.value }))}
+                  >
+                    <option value="">Select Inspector</option>
+                    {inspectors.map((user) => (
+                      <option key={user.user_id} value={user.user_id}>{user.full_name}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="form-group inventory-sessions-form-remarks">

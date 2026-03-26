@@ -2,15 +2,16 @@ import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi } from './api';
 
-const DOCS_API_URL = LARAVEL_API_URLS.reports;
+const API_URL = LARAVEL_API_URLS.reports;
 
 const formatNumber = (value) => Number(value || 0).toLocaleString();
+
 const formatCurrencyPhp = (value) =>
   Number(value || 0).toLocaleString(undefined, {
     style: 'currency',
     currency: 'PHP',
     minimumFractionDigits: 0,
-    maximumFractionDigits: 0
+    maximumFractionDigits: 0,
   });
 
 const formatDate = (value) => {
@@ -23,6 +24,20 @@ const formatDateTime = (value) => {
   if (!value) return '-';
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString();
+};
+
+const escapeCsv = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+
+const downloadCsv = (filename, headers, rows) => {
+  const csv = [headers.map(escapeCsv).join(','), ...rows.map((row) => row.map(escapeCsv).join(','))].join('\n');
+  const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.setAttribute('download', filename);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(link.href);
 };
 
 const Reports = () => {
@@ -53,12 +68,22 @@ const Reports = () => {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
+  const [propertySearch, setPropertySearch] = useState('');
+  const [propertyClassificationFilter, setPropertyClassificationFilter] = useState('');
+  const [propertyStatusFilter, setPropertyStatusFilter] = useState('');
+  const [propertyCards, setPropertyCards] = useState([]);
+  const [propertyCardsError, setPropertyCardsError] = useState('');
+  const [propertyCardsLoading, setPropertyCardsLoading] = useState(false);
+  const [propertyPage, setPropertyPage] = useState(1);
+  const [propertyPageSize, setPropertyPageSize] = useState(10);
+  const [propertyCardModalOpen, setPropertyCardModalOpen] = useState(false);
+  const [propertyCardLoading, setPropertyCardLoading] = useState(false);
+  const [propertyCardDetail, setPropertyCardDetail] = useState(null);
+  const [propertyCardMovements, setPropertyCardMovements] = useState([]);
+
   const fetchSummary = () => {
     setSummaryLoading(true);
-    getCachedApi(DOCS_API_URL, {
-        withCredentials: true,
-        params: { mode: 'summary' }
-      })
+    getCachedApi(API_URL, { withCredentials: true, params: { mode: 'summary' } })
       .then((res) => {
         setSummaryError('');
         setSummaryData(res.data?.summary || null);
@@ -76,20 +101,13 @@ const Reports = () => {
   const fetchDocuments = () => {
     setDocsLoading(true);
     axios
-      .get(DOCS_API_URL, {
+      .get(API_URL, {
         withCredentials: true,
-        params: {
-          mode: 'list',
-          search: search.trim(),
-          type: typeFilter,
-          date_from: dateFrom,
-          date_to: dateTo
-        }
+        params: { mode: 'list', search: search.trim(), type: typeFilter, date_from: dateFrom, date_to: dateTo },
       })
       .then((res) => {
         setDocsError('');
-        const docs = Array.isArray(res.data?.documents) ? res.data.documents : [];
-        setDocuments(docs);
+        setDocuments(Array.isArray(res.data?.documents) ? res.data.documents : []);
         setPage(1);
       })
       .catch((err) => {
@@ -99,23 +117,41 @@ const Reports = () => {
       .finally(() => setDocsLoading(false));
   };
 
-  const openDocumentModal = (documentRow) => {
-    if (!documentRow?.accountability_document_id) {
-      return;
-    }
+  const fetchPropertyCards = () => {
+    setPropertyCardsLoading(true);
+    axios
+      .get(API_URL, {
+        withCredentials: true,
+        params: {
+          mode: 'property_card_list',
+          search: propertySearch.trim(),
+          classification_id: propertyClassificationFilter || '',
+          status_id: propertyStatusFilter || '',
+        },
+      })
+      .then((res) => {
+        setPropertyCardsError('');
+        setPropertyCards(Array.isArray(res.data?.property_cards) ? res.data.property_cards : []);
+        setPropertyPage(1);
+      })
+      .catch((err) => {
+        setPropertyCards([]);
+        setPropertyCardsError(err?.response?.data?.message || 'Failed to load property cards.');
+      })
+      .finally(() => setPropertyCardsLoading(false));
+  };
+
+  const openDocumentModal = (row) => {
+    if (!row?.accountability_document_id) return;
     setViewModalOpen(true);
     setViewLoading(true);
     setViewDocument(null);
     setViewAssets([]);
-    setViewStatus(documentRow.document_status || 'Active');
+    setViewStatus(row.document_status || 'Active');
     axios
-      .get(DOCS_API_URL, {
-        withCredentials: true,
-        params: { mode: 'detail', document_id: documentRow.accountability_document_id }
-      })
+      .get(API_URL, { withCredentials: true, params: { mode: 'detail', document_id: row.accountability_document_id } })
       .then((res) => {
-        const document = res.data?.document || null;
-        setViewDocument(document);
+        setViewDocument(res.data?.document || null);
         setViewAssets(Array.isArray(res.data?.assets) ? res.data.assets : []);
       })
       .catch(() => {
@@ -123,6 +159,25 @@ const Reports = () => {
         setViewAssets([]);
       })
       .finally(() => setViewLoading(false));
+  };
+
+  const openPropertyCardModal = (row) => {
+    if (!row?.asset_id) return;
+    setPropertyCardModalOpen(true);
+    setPropertyCardLoading(true);
+    setPropertyCardDetail(null);
+    setPropertyCardMovements([]);
+    axios
+      .get(API_URL, { withCredentials: true, params: { mode: 'property_card_detail', asset_id: row.asset_id } })
+      .then((res) => {
+        setPropertyCardDetail(res.data?.property_card || null);
+        setPropertyCardMovements(Array.isArray(res.data?.movements) ? res.data.movements : []);
+      })
+      .catch(() => {
+        setPropertyCardDetail(null);
+        setPropertyCardMovements([]);
+      })
+      .finally(() => setPropertyCardLoading(false));
   };
 
   useEffect(() => {
@@ -134,6 +189,12 @@ const Reports = () => {
       fetchDocuments();
     }
   }, [activeTab, search, typeFilter, dateFrom, dateTo]);
+
+  useEffect(() => {
+    if (activeTab === 'property_cards') {
+      fetchPropertyCards();
+    }
+  }, [activeTab, propertySearch, propertyClassificationFilter, propertyStatusFilter]);
 
   const sortedDocuments = useMemo(() => {
     const list = [...documents];
@@ -148,8 +209,8 @@ const Reports = () => {
         left = left ? new Date(left).getTime() : 0;
         right = right ? new Date(right).getTime() : 0;
       }
-      if (left === null || left === undefined) left = '';
-      if (right === null || right === undefined) right = '';
+      left = left ?? '';
+      right = right ?? '';
       const compare = String(left).localeCompare(String(right), undefined, { numeric: true, sensitivity: 'base' });
       return sortDirection === 'asc' ? compare : -compare;
     });
@@ -157,16 +218,23 @@ const Reports = () => {
   }, [documents, sortField, sortDirection]);
 
   const totalPages = Math.max(1, Math.ceil(sortedDocuments.length / pageSize));
-  const pagedDocuments = useMemo(() => {
-    const start = (page - 1) * pageSize;
-    return sortedDocuments.slice(start, start + pageSize);
-  }, [sortedDocuments, page, pageSize]);
+  const pagedDocuments = useMemo(
+    () => sortedDocuments.slice((page - 1) * pageSize, (page - 1) * pageSize + pageSize),
+    [sortedDocuments, page, pageSize],
+  );
+  const propertyTotalPages = Math.max(1, Math.ceil(propertyCards.length / propertyPageSize));
+  const pagedPropertyCards = useMemo(
+    () => propertyCards.slice((propertyPage - 1) * propertyPageSize, (propertyPage - 1) * propertyPageSize + propertyPageSize),
+    [propertyCards, propertyPage, propertyPageSize],
+  );
 
   useEffect(() => {
-    if (page > totalPages) {
-      setPage(totalPages);
-    }
+    if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
+
+  useEffect(() => {
+    if (propertyPage > propertyTotalPages) setPropertyPage(propertyTotalPages);
+  }, [propertyPage, propertyTotalPages]);
 
   const metrics = useMemo(() => {
     const s = summaryData || {};
@@ -182,7 +250,7 @@ const Reports = () => {
       ['Returned Documents', s.returned_documents],
       ['Total Asset Value (P)', formatCurrencyPhp(s.total_asset_value)],
       ['Avg. Asset Value (P)', formatCurrencyPhp(s.avg_asset_value)],
-      ['Active End Users', s.active_end_users]
+      ['Active End Users', s.active_end_users],
     ];
   }, [summaryData]);
 
@@ -195,23 +263,6 @@ const Reports = () => {
     setSortDirection(field === 'date_issued' ? 'desc' : 'asc');
   };
 
-  const escapeCsv = (value) => {
-    const str = value === null || value === undefined ? '' : String(value);
-    return `"${str.replace(/"/g, '""')}"`;
-  };
-
-  const downloadCsv = (filename, headers, rows) => {
-    const csv = [headers.map(escapeCsv).join(','), ...rows.map((row) => row.map(escapeCsv).join(','))].join('\n');
-    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.setAttribute('download', filename);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(link.href);
-  };
-
   const handleExport = (mode) => {
     if (mode === 'print') {
       window.print();
@@ -219,49 +270,69 @@ const Reports = () => {
     }
 
     if (activeTab === 'summary') {
-      const rows = metrics.map(([label, value]) => [label, value ?? 0]);
-      downloadCsv('system-summary-report.csv', ['Metric', 'Value'], rows);
+      downloadCsv('system-summary-report.csv', ['Metric', 'Value'], metrics.map(([label, value]) => [label, value ?? 0]));
       return;
     }
 
-    const rows = sortedDocuments.map((doc) => [
-      doc.reference_type || '-',
-      doc.accountability_reference_number || '-',
-      `${doc.to_last_name || ''}, ${doc.to_first_name || ''}`.replace(/^,\s*/, '') || '-',
-      formatDate(doc.date_issued),
-      doc.document_status || 'Active'
-    ]);
-    downloadCsv('accountability-documents-report.csv', ['Type', 'Reference #', 'Issued To', 'Date Issued', 'Status'], rows);
+    if (activeTab === 'documents') {
+      downloadCsv(
+        'accountability-documents-report.csv',
+        ['Type', 'Reference #', 'Issued To', 'Date Issued', 'Status'],
+        sortedDocuments.map((doc) => [
+          doc.reference_type || '-',
+          doc.accountability_reference_number || '-',
+          `${doc.to_last_name || ''}, ${doc.to_first_name || ''}`.replace(/^,\s*/, '') || '-',
+          formatDate(doc.date_issued),
+          doc.document_status || 'Active',
+        ]),
+      );
+      return;
+    }
+
+    downloadCsv(
+      'property-cards-report.csv',
+      ['Property Number', 'Article', 'Classification', 'Status', 'Current Holder', 'Reference No.'],
+      propertyCards.map((card) => [
+        card.property_number || '-',
+        card.asset_name || '-',
+        card.classification_name || '-',
+        card.status_label || '-',
+        card.current_holder_name || '-',
+        card.current_reference_number || '-',
+      ]),
+    );
   };
 
   const handleModalExport = () => {
     if (!viewDocument) return;
-    const rows = viewAssets.map((asset) => [
-      asset.property_number || '-',
-      asset.asset_name || '-',
-      asset.asset_value !== null && asset.asset_value !== undefined ? formatCurrencyPhp(asset.asset_value) : '-'
-    ]);
     downloadCsv(
       `${viewDocument.accountability_reference_number || 'accountability-document'}-articles.csv`,
       ['Property #', 'Article', 'Value'],
-      rows
+      viewAssets.map((asset) => [
+        asset.property_number || '-',
+        asset.asset_name || '-',
+        asset.asset_value !== null && asset.asset_value !== undefined ? formatCurrencyPhp(asset.asset_value) : '-',
+      ]),
     );
   };
 
-  const handleModalPrint = () => {
-    window.print();
-  };
-
-  const openDateRange = () => {
-    setDraftDateFrom(dateFrom);
-    setDraftDateTo(dateTo);
-    setDateRangeOpen(true);
-  };
-
-  const applyDateRange = () => {
-    setDateFrom(draftDateFrom);
-    setDateTo(draftDateTo);
-    setDateRangeOpen(false);
+  const handlePropertyCardExport = () => {
+    if (!propertyCardDetail) return;
+    downloadCsv(
+      `${propertyCardDetail.property_number || 'property-card'}-movements.csv`,
+      ['Date', 'Reference', 'Transaction', 'Party / Office', 'Receipt Qty', 'Issue / Transfer Qty', 'Balance', 'Amount', 'Remarks'],
+      propertyCardMovements.map((movement) => [
+        formatDate(movement.date),
+        movement.reference_number || '-',
+        movement.transaction_label || '-',
+        movement.party || '-',
+        movement.quantity_in ?? 0,
+        movement.quantity_out ?? 0,
+        movement.balance ?? 0,
+        movement.amount !== null && movement.amount !== undefined ? formatCurrencyPhp(movement.amount) : '-',
+        movement.remarks || '-',
+      ]),
+    );
   };
 
   const clearDateRange = () => {
@@ -280,17 +351,22 @@ const Reports = () => {
     setViewStatus('Active');
   };
 
+  const closePropertyCardModal = () => {
+    setPropertyCardModalOpen(false);
+    setPropertyCardLoading(false);
+    setPropertyCardDetail(null);
+    setPropertyCardMovements([]);
+  };
+
   const summaryTotalAssets = Number(summaryData?.total_assets_registered || 0);
-  const dateRangeLabel = dateFrom || dateTo
-    ? `${dateFrom || '...'} to ${dateTo || '...'}`
-    : 'Date Range';
+  const dateRangeLabel = dateFrom || dateTo ? `${dateFrom || '...'} to ${dateTo || '...'}` : 'Date Range';
 
   return (
     <div className="app-container report-page-v2">
       <div className="page-header-row">
         <div>
           <h2 className="page-title"><i className="fas fa-chart-pie"></i> Reports</h2>
-          <p className="report-subtitle">Accountability documents and system summary reports</p>
+          <p className="report-subtitle">Accountability documents, property cards, and system summary reports</p>
         </div>
       </div>
 
@@ -301,6 +377,9 @@ const Reports = () => {
           </button>
           <button className={`custom-tab ${activeTab === 'documents' ? 'active' : ''}`} onClick={() => setActiveTab('documents')}>
             <i className="fas fa-file-signature"></i> Accountability Documents
+          </button>
+          <button className={`custom-tab ${activeTab === 'property_cards' ? 'active' : ''}`} onClick={() => setActiveTab('property_cards')}>
+            <i className="fas fa-folder-open"></i> Property Card
           </button>
         </div>
 
@@ -330,22 +409,10 @@ const Reports = () => {
           )}
 
           <div className="report-kpi-grid">
-            <div className="panel report-kpi-card">
-              <p>Total Assets</p>
-              <h3>{formatNumber(summaryData?.total_assets_registered)}</h3>
-            </div>
-            <div className="panel report-kpi-card">
-              <p>In Stock</p>
-              <h3>{formatNumber(summaryData?.in_stock)}</h3>
-            </div>
-            <div className="panel report-kpi-card">
-              <p>Issued</p>
-              <h3>{formatNumber(summaryData?.currently_issued)}</h3>
-            </div>
-            <div className="panel report-kpi-card">
-              <p>Total Asset Value</p>
-              <h3>{formatCurrencyPhp(summaryData?.total_asset_value)}</h3>
-            </div>
+            <div className="panel report-kpi-card"><p>Total Assets</p><h3>{formatNumber(summaryData?.total_assets_registered)}</h3></div>
+            <div className="panel report-kpi-card"><p>In Stock</p><h3>{formatNumber(summaryData?.in_stock)}</h3></div>
+            <div className="panel report-kpi-card"><p>Issued</p><h3>{formatNumber(summaryData?.currently_issued)}</h3></div>
+            <div className="panel report-kpi-card"><p>Total Asset Value</p><h3>{formatCurrencyPhp(summaryData?.total_asset_value)}</h3></div>
           </div>
 
           <div className="split-view report-summary-grid">
@@ -356,12 +423,7 @@ const Reports = () => {
               ) : (
                 <div className="table-wrapper" style={{ marginTop: 8 }}>
                   <table className="custom-table report-metrics-table">
-                    <thead>
-                      <tr>
-                        <th>Metric</th>
-                        <th>Value</th>
-                      </tr>
-                    </thead>
+                    <thead><tr><th>Metric</th><th>Value</th></tr></thead>
                     <tbody>
                       {metrics.map(([label, value]) => (
                         <tr key={label}>
@@ -382,42 +444,20 @@ const Reports = () => {
               ) : (
                 <div className="table-wrapper" style={{ marginTop: 8 }}>
                   <table className="custom-table">
-                    <thead>
-                      <tr>
-                        <th>Classification / Account Title</th>
-                        <th>Count</th>
-                        <th>Share</th>
-                        <th>Total Value</th>
-                      </tr>
-                    </thead>
+                    <thead><tr><th>Classification / Account Title</th><th>Count</th><th>Share</th><th>Total Value</th></tr></thead>
                     <tbody>
-                      {classificationData.length > 0 ? (
-                        classificationData.map((row) => {
-                          const count = Number(row.asset_count || 0);
-                          const share = summaryTotalAssets > 0 ? (count / summaryTotalAssets) * 100 : 0;
-                          return (
-                            <tr key={row.classification_name}>
-                              <td>{row.classification_name || 'Unclassified'}</td>
-                              <td>{formatNumber(count)}</td>
-                              <td>
-                                <div className="report-share-cell">
-                                  <div className="report-share-track">
-                                    <span style={{ width: `${Math.min(100, share)}%` }}></span>
-                                  </div>
-                                  <small>{share.toFixed(1)}%</small>
-                                </div>
-                              </td>
-                              <td>{formatCurrencyPhp(row.total_value)}</td>
-                            </tr>
-                          );
-                        })
-                      ) : (
-                        <tr>
-                          <td colSpan="4" className="text-center" style={{ padding: 24, color: '#93a0b4' }}>
-                            No classification data available.
-                          </td>
-                        </tr>
-                      )}
+                      {classificationData.length > 0 ? classificationData.map((row) => {
+                        const count = Number(row.asset_count || 0);
+                        const share = summaryTotalAssets > 0 ? (count / summaryTotalAssets) * 100 : 0;
+                        return (
+                          <tr key={`${row.classification_name}-${count}`}>
+                            <td>{row.classification_name || 'Unclassified'}</td>
+                            <td>{formatNumber(count)}</td>
+                            <td><div className="report-share-cell"><div className="report-share-track"><span style={{ width: `${Math.min(100, share)}%` }}></span></div><small>{share.toFixed(1)}%</small></div></td>
+                            <td>{formatCurrencyPhp(row.total_value)}</td>
+                          </tr>
+                        );
+                      }) : <tr><td colSpan="4" className="text-center" style={{ padding: 24, color: '#93a0b4' }}>No classification data available.</td></tr>}
                     </tbody>
                   </table>
                 </div>
@@ -432,12 +472,7 @@ const Reports = () => {
           <div className="panel report-doc-filter-panel">
             <div className="search-input-icon report-doc-search">
               <i className="fas fa-search"></i>
-              <input
-                type="text"
-                placeholder="Search documents..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
+              <input type="text" placeholder="Search documents..." value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
             <select className="filter-select" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
               <option value="">All Types</option>
@@ -449,61 +484,33 @@ const Reports = () => {
                 type="button"
                 className={`filter-select report-date-range-trigger ${dateFrom || dateTo ? 'has-value' : ''}`}
                 onClick={() => {
-                  if (dateRangeOpen) {
-                    setDateRangeOpen(false);
-                    return;
-                  }
-                  openDateRange();
+                  if (dateRangeOpen) return setDateRangeOpen(false);
+                  setDraftDateFrom(dateFrom);
+                  setDraftDateTo(dateTo);
+                  setDateRangeOpen(true);
                 }}
               >
                 <i className="fas fa-calendar-alt"></i> {dateRangeLabel}
               </button>
               {dateRangeOpen && (
                 <div className="report-date-range-popover">
-                  <label>
-                    From
-                    <input type="date" className="filter-select" value={draftDateFrom} onChange={(e) => setDraftDateFrom(e.target.value)} />
-                  </label>
-                  <label>
-                    To
-                    <input type="date" className="filter-select" value={draftDateTo} onChange={(e) => setDraftDateTo(e.target.value)} />
-                  </label>
+                  <label>From<input type="date" className="filter-select" value={draftDateFrom} onChange={(e) => setDraftDateFrom(e.target.value)} /></label>
+                  <label>To<input type="date" className="filter-select" value={draftDateTo} onChange={(e) => setDraftDateTo(e.target.value)} /></label>
                   <div className="report-date-range-actions">
                     <button type="button" className="btn-reset-light" onClick={clearDateRange}>Clear</button>
-                    <button type="button" className="btn btn-blue" onClick={applyDateRange}>Apply</button>
+                    <button type="button" className="btn btn-blue" onClick={() => { setDateFrom(draftDateFrom); setDateTo(draftDateTo); setDateRangeOpen(false); }}>Apply</button>
                   </div>
                 </div>
               )}
             </div>
-            <button
-              className="btn-reset-light"
-              onClick={() => {
-                setSearch('');
-                setTypeFilter('');
-                setDateFrom('');
-                setDateTo('');
-                setDraftDateFrom('');
-                setDraftDateTo('');
-                setDateRangeOpen(false);
-              }}
-            >
+            <button className="btn-reset-light" onClick={() => { setSearch(''); setTypeFilter(''); clearDateRange(); }}>
               <i className="fas fa-sync-alt"></i> Reset
             </button>
           </div>
 
           <div className="panel">
-            <div className="report-doc-head">
-              <h3>Accountability Documents</h3>
-              <span>
-                Showing {sortedDocuments.length === 0 ? 0 : (page - 1) * pageSize + 1}-
-                {Math.min(page * pageSize, sortedDocuments.length)} of {sortedDocuments.length}
-              </span>
-            </div>
-
-            {docsError && (
-              <div className="report-error-inline">{docsError}</div>
-            )}
-
+            <div className="report-doc-head"><h3>Accountability Documents</h3><span>Showing {sortedDocuments.length === 0 ? 0 : (page - 1) * pageSize + 1}-{Math.min(page * pageSize, sortedDocuments.length)} of {sortedDocuments.length}</span></div>
+            {docsError && <div className="report-error-inline">{docsError}</div>}
             <div className="table-wrapper">
               <table className="custom-table report-doc-table">
                 <thead>
@@ -517,66 +524,85 @@ const Reports = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {!docsLoading && pagedDocuments.length > 0 ? (
-                    pagedDocuments.map((doc) => {
-                      const issuedTo = `${doc.to_first_name || ''} ${doc.to_last_name || ''}`.trim() || '-';
-                      const status = (doc.document_status || 'Active').toLowerCase();
-                      return (
-                        <tr key={doc.accountability_document_id}>
-                          <td>{doc.accountability_reference_number || '-'}</td>
-                          <td><span className="report-type-chip">{doc.reference_type || '-'}</span></td>
-                          <td>{issuedTo}</td>
-                          <td>{formatDate(doc.date_issued)}</td>
-                          <td>
-                            <span className={`status-pill ${status === 'returned' ? 'returned' : 'active'}`}>
-                              {doc.document_status || 'Active'}
-                            </span>
-                          </td>
-                          <td>
-                            <button className="btn-reset-light report-view-btn" onClick={() => openDocumentModal(doc)}>
-                              <i className="fas fa-eye"></i> View
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  ) : (
-                    <tr>
-                      <td colSpan="6" className="text-center" style={{ padding: 24, color: '#93a0b4' }}>
-                        {docsLoading ? 'Loading documents...' : 'No accountability documents found.'}
-                      </td>
-                    </tr>
-                  )}
+                  {!docsLoading && pagedDocuments.length > 0 ? pagedDocuments.map((doc) => {
+                    const issuedTo = `${doc.to_first_name || ''} ${doc.to_last_name || ''}`.trim() || '-';
+                    const status = (doc.document_status || 'Active').toLowerCase();
+                    return (
+                      <tr key={doc.accountability_document_id}>
+                        <td>{doc.accountability_reference_number || '-'}</td>
+                        <td><span className="report-type-chip">{doc.reference_type || '-'}</span></td>
+                        <td>{issuedTo}</td>
+                        <td>{formatDate(doc.date_issued)}</td>
+                        <td><span className={`status-pill ${status === 'returned' ? 'returned' : 'active'}`}>{doc.document_status || 'Active'}</span></td>
+                        <td><button className="btn-reset-light report-view-btn" onClick={() => openDocumentModal(doc)}><i className="fas fa-eye"></i> View</button></td>
+                      </tr>
+                    );
+                  }) : <tr><td colSpan="6" className="text-center" style={{ padding: 24, color: '#93a0b4' }}>{docsLoading ? 'Loading documents...' : 'No accountability documents found.'}</td></tr>}
                 </tbody>
               </table>
             </div>
-
             <div className="report-pagination">
-              <div>
-                <label htmlFor="report-page-size">Rows:</label>{' '}
-                <select
-                  id="report-page-size"
-                  className="filter-select"
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setPage(1);
-                  }}
-                >
-                  <option value={5}>5</option>
-                  <option value={10}>10</option>
-                  <option value={20}>20</option>
-                </select>
-              </div>
-              <div>
-                <button className="btn-reset-light" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1}>
-                  Prev
-                </button>
-                <span>Page {page} of {totalPages}</span>
-                <button className="btn-reset-light" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages}>
-                  Next
-                </button>
-              </div>
+              <div><label htmlFor="report-page-size">Rows:</label>{' '}<select id="report-page-size" className="filter-select" value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}><option value={5}>5</option><option value={10}>10</option><option value={20}>20</option></select></div>
+              <div><button className="btn-reset-light" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1}>Prev</button><span>Page {page} of {totalPages}</span><button className="btn-reset-light" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages}>Next</button></div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {activeTab === 'property_cards' && (
+        <>
+          <div className="panel report-doc-filter-panel">
+            <div className="search-input-icon report-doc-search">
+              <i className="fas fa-search"></i>
+              <input type="text" placeholder="Search property number or article..." value={propertySearch} onChange={(e) => setPropertySearch(e.target.value)} />
+            </div>
+            <select className="filter-select" value={propertyClassificationFilter} onChange={(e) => setPropertyClassificationFilter(e.target.value)}>
+              <option value="">All Classifications</option>
+              {classificationData.map((row) => (
+                <option key={`${row.classification_id || row.category_id || row.classification_name}`} value={row.classification_id || row.category_id || ''}>
+                  {row.classification_name || 'Unclassified'}
+                </option>
+              ))}
+            </select>
+            <select className="filter-select" value={propertyStatusFilter} onChange={(e) => setPropertyStatusFilter(e.target.value)}>
+              <option value="">All Statuses</option>
+              <option value="1">In Stock</option>
+              <option value="2">Issued</option>
+              <option value="3">Returned</option>
+              <option value="4">Under Maintenance</option>
+              <option value="5">Condemned</option>
+            </select>
+            <button className="btn-reset-light" onClick={() => { setPropertySearch(''); setPropertyClassificationFilter(''); setPropertyStatusFilter(''); }}>
+              <i className="fas fa-sync-alt"></i> Reset
+            </button>
+          </div>
+
+          <div className="panel">
+            <div className="report-doc-head"><h3>Property Cards</h3><span>Showing {propertyCards.length === 0 ? 0 : (propertyPage - 1) * propertyPageSize + 1}-{Math.min(propertyPage * propertyPageSize, propertyCards.length)} of {propertyCards.length}</span></div>
+            {propertyCardsError && <div className="report-error-inline">{propertyCardsError}</div>}
+            <div className="table-wrapper">
+              <table className="custom-table report-doc-table">
+                <thead><tr><th>Property Number</th><th>Article</th><th>Classification</th><th>Status</th><th>Current Holder</th><th>Action</th></tr></thead>
+                <tbody>
+                  {!propertyCardsLoading && pagedPropertyCards.length > 0 ? pagedPropertyCards.map((card) => {
+                    const status = String(card.status_label || '').toLowerCase();
+                    return (
+                      <tr key={card.asset_id}>
+                        <td>{card.property_number || '-'}</td>
+                        <td>{card.asset_name || '-'}</td>
+                        <td>{card.classification_name || '-'}</td>
+                        <td><span className={`status-pill ${status === 'returned' ? 'returned' : 'active'}`}>{card.status_label || '-'}</span></td>
+                        <td>{card.current_holder_name?.trim() || '-'}</td>
+                        <td><button className="btn-reset-light report-view-btn" onClick={() => openPropertyCardModal(card)}><i className="fas fa-eye"></i> View</button></td>
+                      </tr>
+                    );
+                  }) : <tr><td colSpan="6" className="text-center" style={{ padding: 24, color: '#93a0b4' }}>{propertyCardsLoading ? 'Loading property cards...' : 'No property cards found.'}</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <div className="report-pagination">
+              <div><label htmlFor="property-page-size">Rows:</label>{' '}<select id="property-page-size" className="filter-select" value={propertyPageSize} onChange={(e) => { setPropertyPageSize(Number(e.target.value)); setPropertyPage(1); }}><option value={5}>5</option><option value={10}>10</option><option value={20}>20</option></select></div>
+              <div><button className="btn-reset-light" onClick={() => setPropertyPage((p) => Math.max(1, p - 1))} disabled={propertyPage <= 1}>Prev</button><span>Page {propertyPage} of {propertyTotalPages}</span><button className="btn-reset-light" onClick={() => setPropertyPage((p) => Math.min(propertyTotalPages, p + 1))} disabled={propertyPage >= propertyTotalPages}>Next</button></div>
             </div>
           </div>
         </>
@@ -590,9 +616,7 @@ const Reports = () => {
                 <h3>{viewDocument?.accountability_reference_number || 'Document Details'}</h3>
                 <p>Accountability Document Details</p>
               </div>
-              <button className="report-modal-close" onClick={closeModal}>
-                <i className="fas fa-times"></i>
-              </button>
+              <button className="report-modal-close" onClick={closeModal}><i className="fas fa-times"></i></button>
             </div>
 
             {viewLoading ? (
@@ -602,28 +626,11 @@ const Reports = () => {
             ) : (
               <>
                 <div className="report-modal-meta-grid">
-                  <div className="report-modal-meta-item">
-                    <label>Document Type</label>
-                    <span className="report-type-chip">{viewDocument.reference_type || '-'}</span>
-                  </div>
-                  <div className="report-modal-meta-item">
-                    <label>Status</label>
-                    <span className={`status-pill ${(viewStatus || 'Active').toLowerCase() === 'returned' ? 'returned' : 'active'}`}>
-                      {viewStatus || 'Active'}
-                    </span>
-                  </div>
-                  <div className="report-modal-meta-item">
-                    <label>Issued To</label>
-                    <p>{`${viewDocument.to_first_name || ''} ${viewDocument.to_last_name || ''}`.trim() || '-'}</p>
-                  </div>
-                  <div className="report-modal-meta-item">
-                    <label>Issued By</label>
-                    <p>{`${viewDocument.by_first_name || ''} ${viewDocument.by_last_name || ''}`.trim() || '-'}</p>
-                  </div>
-                  <div className="report-modal-meta-item">
-                    <label>Date Issued</label>
-                    <p>{formatDate(viewDocument.date_issued)}</p>
-                  </div>
+                  <div className="report-modal-meta-item"><label>Document Type</label><span className="report-type-chip">{viewDocument.reference_type || '-'}</span></div>
+                  <div className="report-modal-meta-item"><label>Status</label><span className={`status-pill ${(viewStatus || 'Active').toLowerCase() === 'returned' ? 'returned' : 'active'}`}>{viewStatus || 'Active'}</span></div>
+                  <div className="report-modal-meta-item"><label>Issued To</label><p>{`${viewDocument.to_first_name || ''} ${viewDocument.to_last_name || ''}`.trim() || '-'}</p></div>
+                  <div className="report-modal-meta-item"><label>Issued By</label><p>{`${viewDocument.by_first_name || ''} ${viewDocument.by_last_name || ''}`.trim() || '-'}</p></div>
+                  <div className="report-modal-meta-item"><label>Date Issued</label><p>{formatDate(viewDocument.date_issued)}</p></div>
                 </div>
 
                 <div className="report-modal-remarks">
@@ -651,12 +658,79 @@ const Reports = () => {
                 </div>
 
                 <div className="report-modal-actions">
-                  <button className="btn btn-outline" onClick={handleModalPrint}>
-                    <i className="fas fa-print"></i> Print {viewDocument.reference_type || 'Document'}
-                  </button>
-                  <button className="btn btn-blue" onClick={handleModalExport}>
-                    <i className="fas fa-file-export"></i> Export
-                  </button>
+                  <button className="btn btn-outline" onClick={() => window.print()}><i className="fas fa-print"></i> Print {viewDocument.reference_type || 'Document'}</button>
+                  <button className="btn btn-blue" onClick={handleModalExport}><i className="fas fa-file-export"></i> Export</button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {propertyCardModalOpen && (
+        <div className="report-modal-overlay" onClick={closePropertyCardModal}>
+          <div className="report-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="report-modal-header">
+              <div>
+                <h3>{propertyCardDetail?.property_number || 'Property Card'}</h3>
+                <p>Property Card Details</p>
+              </div>
+              <button className="report-modal-close" onClick={closePropertyCardModal}><i className="fas fa-times"></i></button>
+            </div>
+
+            {propertyCardLoading ? (
+              <p className="faculty-empty">Loading property card...</p>
+            ) : !propertyCardDetail ? (
+              <p className="faculty-empty">Failed to load property card details.</p>
+            ) : (
+              <>
+                <div className="report-modal-meta-grid">
+                  <div className="report-modal-meta-item"><label>Article</label><p>{propertyCardDetail.asset_name || '-'}</p></div>
+                  <div className="report-modal-meta-item"><label>Classification</label><p>{propertyCardDetail.classification_name || '-'}</p></div>
+                  <div className="report-modal-meta-item"><label>Status</label><span className={`status-pill ${String(propertyCardDetail.status_label || '').toLowerCase() === 'returned' ? 'returned' : 'active'}`}>{propertyCardDetail.status_label || '-'}</span></div>
+                  <div className="report-modal-meta-item"><label>Fund Source</label><p>{propertyCardDetail.fund_source || '-'}</p></div>
+                  <div className="report-modal-meta-item"><label>Date Acquired</label><p>{formatDate(propertyCardDetail.date_acquired)}</p></div>
+                  <div className="report-modal-meta-item"><label>Asset Value</label><p>{propertyCardDetail.asset_value !== null && propertyCardDetail.asset_value !== undefined ? formatCurrencyPhp(propertyCardDetail.asset_value) : '-'}</p></div>
+                  <div className="report-modal-meta-item"><label>Office</label><p>{propertyCardDetail.office_name || propertyCardDetail.department_name || '-'}</p></div>
+                  <div className="report-modal-meta-item"><label>Current Holder</label><p>{propertyCardDetail.current_holder_name?.trim() || '-'}</p></div>
+                </div>
+
+                <div className="report-modal-remarks">
+                  <label>Description</label>
+                  <p>{propertyCardDetail.description || '-'}</p>
+                </div>
+
+                <div className="report-modal-assets">
+                  <label>Movement History ({propertyCardMovements.length})</label>
+                  {propertyCardMovements.length > 0 ? (
+                    <div className="table-wrapper" style={{ marginTop: 8 }}>
+                      <table className="custom-table report-doc-table">
+                        <thead><tr><th>Date</th><th>Reference</th><th>Transaction</th><th>Party / Office</th><th>Receipt Qty</th><th>Issue / Transfer Qty</th><th>Balance</th><th>Amount</th><th>Remarks</th></tr></thead>
+                        <tbody>
+                          {propertyCardMovements.map((movement, index) => (
+                            <tr key={`${movement.date || 'row'}-${index}`}>
+                              <td>{formatDate(movement.date)}</td>
+                              <td>{movement.reference_number || '-'}</td>
+                              <td>{movement.transaction_label || '-'}</td>
+                              <td>{movement.party || '-'}</td>
+                              <td>{movement.quantity_in ?? 0}</td>
+                              <td>{movement.quantity_out ?? 0}</td>
+                              <td>{movement.balance ?? 0}</td>
+                              <td>{movement.amount !== null && movement.amount !== undefined ? formatCurrencyPhp(movement.amount) : '-'}</td>
+                              <td>{movement.remarks || '-'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <p className="faculty-empty">No movement history available yet.</p>
+                  )}
+                </div>
+
+                <div className="report-modal-actions">
+                  <button className="btn btn-outline" onClick={() => window.print()}><i className="fas fa-print"></i> Print Property Card</button>
+                  <button className="btn btn-blue" onClick={handlePropertyCardExport}><i className="fas fa-file-export"></i> Export</button>
                 </div>
               </>
             )}

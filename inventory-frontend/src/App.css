@@ -9211,11 +9211,48 @@ textarea.form-control {
   grid-column: 1 / -1;
 }
 
+.inventory-sessions-form-staff {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
 .inventory-sessions-form-actions {
   grid-column: 1 / -1;
   display: flex;
   justify-content: flex-end;
   gap: 10px;
+}
+
+.inventory-scope-option {
+  display: flex !important;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 8px;
+  color: #475569 !important;
+  cursor: pointer;
+}
+
+.inventory-scope-option:last-child {
+  margin-bottom: 0;
+}
+
+.inventory-scope-option .inventory-scope-checkbox {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  padding: 0;
+  flex: 0 0 auto;
+}
+
+.inventory-scope-option-text {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .inventory-scan-layout {
