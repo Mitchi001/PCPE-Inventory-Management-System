@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import { invalidateApiCache, LARAVEL_API_URLS } from '../api';
 
@@ -114,11 +114,11 @@ export const useInventorySessionsData = (userInfo, options = {}) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [joining, setJoining] = useState(false);
-  const [authBlocked, setAuthBlocked] = useState(false);
+  const authBlockedRef = useRef(false);
   const shouldLoad = enabled && Boolean(userInfo?.user_id);
 
   const loadSessions = useCallback(async () => {
-    if (!shouldLoad || authBlocked) {
+    if (!shouldLoad || authBlockedRef.current) {
       setLoading(false);
       return;
     }
@@ -149,12 +149,12 @@ export const useInventorySessionsData = (userInfo, options = {}) => {
       setJoinedSessionId(0);
       setJoinedSession(null);
       if (isUnauthorizedError(fetchError)) {
-        setAuthBlocked(true);
+        authBlockedRef.current = true;
       }
     } finally {
       setLoading(false);
     }
-  }, [authBlocked, shouldLoad]);
+  }, [shouldLoad]);
 
   useEffect(() => {
     if (!shouldLoad) {
@@ -162,19 +162,19 @@ export const useInventorySessionsData = (userInfo, options = {}) => {
       return;
     }
 
-    setAuthBlocked(false);
+    authBlockedRef.current = false;
     loadSessions();
-  }, [loadSessions, shouldLoad]);
+  }, [shouldLoad, userInfo?.user_id, loadSessions]);
 
   useEffect(() => {
-    if (!refreshMs || !shouldLoad || authBlocked) return undefined;
+    if (!refreshMs || !shouldLoad || authBlockedRef.current) return undefined;
 
     const timer = window.setInterval(() => {
       loadSessions();
     }, refreshMs);
 
     return () => window.clearInterval(timer);
-  }, [authBlocked, loadSessions, refreshMs, shouldLoad]);
+  }, [loadSessions, refreshMs, shouldLoad]);
 
   const joinSession = useCallback(async (sessionId) => {
     if (!shouldLoad) {
@@ -225,10 +225,10 @@ export const useInventoryCountRecords = ({ sessionId, view = 'scans', enabled = 
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(Boolean(enabled));
   const [error, setError] = useState('');
-  const [authBlocked, setAuthBlocked] = useState(false);
+  const authBlockedRef = useRef(false);
 
   const loadRecords = useCallback(async () => {
-    if (!enabled || !sessionId || authBlocked) {
+    if (!enabled || !sessionId || authBlockedRef.current) {
       setRecords([]);
       setLoading(false);
       return;
@@ -250,33 +250,33 @@ export const useInventoryCountRecords = ({ sessionId, view = 'scans', enabled = 
       setError(getInventoryErrorMessage(fetchError, 'Unable to load inventory records.'));
       setRecords([]);
       if (isUnauthorizedError(fetchError)) {
-        setAuthBlocked(true);
+        authBlockedRef.current = true;
       }
     } finally {
       setLoading(false);
     }
-  }, [authBlocked, enabled, sessionId, view]);
+  }, [enabled, sessionId, view]);
 
   useEffect(() => {
     if (!enabled || !sessionId) {
       setLoading(false);
-      setAuthBlocked(false);
+      authBlockedRef.current = false;
       return;
     }
 
-    setAuthBlocked(false);
+    authBlockedRef.current = false;
     loadRecords();
-  }, [enabled, loadRecords, sessionId]);
+  }, [enabled, loadRecords, sessionId, view]);
 
   useEffect(() => {
-    if (!refreshMs || !enabled || !sessionId || authBlocked) return undefined;
+    if (!refreshMs || !enabled || !sessionId || authBlockedRef.current) return undefined;
 
     const timer = window.setInterval(() => {
       loadRecords();
     }, refreshMs);
 
     return () => window.clearInterval(timer);
-  }, [authBlocked, enabled, loadRecords, refreshMs, sessionId]);
+  }, [enabled, loadRecords, refreshMs, sessionId]);
 
   return {
     records,
@@ -304,10 +304,10 @@ export const useInventoryMonitor = ({ enabled = true, refreshMs = 30000 } = {}) 
   });
   const [loading, setLoading] = useState(Boolean(enabled));
   const [error, setError] = useState('');
-  const [authBlocked, setAuthBlocked] = useState(false);
+  const authBlockedRef = useRef(false);
 
   const loadMonitor = useCallback(async () => {
-    if (!enabled || authBlocked) {
+    if (!enabled || authBlockedRef.current) {
       setLoading(false);
       return;
     }
@@ -352,33 +352,33 @@ export const useInventoryMonitor = ({ enabled = true, refreshMs = 30000 } = {}) 
         discrepancies: []
       });
       if (isUnauthorizedError(fetchError)) {
-        setAuthBlocked(true);
+        authBlockedRef.current = true;
       }
     } finally {
       setLoading(false);
     }
-  }, [authBlocked, enabled]);
+  }, [enabled]);
 
   useEffect(() => {
     if (!enabled) {
       setLoading(false);
-      setAuthBlocked(false);
+      authBlockedRef.current = false;
       return;
     }
 
-    setAuthBlocked(false);
+    authBlockedRef.current = false;
     loadMonitor();
   }, [enabled, loadMonitor]);
 
   useEffect(() => {
-    if (!refreshMs || !enabled || authBlocked) return undefined;
+    if (!refreshMs || !enabled || authBlockedRef.current) return undefined;
 
     const timer = window.setInterval(() => {
       loadMonitor();
     }, refreshMs);
 
     return () => window.clearInterval(timer);
-  }, [authBlocked, enabled, loadMonitor, refreshMs]);
+  }, [enabled, loadMonitor, refreshMs]);
 
   return {
     monitor,

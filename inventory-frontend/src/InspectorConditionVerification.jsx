@@ -33,6 +33,7 @@ const ACTIONS = {
 const InspectorConditionVerification = ({ userInfo, isActive = true }) => {
   const [search, setSearch] = useState('');
   const [pendingAction, setPendingAction] = useState(null);
+  const [actionRemarks, setActionRemarks] = useState('');
   const [saving, setSaving] = useState(false);
   const { currentSession, joinedSessionId } = useInventorySessionsData(userInfo, { enabled: isActive });
   const activeSessionId = joinedSessionId || Number(currentSession?.inventory_count_session_id || 0);
@@ -50,6 +51,7 @@ const InspectorConditionVerification = ({ userInfo, isActive = true }) => {
       record.asset_name,
       record.property_number,
       record.remarks,
+      record.condition_verification_remarks,
       record.recorded_condition_label,
       record.observed_condition_label
     ].some((value) => String(value || '').toLowerCase().includes(query)));
@@ -57,6 +59,11 @@ const InspectorConditionVerification = ({ userInfo, isActive = true }) => {
 
   const runAction = async () => {
     if (!pendingAction) return;
+    const trimmedRemarks = actionRemarks.trim();
+    if (!trimmedRemarks) {
+      showToast('Remarks are required before submitting condition verification.', 'error');
+      return;
+    }
 
     setSaving(true);
     try {
@@ -65,7 +72,8 @@ const InspectorConditionVerification = ({ userInfo, isActive = true }) => {
         {
           action: 'verify_condition',
           inventory_count_id: Number(pendingAction.record.inventory_count_id),
-          status: pendingAction.status
+          status: pendingAction.status,
+          inspector_remarks: trimmedRemarks
         },
         { withCredentials: true }
       );
@@ -74,6 +82,7 @@ const InspectorConditionVerification = ({ userInfo, isActive = true }) => {
       invalidateApiCache(LARAVEL_API_URLS.inventorySessions);
       showToast(response.data?.message || 'Condition verification updated.');
       setPendingAction(null);
+      setActionRemarks('');
       await refresh();
     } catch (requestError) {
       showToast(requestError?.response?.data?.message || 'Unable to update condition verification.', 'error');
@@ -125,7 +134,8 @@ const InspectorConditionVerification = ({ userInfo, isActive = true }) => {
                   <th>Property Number</th>
                   <th>Recorded Condition</th>
                   <th>Observed Condition</th>
-                  <th>Remarks</th>
+                  <th>Clerk Remarks</th>
+                  <th>Inspector Remarks</th>
                   <th>Verified By</th>
                   <th>Date</th>
                   <th>Actions</th>
@@ -134,11 +144,11 @@ const InspectorConditionVerification = ({ userInfo, isActive = true }) => {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan="8" className="inventory-table-state">Loading condition issues...</td>
+                    <td colSpan="9" className="inventory-table-state">Loading condition issues...</td>
                   </tr>
                 ) : error ? (
                   <tr>
-                    <td colSpan="8" className="inventory-table-state">{error}</td>
+                    <td colSpan="9" className="inventory-table-state">{error}</td>
                   </tr>
                 ) : filteredRecords.length > 0 ? (
                   filteredRecords.map((record) => (
@@ -148,6 +158,7 @@ const InspectorConditionVerification = ({ userInfo, isActive = true }) => {
                       <td>{record.recorded_condition_label || '-'}</td>
                       <td>{record.observed_condition_label || '-'}</td>
                       <td>{record.remarks || '-'}</td>
+                      <td>{record.condition_verification_remarks || '-'}</td>
                       <td>{record.condition_verified_by_name || '-'}</td>
                       <td>{formatDate(record.updated_at || record.scanned_at)}</td>
                       <td>
@@ -155,21 +166,30 @@ const InspectorConditionVerification = ({ userInfo, isActive = true }) => {
                           <button
                             type="button"
                             className="btn-mini btn-mini-green"
-                            onClick={() => setPendingAction({ record, status: 'confirmed' })}
+                            onClick={() => {
+                              setActionRemarks('');
+                              setPendingAction({ record, status: 'confirmed' });
+                            }}
                           >
                             Approve
                           </button>
                           <button
                             type="button"
                             className="btn-mini"
-                            onClick={() => setPendingAction({ record, status: 'rejected' })}
+                            onClick={() => {
+                              setActionRemarks('');
+                              setPendingAction({ record, status: 'rejected' });
+                            }}
                           >
                             Reject
                           </button>
                           <button
                             type="button"
                             className="btn-mini btn-mini-amber"
-                            onClick={() => setPendingAction({ record, status: 'reinspection' })}
+                            onClick={() => {
+                              setActionRemarks('');
+                              setPendingAction({ record, status: 'reinspection' });
+                            }}
                           >
                             Reinspect
                           </button>
@@ -179,7 +199,7 @@ const InspectorConditionVerification = ({ userInfo, isActive = true }) => {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="8" className="inventory-table-state">
+                    <td colSpan="9" className="inventory-table-state">
                       No condition verification records are available for the selected filters.
                     </td>
                   </tr>
@@ -198,8 +218,19 @@ const InspectorConditionVerification = ({ userInfo, isActive = true }) => {
           : ''}
         confirmLabel={saving ? 'Saving...' : (pendingAction ? ACTIONS[pendingAction.status]?.label || 'Confirm' : 'Confirm')}
         confirmTone={pendingAction ? ACTIONS[pendingAction.status]?.tone || 'btn-blue' : 'btn-blue'}
+        confirmDisabled={saving || !actionRemarks.trim()}
+        noteLabel="Inspector Remarks"
+        noteValue={actionRemarks}
+        onNoteChange={setActionRemarks}
+        notePlaceholder="Write the reason for approving, rejecting, or requesting reinspection."
+        noteRequired
         onConfirm={runAction}
-        onClose={() => !saving && setPendingAction(null)}
+        onClose={() => {
+          if (!saving) {
+            setPendingAction(null);
+            setActionRemarks('');
+          }
+        }}
       />
     </div>
   );

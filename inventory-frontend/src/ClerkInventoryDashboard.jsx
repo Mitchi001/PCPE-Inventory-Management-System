@@ -18,6 +18,16 @@ const ClerkInventoryDashboard = ({ onNavigate, userInfo, isActive = true }) => {
     discrepancies: monitor.discrepancies,
     sessions
   });
+  const uniqueScannedAssets = Number(monitor.stats?.unique_scanned_assets ?? monitor.stats?.total_scanned ?? 0);
+  const targetAssets = Number(monitor.stats?.target_assets ?? 0);
+  const remainingAssets = Math.max(0, Number(monitor.stats?.remaining_assets ?? (targetAssets - uniqueScannedAssets)));
+  const completionPercent = Number(
+    monitor.stats?.completion_percent
+    ?? (targetAssets > 0 ? (uniqueScannedAssets / targetAssets) * 100 : 0)
+  );
+  const completionSummary = targetAssets > 0
+    ? `${completionPercent.toFixed(1)}% completed (${uniqueScannedAssets}/${targetAssets})`
+    : 'Target asset total is not available for this scope yet.';
 
   const cards = [
     {
@@ -31,21 +41,21 @@ const ClerkInventoryDashboard = ({ onNavigate, userInfo, isActive = true }) => {
     },
     {
       key: 'scanned-today',
-      title: 'Total Scanned Today',
-      value: Number(monitor.stats?.total_scanned || 0),
-      caption: 'Live records for the ongoing session',
+      title: 'Registered Assets Scanned',
+      value: uniqueScannedAssets,
+      caption: targetAssets > 0 ? `Out of ${targetAssets} scoped assets` : 'Unique assets scanned in this session',
       icon: 'fas fa-qrcode',
       tone: 'navy',
-      percent: Number(monitor.stats?.total_scanned || 0) > 0 ? 68 : 20
+      percent: targetAssets > 0 ? completionPercent : (uniqueScannedAssets > 0 ? 68 : 20)
     },
     {
       key: 'remaining',
       title: 'Remaining Assets to Scan',
-      value: joinedSession ? 'TBD' : 0,
-      caption: 'Waiting for a target asset total from the backend',
+      value: joinedSession ? (targetAssets > 0 ? remainingAssets : '-') : 0,
+      caption: joinedSession ? completionSummary : 'Join an active session to begin',
       icon: 'fas fa-hourglass-half',
       tone: 'orange',
-      percent: joinedSession ? 48 : 20
+      percent: joinedSession ? (targetAssets > 0 ? Math.max(20, 100 - completionPercent) : 35) : 20
     },
     {
       key: 'discrepancies',

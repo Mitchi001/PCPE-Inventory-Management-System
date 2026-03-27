@@ -987,13 +987,13 @@ function App() {
           )}
           {visitedPages.has('disposalVerification') && (
             <div style={{ display: currentPage === 'disposalVerification' ? 'block' : 'none' }}>
-              <DisposalVerification />
+              <DisposalVerification userInfo={userInfo} isActive={currentPage === 'disposalVerification'} />
             </div>
           )}
           {currentPage === 'maintenance' && <Maintenance userType={userInfo.user_type} />}
           {visitedPages.has('reports') && (
             <div style={{ display: currentPage === 'reports' ? 'block' : 'none' }}>
-              {isInspector ? <InspectorReports userInfo={userInfo} /> : <Reports userType={userInfo.user_type} />}
+              {isInspector ? <InspectorReports userInfo={userInfo} isActive={currentPage === 'reports'} /> : <Reports userType={userInfo.user_type} />}
             </div>
           )}
           {visitedPages.has('auditlogs') && canOpenAuditLogs && (

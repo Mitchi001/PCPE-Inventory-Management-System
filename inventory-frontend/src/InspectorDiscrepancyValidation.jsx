@@ -41,6 +41,7 @@ const InspectorDiscrepancyValidation = ({ userInfo, isActive = true }) => {
   const [typeFilter, setTypeFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [pendingAction, setPendingAction] = useState(null);
+  const [actionRemarks, setActionRemarks] = useState('');
   const [saving, setSaving] = useState(false);
   const { currentSession, joinedSessionId } = useInventorySessionsData(userInfo, { enabled: isActive });
   const activeSessionId = joinedSessionId || Number(currentSession?.inventory_count_session_id || 0);
@@ -61,7 +62,8 @@ const InspectorDiscrepancyValidation = ({ userInfo, isActive = true }) => {
         record.asset_name,
         record.property_number,
         record.scanned_by_name,
-        discrepancyType
+        discrepancyType,
+        record.discrepancy_remarks
       ].some((value) => String(value || '').toLowerCase().includes(query));
 
       const matchesType = typeFilter === 'all' || discrepancyType === typeFilter;
@@ -73,6 +75,11 @@ const InspectorDiscrepancyValidation = ({ userInfo, isActive = true }) => {
 
   const runAction = async () => {
     if (!pendingAction) return;
+    const trimmedRemarks = actionRemarks.trim();
+    if (!trimmedRemarks) {
+      showToast('Remarks are required before submitting validation.', 'error');
+      return;
+    }
 
     setSaving(true);
     try {
@@ -81,7 +88,8 @@ const InspectorDiscrepancyValidation = ({ userInfo, isActive = true }) => {
         {
           action: 'validate_discrepancy',
           inventory_count_id: Number(pendingAction.record.inventory_count_id),
-          status: pendingAction.status
+          status: pendingAction.status,
+          inspector_remarks: trimmedRemarks
         },
         { withCredentials: true }
       );
@@ -90,6 +98,7 @@ const InspectorDiscrepancyValidation = ({ userInfo, isActive = true }) => {
       invalidateApiCache(LARAVEL_API_URLS.inventorySessions);
       showToast(response.data?.message || 'Discrepancy status updated.');
       setPendingAction(null);
+      setActionRemarks('');
       await refresh();
     } catch (requestError) {
       showToast(requestError?.response?.data?.message || 'Unable to update discrepancy status.', 'error');
@@ -160,17 +169,18 @@ const InspectorDiscrepancyValidation = ({ userInfo, isActive = true }) => {
                   <th>Observed Value</th>
                   <th>Scanned By</th>
                   <th>Date/Time</th>
+                  <th>Inspector Remarks</th>
                   <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan="8" className="inventory-table-state">Loading discrepancy queue...</td>
+                    <td colSpan="9" className="inventory-table-state">Loading discrepancy queue...</td>
                   </tr>
                 ) : error ? (
                   <tr>
-                    <td colSpan="8" className="inventory-table-state">{error}</td>
+                    <td colSpan="9" className="inventory-table-state">{error}</td>
                   </tr>
                 ) : filteredRecords.length > 0 ? (
                   filteredRecords.map((record) => {
@@ -185,26 +195,36 @@ const InspectorDiscrepancyValidation = ({ userInfo, isActive = true }) => {
                         <td>{getObservedValue(record)}</td>
                         <td>{record.scanned_by_name || '-'}</td>
                         <td>{formatDateTime(record.scanned_at)}</td>
+                        <td>{record.discrepancy_remarks || '-'}</td>
                         <td>
                           <div className="inventory-action-stack">
                             <button
                               type="button"
                               className="btn-mini"
-                              onClick={() => setPendingAction({ record, status: 'confirmed' })}
+                              onClick={() => {
+                                setActionRemarks('');
+                                setPendingAction({ record, status: 'confirmed' });
+                              }}
                             >
                               Confirm
                             </button>
                             <button
                               type="button"
                               className="btn-mini btn-mini-green"
-                              onClick={() => setPendingAction({ record, status: 'valid' })}
+                              onClick={() => {
+                                setActionRemarks('');
+                                setPendingAction({ record, status: 'valid' });
+                              }}
                             >
                               Mark Valid
                             </button>
                             <button
                               type="button"
                               className="btn-mini btn-mini-amber"
-                              onClick={() => setPendingAction({ record, status: 'recheck' })}
+                              onClick={() => {
+                                setActionRemarks('');
+                                setPendingAction({ record, status: 'recheck' });
+                              }}
                             >
                               Recheck
                             </button>
@@ -215,7 +235,7 @@ const InspectorDiscrepancyValidation = ({ userInfo, isActive = true }) => {
                   })
                 ) : (
                   <tr>
-                    <td colSpan="8" className="inventory-table-state">
+                    <td colSpan="9" className="inventory-table-state">
                       No discrepancy records available for the selected filters.
                     </td>
                   </tr>
@@ -234,8 +254,19 @@ const InspectorDiscrepancyValidation = ({ userInfo, isActive = true }) => {
           : ''}
         confirmLabel={saving ? 'Saving...' : (pendingAction ? ACTION_CONFIG[pendingAction.status]?.label || 'Confirm' : 'Confirm')}
         confirmTone={pendingAction ? ACTION_CONFIG[pendingAction.status]?.tone || 'btn-blue' : 'btn-blue'}
+        confirmDisabled={saving || !actionRemarks.trim()}
+        noteLabel="Inspector Remarks"
+        noteValue={actionRemarks}
+        onNoteChange={setActionRemarks}
+        notePlaceholder="Explain why this discrepancy is confirmed, valid, or needs recheck."
+        noteRequired
         onConfirm={runAction}
-        onClose={() => !saving && setPendingAction(null)}
+        onClose={() => {
+          if (!saving) {
+            setPendingAction(null);
+            setActionRemarks('');
+          }
+        }}
       />
     </div>
   );

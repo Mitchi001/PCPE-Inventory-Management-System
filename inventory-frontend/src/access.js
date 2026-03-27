@@ -45,6 +45,7 @@ export const STAFF_NAV_ITEMS = {
     { page: 'physicalCountReview', label: 'Physical Count Review', icon: 'fas fa-clipboard-check' },
     { page: 'discrepancyValidation', label: 'Discrepancy Validation', icon: 'fas fa-check-double' },
     { page: 'conditionVerification', label: 'Condition Verification', icon: 'fas fa-stethoscope' },
+    { page: 'disposalVerification', label: 'Disposal Verification', icon: 'fas fa-recycle' },
     { page: 'reports', label: 'Reports', icon: 'fas fa-file-alt' },
     { page: 'notifications', label: 'Notifications', icon: 'fas fa-bell' },
     { page: 'settings', label: 'My Profile', icon: 'fas fa-user-circle' }

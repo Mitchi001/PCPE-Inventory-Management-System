@@ -118,6 +118,12 @@ export const InventoryConfirmModal = ({
   message,
   confirmLabel,
   confirmTone = 'btn-blue',
+  confirmDisabled = false,
+  noteLabel = '',
+  noteValue = '',
+  onNoteChange,
+  notePlaceholder = '',
+  noteRequired = false,
   onConfirm,
   onClose
 }) => {
@@ -134,10 +140,25 @@ export const InventoryConfirmModal = ({
         </div>
         <div className="modal-body">
           <p className="confirm-modal-message">{message}</p>
+          {onNoteChange ? (
+            <div className="form-group" style={{ marginTop: '12px' }}>
+              <label>
+                {noteLabel || 'Remarks'}
+                {noteRequired ? <span className="text-red"> *</span> : null}
+              </label>
+              <textarea
+                className="form-control"
+                rows="3"
+                value={noteValue}
+                onChange={(event) => onNoteChange(event.target.value)}
+                placeholder={notePlaceholder || 'Write your remarks here'}
+              ></textarea>
+            </div>
+          ) : null}
         </div>
         <div className="modal-footer inventory-modal-actions">
           <button type="button" className="btn btn-gray" onClick={onClose}>Cancel</button>
-          <button type="button" className={`btn ${confirmTone}`} onClick={onConfirm}>{confirmLabel}</button>
+          <button type="button" className={`btn ${confirmTone}`} onClick={onConfirm} disabled={confirmDisabled}>{confirmLabel}</button>
         </div>
       </div>
     </div>

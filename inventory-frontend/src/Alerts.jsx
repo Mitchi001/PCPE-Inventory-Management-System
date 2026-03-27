@@ -1,5 +1,6 @@
 ﻿import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
+import { useRef } from 'react';
 import { LARAVEL_API_URLS, getCachedApi } from './api';
 
 const API_URL = LARAVEL_API_URLS.alerts;
@@ -238,6 +239,17 @@ const buildAssetSignals = (item, physicalCountFrequency = 'Annual') => {
   return signals;
 };
 
+const buildFallbackRiskEscalation = (baseLevel, urgency) => {
+  if ((levelRank[urgency] ?? 0) > (levelRank[baseLevel] ?? 0)) {
+    return `Escalated from ${baseLevelLabel[baseLevel] || 'Normal'} to ${urgencyLabel[urgency] || 'Warning'} because of asset health flags, not useful life progress alone.`;
+  }
+
+  return `The asset remains at ${urgencyLabel[urgency] || 'Warning'} based on the current rule-based lifecycle assessment.`;
+};
+
+const buildFallbackRiskBasis = (asset) =>
+  asset?.triggered_rules?.length ? asset.triggered_rules.join('; ') : 'No escalation rules triggered.';
+
 const Alerts = ({ userType }) => {
   const canManage = userType === 'Admin' || userType === 'Property Custodian';
   const [loading, setLoading] = useState(true);
@@ -258,6 +270,17 @@ const Alerts = ({ userType }) => {
   const [classificationFilter, setClassificationFilter] = useState('all');
   const [selectedAssetId, setSelectedAssetId] = useState(null);
   const [physicalCountFrequency, setPhysicalCountFrequency] = useState('Annual');
+  const [aiAssistant, setAiAssistant] = useState({
+    enabled: false,
+    provider: 'GitHub Models',
+    model: 'microsoft/phi-4',
+    mode: 'supplementary'
+  });
+  const [aiNarratives, setAiNarratives] = useState({});
+  const [aiLoadingByAsset, setAiLoadingByAsset] = useState({});
+  const [aiErrorByAsset, setAiErrorByAsset] = useState({});
+  const [pendingNarrativeScrollAssetId, setPendingNarrativeScrollAssetId] = useState(null);
+  const narrativeSectionRef = useRef(null);
 
   const fetchNearEol = async ({ silent = false, autoRun = false, useCache = false } = {}) => {
     if (!silent) setLoading(true);
@@ -279,6 +302,12 @@ const Alerts = ({ userType }) => {
       setPhysicalCountFrequency(
         String(res.data?.physical_count_frequency || '').trim() === 'Semi-Annual' ? 'Semi-Annual' : 'Annual'
       );
+      setAiAssistant({
+        enabled: Boolean(res.data?.ai_assistant?.enabled),
+        provider: String(res.data?.ai_assistant?.provider || 'GitHub Models'),
+        model: String(res.data?.ai_assistant?.model || 'microsoft/phi-4'),
+        mode: String(res.data?.ai_assistant?.mode || 'supplementary')
+      });
     } catch (err) {
       setMessageType('error');
       setMessage(err?.response?.data?.message || 'Failed to load Near-End-of-Life data.');
@@ -292,6 +321,45 @@ const Alerts = ({ userType }) => {
     const timer = setInterval(() => fetchNearEol({ silent: true }), 15000);
     return () => clearInterval(timer);
   }, [canManage]);
+
+  const generateAiNarrative = async (assetId) => {
+    if (!assetId) return;
+
+    setPendingNarrativeScrollAssetId(assetId);
+    setAiLoadingByAsset((prev) => ({ ...prev, [assetId]: true }));
+    setAiErrorByAsset((prev) => ({ ...prev, [assetId]: '' }));
+
+    try {
+      const res = await axios.post(
+        API_URL,
+        {
+          action: 'generate_ai_risk_narrative',
+          asset_id: assetId
+        },
+        { withCredentials: true }
+      );
+
+      const narrative = res.data?.narrative || {};
+      setAiNarratives((prev) => ({
+        ...prev,
+        [assetId]: {
+          risk_escalation: String(narrative.risk_escalation || '').trim(),
+          risk_basis: String(narrative.risk_basis || '').trim(),
+          recommendation: String(narrative.recommendation || '').trim(),
+          source: String(narrative.source || 'phi-4'),
+          model: String(narrative.model || aiAssistant.model || 'microsoft/phi-4'),
+          generated_at: String(narrative.generated_at || '')
+        }
+      }));
+    } catch (err) {
+      setAiErrorByAsset((prev) => ({
+        ...prev,
+        [assetId]: err?.response?.data?.message || 'Phi-4 could not generate a narrative right now.'
+      }));
+    } finally {
+      setAiLoadingByAsset((prev) => ({ ...prev, [assetId]: false }));
+    }
+  };
 
   const classifications = useMemo(() => {
     const unique = new Map();
@@ -391,6 +459,15 @@ const Alerts = ({ userType }) => {
   const selectedAssetEscalated = (levelRank[selectedAssetUrgency] ?? 0) > (levelRank[selectedAssetBaseLevel] ?? 0);
   const selectedAssetAppliedFactorGroups = selectedAsset ? getAppliedRiskFactors(selectedAsset, physicalCountFrequency) : [];
   const selectedAssetAppliedRiskFactors = Array.isArray(selectedAsset?.triggered_rules) ? selectedAsset.triggered_rules : [];
+  const selectedAiNarrative = selectedAsset ? aiNarratives[selectedAsset.asset_id] || null : null;
+  const selectedAiLoading = selectedAsset ? Boolean(aiLoadingByAsset[selectedAsset.asset_id]) : false;
+  const selectedAiError = selectedAsset ? aiErrorByAsset[selectedAsset.asset_id] || '' : '';
+  const selectedRiskEscalationText = selectedAiNarrative?.risk_escalation || buildFallbackRiskEscalation(selectedAssetBaseLevel, selectedAssetUrgency);
+  const selectedRiskBasisText = selectedAiNarrative?.risk_basis || buildFallbackRiskBasis(selectedAsset);
+  const selectedRecommendationText =
+    selectedAiNarrative?.recommendation ||
+    selectedAsset?.recommendation ||
+    'No recommendation available.';
   const selectedAssetRiskAdjustedLife = selectedAsset ? getRiskAdjustedLifeMetrics(selectedAsset) : {
     adjustedUsefulLifeYears: 1,
     adjustedUsedPercent: 0,
@@ -406,6 +483,21 @@ const Alerts = ({ userType }) => {
       setSelectedAssetId(null);
     }
   }, [filteredAssets, selectedAssetId]);
+
+  useEffect(() => {
+    if (!selectedAsset || !pendingNarrativeScrollAssetId) return;
+    if (Number(selectedAsset.asset_id) !== Number(pendingNarrativeScrollAssetId)) return;
+    if (selectedAiLoading) return;
+
+    const target = narrativeSectionRef.current;
+    if (target) {
+      window.requestAnimationFrame(() => {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+
+    setPendingNarrativeScrollAssetId(null);
+  }, [selectedAsset, pendingNarrativeScrollAssetId, selectedAiLoading, selectedAiNarrative, selectedAiError]);
 
   return (
     <div className="app-container near-eol-page">
@@ -563,6 +655,21 @@ const Alerts = ({ userType }) => {
                         </p>
                       </div>
                       <div className="detail-head-actions">
+                        {aiAssistant.enabled && (
+                          <button
+                            type="button"
+                            className="btn btn-gray near-eol-ai-btn"
+                            onClick={() => generateAiNarrative(selectedAsset.asset_id)}
+                            disabled={selectedAiLoading}
+                          >
+                            <i className={`fas ${selectedAiNarrative ? 'fa-sync-alt' : 'fa-robot'}`}></i>{' '}
+                            {selectedAiLoading
+                              ? 'Generating...'
+                              : selectedAiNarrative
+                                ? 'Regenerate AI Explanation'
+                                : 'Generate AI Explanation'}
+                          </button>
+                        )}
                         <span className={`near-eol-pill ${selectedAssetUrgency}`}>{urgencyLabel[selectedAssetUrgency]}</span>
                         <button type="button" className="detail-close" onClick={() => setSelectedAssetId(null)}>
                           <i className="fas fa-times"></i>
@@ -648,19 +755,32 @@ const Alerts = ({ userType }) => {
                         ))}
                       </div>
 
-                      {selectedAssetEscalated && (
-                        <div className="near-eol-escalation-box">
-                          <span className="near-eol-section-label">Risk Escalation</span>
-                          <p>
-                            Escalated from {baseLevelLabel[selectedAssetBaseLevel] || 'Normal'} to {urgencyLabel[selectedAssetUrgency]} because of asset health flags, not useful life progress alone.
-                          </p>
+                      {selectedAiNarrative ? (
+                        <div className="near-eol-ai-narrative-card" ref={narrativeSectionRef}>
+                          <span className="near-eol-section-label">AI-Assisted Risk Narrative</span>
+                          {selectedAiError && <small className="near-eol-ai-narrative-error">{selectedAiError}</small>}
+                          <div className="near-eol-ai-narrative-list">
+                            <div className="near-eol-ai-narrative-item">
+                              <strong>Escalation</strong>
+                              <p>{selectedRiskEscalationText}</p>
+                            </div>
+                            <div className="near-eol-ai-narrative-item">
+                              <strong>Basis</strong>
+                              <p>{selectedRiskBasisText}</p>
+                            </div>
+                            <div className="near-eol-ai-narrative-item">
+                              <strong>Recommendation</strong>
+                              <p>{selectedRecommendationText}</p>
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="near-eol-ai-placeholder" ref={narrativeSectionRef}>
+                          <span className="near-eol-section-label">Risk Narrative</span>
+                          <p>Generate an AI explanation to view the risk escalation, basis, and recommendation for this asset.</p>
+                          {selectedAiError && <small className="near-eol-ai-narrative-error">{selectedAiError}</small>}
                         </div>
                       )}
-
-                      <div className="near-eol-rule-meta">
-                        <span className="near-eol-section-label">Risk Basis</span>
-                        <p>{selectedAsset.triggered_rules?.length ? selectedAsset.triggered_rules.join('; ') : 'No escalation rules triggered.'}</p>
-                      </div>
 
                       <div className="near-eol-detail-grid">
                         <div className="near-eol-detail-block">
@@ -701,11 +821,6 @@ const Alerts = ({ userType }) => {
                           <span className="near-eol-detail-label">Replacement Target Year</span>
                           <p>{selectedAsset.predicted_replacement_year || 'N/A'}</p>
                         </div>
-                      </div>
-
-                      <div className="near-eol-detail-note">
-                        <span className="near-eol-detail-label">Recommendation</span>
-                        <p>{selectedAsset.recommendation || 'No recommendation available.'}</p>
                       </div>
                     </div>
                   </div>
