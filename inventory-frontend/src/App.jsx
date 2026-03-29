@@ -112,6 +112,10 @@ const DeferredPage = ({ children, minHeight }) => (
 function App() {
   const [currentPage, setCurrentPage] = useState('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth <= 900 : false
+  );
   const [navGroupState, setNavGroupState] = useState({});
   const [authenticated, setAuthenticated] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -166,6 +170,41 @@ function App() {
       [item.page]: !isNavGroupOpen(item)
     }));
   };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+
+    const mediaQuery = window.matchMedia('(max-width: 900px)');
+    const handleViewportChange = (event) => {
+      const nextIsMobile = event.matches;
+      setIsMobileViewport(nextIsMobile);
+      if (nextIsMobile) {
+        setSidebarCollapsed(false);
+      } else {
+        setMobileSidebarOpen(false);
+      }
+    };
+
+    handleViewportChange(mediaQuery);
+
+    if (typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', handleViewportChange);
+      return () => mediaQuery.removeEventListener('change', handleViewportChange);
+    }
+
+    mediaQuery.addListener(handleViewportChange);
+    return () => mediaQuery.removeListener(handleViewportChange);
+  }, []);
+
+  useEffect(() => {
+    if (!isMobileViewport) return;
+    setMobileSidebarOpen(false);
+  }, [currentPage, isMobileViewport]);
+
+  useEffect(() => {
+    document.body.classList.toggle('mobile-sidebar-open', isMobileViewport && mobileSidebarOpen);
+    return () => document.body.classList.remove('mobile-sidebar-open');
+  }, [isMobileViewport, mobileSidebarOpen]);
 
   useEffect(() => {
     if (!notificationOpen) return undefined;
@@ -765,9 +804,18 @@ function App() {
 
   // Show Staff/Admin Dashboard (Property Custodian)
   return (
-    <div className="app-wrapper">
+    <div className={`app-wrapper ${isMobileViewport ? 'mobile-shell' : ''}`}>
       {/* TOP HEADER */}
       <header className="top-header end-user-header">
+        <button
+          type="button"
+          className={`mobile-nav-toggle ${mobileSidebarOpen ? 'active' : ''}`}
+          onClick={() => setMobileSidebarOpen((prev) => !prev)}
+          aria-label={mobileSidebarOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          aria-expanded={mobileSidebarOpen}
+        >
+          <i className={`fas ${mobileSidebarOpen ? 'fa-times' : 'fa-bars'}`}></i>
+        </button>
         <div className="header-spacer"></div>
         <div className="branding-section">
           <img src="/logo.png" alt="BISU Logo" className="bisu-logo" />
@@ -866,9 +914,15 @@ function App() {
         </div>
       </header>
 
+      <div
+        className={`mobile-sidebar-backdrop ${isMobileViewport && mobileSidebarOpen ? 'visible' : ''}`}
+        onClick={() => setMobileSidebarOpen(false)}
+        aria-hidden="true"
+      ></div>
+
       <div className="main-layout">
         {/* SIDEBAR */}
-        <div className={`sidebar ${sidebarCollapsed ? 'collapsed' : ''}`}>
+        <div className={`sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${isMobileViewport && mobileSidebarOpen ? 'mobile-open' : ''}`}>
           <button
             type="button"
             className="sidebar-toggle-btn"
@@ -991,7 +1045,7 @@ function App() {
           )}
           {visitedPages.has('clerkInventorySessions') && (
             <div style={{ display: currentPage === 'clerkInventorySessions' ? 'block' : 'none' }}>
-              <DeferredPage><ClerkInventorySessions userInfo={userInfo} isActive={currentPage === 'clerkInventorySessions'} /></DeferredPage>
+              <DeferredPage><ClerkInventorySessions onNavigate={setCurrentPage} userInfo={userInfo} isActive={currentPage === 'clerkInventorySessions'} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('physicalCount') && (

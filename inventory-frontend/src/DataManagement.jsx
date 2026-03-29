@@ -124,6 +124,19 @@ const DataManagement = () => {
     return match ? match[1] : '';
   };
 
+  const getLocationAssignmentLabel = (item) => {
+    if (!item) return 'Unassigned';
+    return item.department_name || item.office_name || 'Unassigned';
+  };
+
+  const getLocationAssignmentOptionLabel = (item) => {
+    if (!item) return 'Unassigned';
+    if (item.department_name && item.office_name) {
+      return `${item.department_name} (${item.office_name})`;
+    }
+    return item.department_name || item.office_name || 'Unassigned';
+  };
+
   const openEditModal = (type, item) => {
     setActiveType(type);
 
@@ -164,7 +177,7 @@ const DataManagement = () => {
     } else if (type === 'location') {
       setEditingId(item.location_id);
       setNewItem({
-        name: item.room_name || item.location_name || '',
+        name: item.location_name || item.room_name || '',
         classification_code: '',
         classification_id: '',
         department_id: '',
@@ -367,18 +380,18 @@ const DataManagement = () => {
         {/* 3. LOCATIONS */}
         <div className="dm-card">
             <div className="dm-header">
-                <h3>Rooms / Locations</h3>
+                <h3>Locations</h3>
                 <button className="btn-add-mini" onClick={() => openAddModal('location')}>+ Add</button>
             </div>
             <div className="dm-scroll-area">
                 <table className="dm-table">
-                    <thead><tr><th>Room</th><th>Building</th><th>Office / Unit</th><th>Action</th></tr></thead>
+                    <thead><tr><th>Location</th><th>Building</th><th>Department / Office</th><th>Action</th></tr></thead>
                     <tbody>
                         {data.location.map(item => (
                             <tr key={item.location_id}>
-                                <td>{item.room_name || item.location_name}</td>
+                                <td>{item.location_name || item.room_name}</td>
                                 <td>{item.building || '--'}</td>
-                                <td className="text-blue">{item.office_name || item.department_name || 'Unassigned'}</td>
+                                <td className="text-blue">{getLocationAssignmentLabel(item)}</td>
                                 <td>
                                     <button className="btn-action-icon edit" onClick={() => openEditModal('location', item)}><i className="fas fa-edit"></i></button>
                                     <button className="btn-action-icon delete" onClick={() => handleDelete(item.location_id, 'location')}><i className="fas fa-trash"></i></button>
@@ -506,11 +519,11 @@ const DataManagement = () => {
                 <form onSubmit={handleSave} className="modal-body">
                     
                     <div className="form-group">
-                        <label>{activeType === 'category' ? 'Classification Name' : activeType === 'article' ? 'Article Name' : activeType === 'location' ? 'Room Name' : 'Name'} <span className="text-red">*</span></label>
+                        <label>{activeType === 'category' ? 'Classification Name' : activeType === 'article' ? 'Article Name' : activeType === 'location' ? 'Location Name' : 'Name'} <span className="text-red">*</span></label>
                         <input 
                             type="text" 
                             className="form-control" 
-                            placeholder={activeType === 'category' ? 'Enter classification name...' : activeType === 'article' ? 'Enter article name...' : activeType === 'location' ? 'Enter room name...' : `Enter ${activeType} name...`} 
+                            placeholder={activeType === 'category' ? 'Enter classification name...' : activeType === 'article' ? 'Enter article name...' : activeType === 'location' ? 'Enter location name...' : `Enter ${activeType} name...`} 
                             value={newItem.name} 
                             onChange={e => setNewItem({...newItem, name: e.target.value})} 
                             required 
@@ -616,16 +629,16 @@ const DataManagement = () => {
                                 />
                             </div>
                             <div className="form-group">
-                                <label>Office / Unit (Optional)</label>
+                                <label>Department / Office (Optional)</label>
                                 <select
                                     className="form-control"
                                     value={newItem.office_id}
                                     onChange={e => setNewItem({...newItem, office_id: e.target.value})}
                                 >
-                                    <option value="">-- Unassigned Room --</option>
+                                    <option value="">-- Unassigned Location --</option>
                                     {data.office.map(item => (
                                         <option key={item.office_id} value={item.office_id}>
-                                            {item.office_name}{item.department_name ? ` - ${item.department_name}` : ''}
+                                            {getLocationAssignmentOptionLabel(item)}
                                         </option>
                                     ))}
                                 </select>

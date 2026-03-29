@@ -503,7 +503,7 @@ const Assets = () => {
       <div className="table-wrapper">
         <table className="custom-table">
           <thead>
-            <tr><th>Property Number</th><th>Article</th><th>Description</th><th>Classification</th><th>Fund</th><th>Office</th><th>Room</th><th>Status</th><th>Action</th></tr>
+            <tr><th>Property Number</th><th>Article</th><th>Description</th><th>Classification</th><th>Fund</th><th>Office</th><th>Location</th><th>Status</th><th>Action</th></tr>
           </thead>
           <tbody>
             {filteredAssets.length > 0 ? filteredAssets.map((item) => (
@@ -642,9 +642,9 @@ const Assets = () => {
                       <input className="form-control" value={selectedDepartmentLabel} readOnly />
                     </div>
                     <div className="form-group">
-                      <label>Room Location</label>
+                      <label>Location</label>
                       <select className="form-control" value={formData.location_id || ''} onChange={(e) => handleLocationChange(e.target.value)}>
-                        <option value="">{effectiveOfficeId ? '-- Select Room --' : '-- Select Room / Location --'}</option>
+                        <option value="">{effectiveOfficeId ? '-- Select Location --' : '-- Select Campus Location --'}</option>
                         {selectableLocations.map((row) => (
                           <option key={row.location_id} value={row.location_id}>
                             {getLocationLabel(row)}
@@ -774,9 +774,9 @@ const Assets = () => {
                       <input className="form-control" value={selectedDepartmentLabel} readOnly />
                     </div>
                     <div className="form-group">
-                      <label>Room Location</label>
+                      <label>Location</label>
                       <select className="form-control" value={formData.location_id || ''} onChange={(e) => handleLocationChange(e.target.value)}>
-                        <option value="">{effectiveOfficeId ? '-- Select Room --' : '-- Select Room / Location --'}</option>
+                        <option value="">{effectiveOfficeId ? '-- Select Location --' : '-- Select Campus Location --'}</option>
                         {selectableLocations.map((row) => (
                           <option key={row.location_id} value={row.location_id}>
                             {getLocationLabel(row)}
@@ -911,7 +911,7 @@ const Assets = () => {
                   <strong>{viewAsset.office_name || '-'}</strong>
                 </div>
                 <div className="asset-view-item">
-                  <span className="asset-view-label">Room Location</span>
+                  <span className="asset-view-label">Location</span>
                   <strong>{viewAsset.location_name || '-'}</strong>
                 </div>
                 <div className="asset-view-item">

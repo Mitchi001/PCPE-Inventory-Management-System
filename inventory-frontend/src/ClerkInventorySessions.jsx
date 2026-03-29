@@ -8,11 +8,12 @@ import {
 } from './inventoryPanels/InventoryPanelShared';
 import { useInventorySessionsData } from './inventoryPanels/inventoryRoleData';
 
-const ClerkInventorySessions = ({ userInfo, isActive = true }) => {
+const ClerkInventorySessions = ({ onNavigate, userInfo, isActive = true }) => {
   const {
     sessions,
     currentSession,
     joinedSessionId,
+    joinedSession,
     loading,
     joining,
     error,
@@ -24,6 +25,16 @@ const ClerkInventorySessions = ({ userInfo, isActive = true }) => {
   const handleJoin = async (sessionId) => {
     const result = await joinSession(sessionId);
     showToast(result.message, result.success ? 'success' : 'error');
+
+    if (result.success) {
+      try {
+        window.sessionStorage.setItem('inventoryClerkLaunchScanner', '1');
+      } catch {
+        // Ignore sessionStorage issues and continue with navigation.
+      }
+
+      onNavigate?.('physicalCount');
+    }
   };
 
   return (
@@ -41,8 +52,43 @@ const ClerkInventorySessions = ({ userInfo, isActive = true }) => {
         )}
       />
 
+      <div className="panel inventory-clerk-mobile-banner">
+        <div className="inventory-clerk-mobile-copy">
+          <span className="inventory-eyebrow">Phone Workflow</span>
+          <h3>{joinedSession ? 'Session joined and ready for scanning' : 'Join once, then switch to Scan Assets'}</h3>
+          <p>
+            {joinedSession
+              ? `${joinedSession.session_name} is now linked to this clerk account. Open Scan Assets on your phone to launch the QR camera and save physical count observations.`
+              : 'This page is the first step for mobile use. Pick the active session assigned to you, tap Join Session, then open Scan Assets to use the rear camera.'}
+          </p>
+        </div>
+        <div className="inventory-mobile-step-list" aria-label="Mobile clerk inventory steps">
+          <div className="inventory-mobile-step">
+            <span className="inventory-mobile-step-number">1</span>
+            <div>
+              <strong>Choose session</strong>
+              <p>Review the active count card assigned to your scope.</p>
+            </div>
+          </div>
+          <div className="inventory-mobile-step">
+            <span className="inventory-mobile-step-number">2</span>
+            <div>
+              <strong>Join on this device</strong>
+              <p>The joined session stays active while you continue scanning.</p>
+            </div>
+          </div>
+          <div className="inventory-mobile-step">
+            <span className="inventory-mobile-step-number">3</span>
+            <div>
+              <strong>Open Scan Assets</strong>
+              <p>Use the phone camera or manual entry if the browser blocks camera access.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {currentSession ? (
-        <div className="panel" style={{ marginBottom: '16px' }}>
+        <div className="panel inventory-session-highlight" style={{ marginBottom: '16px' }}>
           <div className="panel-header-row">
             <h3>Current Active Session</h3>
             <InventoryStatusBadge label={currentSession.status_label || 'Ongoing'} tone="blue" />
@@ -73,6 +119,13 @@ const ClerkInventorySessions = ({ userInfo, isActive = true }) => {
                     <div>
                       <span className="inventory-eyebrow">Physical Count Session</span>
                       <h3>{session.session_name}</h3>
+                      <p className="inventory-session-helper">
+                        {isJoined
+                          ? 'This session is already attached to your phone workflow.'
+                          : canJoin
+                            ? 'Ready to join and continue in the Scan Assets screen.'
+                            : 'Waiting for the session to become available for clerk scanning.'}
+                      </p>
                     </div>
                     <InventoryStatusBadge
                       label={isJoined ? 'Joined' : (session.status_label || 'Planned')}
