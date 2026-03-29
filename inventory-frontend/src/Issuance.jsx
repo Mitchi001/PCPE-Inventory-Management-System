@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
@@ -46,7 +46,7 @@ const Issuance = () => {
     issued_condition_rate_id: ''
   });
 
-  const fetchData = async (useCache = true) => {
+  const fetchData = useCallback(async (useCache = true) => {
     try {
       const requester = useCache ? getCachedApi : axios.get;
       const response = await requester(API_URL, { withCredentials: true });
@@ -54,9 +54,9 @@ const Issuance = () => {
     } catch (error) {
       console.error("API Error:", error);
     }
-  };
+  }, [API_URL]);
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => { void fetchData(); }, [fetchData]);
   useEffect(() => {
     if (activeTab !== 'available') {
       setSelectedAssetIds([]);
@@ -96,7 +96,7 @@ const Issuance = () => {
       try {
         const generated = await generateReference(formData.reference_type || 'PAR', userId);
         setFormData((prev) => ({ ...prev, user_id: userId, accountability_reference_number: generated }));
-      } catch (error) {
+      } catch {
         setFormData((prev) => ({ ...prev, user_id: userId, accountability_reference_number: '' }));
       } finally {
         setReferenceLoading((prev) => ({ ...prev, single: false }));
@@ -123,7 +123,7 @@ const Issuance = () => {
           const parRef = await generateReference('PAR', userId);
           setFormData((prev) => ({ ...prev, user_id: userId, accountability_reference_number_par: parRef }));
         }
-      } catch (error) {
+      } catch {
         setFormData((prev) => ({
           ...prev,
           user_id: userId,

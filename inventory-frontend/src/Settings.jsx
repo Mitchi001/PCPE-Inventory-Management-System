@@ -128,7 +128,7 @@ const Settings = ({ onProfileUpdate, userInfo }) => {
         }
       })
       .catch(() => showMessage('Error loading settings', 'error'));
-  }, []);
+  }, [API_URL]);
 
   const showMessage = (msg, type) => {
     setMessage(msg);

@@ -393,7 +393,7 @@ const Maintenance = ({ userType }) => {
 
       <section className="maint-track-toolbar">
         <div className="maint-type-tabs">
-          {['all', 'repair', 'return', 'transfer', 'preventive', 'inspection', 'upgrade'].map((type) => (
+          {['all', 'repair', 'return', 'transfer'].map((type) => (
             <button
               key={type}
               type="button"
@@ -439,7 +439,7 @@ const Maintenance = ({ userType }) => {
               <label className="maint-full">
                 <span>Maintenance Type <em>*</em></span>
                 <div className="maint-modal-type-tabs">
-                  {['Repair', 'Preventive', 'Inspection', 'Upgrade'].map((type) => (
+                  {['Repair'].map((type) => (
                     <button
                       key={type}
                       type="button"
@@ -626,6 +626,8 @@ const Maintenance = ({ userType }) => {
               const actionLabel = status === 'requested' ? 'Accept' : status === 'scheduled' ? 'Start' : status === 'ongoing' ? 'Resolve' : '';
               const scheduledDisplay = (status === 'scheduled' || status === 'ongoing' || status === 'resolved') ? formatDateSafe(log.maintenance_date) : '-';
               const isExpanded = !!expandedLogs[log.maintenance_log_id];
+              const canDeclineLog = canManage && ['requested', 'scheduled'].includes(status);
+              const canDeleteLog = canManage && ['requested', 'declined'].includes(status);
               return (
                 <article key={log.maintenance_log_id} className="maint-log-item">
                   <div className={`maint-log-icon ${type}`}>
@@ -684,13 +686,13 @@ const Maintenance = ({ userType }) => {
                         {actionLabel}
                       </button>
                     )}
-                    {canManage && status === 'requested' && (
+                    {canDeclineLog && (
                       <button type="button" className="btn-mini" onClick={() => declineRequested(log)}>
                         Decline
                       </button>
                     )}
                     {status === 'resolved' && <span className="maint-cost-pill">{formatMoney(log.repair_cost)}</span>}
-                    {canManage && <button type="button" className="btn-mini" onClick={() => deleteLog(log.maintenance_log_id)}>Delete</button>}
+                    {canDeleteLog && <button type="button" className="btn-mini" onClick={() => deleteLog(log.maintenance_log_id)}>Delete</button>}
                     <button type="button" className="btn-mini" onClick={() => toggleExpanded(log.maintenance_log_id)}>
                       {isExpanded ? 'Hide' : 'Details'}
                     </button>

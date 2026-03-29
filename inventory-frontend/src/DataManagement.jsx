@@ -1,12 +1,15 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
+
+const API_CONFIG = { withCredentials: true };
 
 const DataManagement = () => {
   // We no longer need 'currentView' because everything happens on the overview
   const [data, setData] = useState({
     department: [],
     office: [],
+    location: [],
     category: [],
     article: [],
     supplier: [],
@@ -30,20 +33,18 @@ const DataManagement = () => {
     department_head_display: '',
     head_of_office: '',
     head_of_office_display: '',
+    office_id: '',
     standard_useful_life: '',
+    building: '',
     address: '',
     contact_number: ''
   });
+  const feedbackTimerRef = useRef(null);
 
   const API_URL = LARAVEL_API_URLS.dataManagement;
-  const API_CONFIG = { withCredentials: true };
 
-  useEffect(() => {
-    refreshAllData();
-  }, []);
-
-  const refreshAllData = async (useCache = true) => {
-    const types = ['department', 'office', 'category', 'article', 'supplier', 'technician', 'user'];
+  const refreshAllData = useCallback(async (useCache = true) => {
+    const types = ['department', 'office', 'location', 'category', 'article', 'supplier', 'technician', 'user'];
     const requester = useCache ? getCachedApi : axios.get;
     const results = await Promise.all(
       types.map(async (type) => {
@@ -53,7 +54,7 @@ const DataManagement = () => {
             params: { type }
           });
           return [type, Array.isArray(res.data) ? res.data : []];
-        } catch (e) {
+        } catch {
           return [type, []];
         }
       })
@@ -61,14 +62,29 @@ const DataManagement = () => {
     const newData = Object.fromEntries(results);
 
     setData(newData);
-    
+
     if (newData.category) setClassifications(newData.category);
-  };
+  }, [API_URL]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void refreshAllData();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [refreshAllData]);
+
+  useEffect(() => () => {
+    if (feedbackTimerRef.current) {
+      window.clearTimeout(feedbackTimerRef.current);
+    }
+  }, []);
 
   const showFeedback = (text, type = 'success') => {
     setFeedback({ text, type });
-    window.clearTimeout(showFeedback._timer);
-    showFeedback._timer = window.setTimeout(() => {
+    if (feedbackTimerRef.current) {
+      window.clearTimeout(feedbackTimerRef.current);
+    }
+    feedbackTimerRef.current = window.setTimeout(() => {
       setFeedback({ text: '', type: '' });
     }, 2500);
   };
@@ -76,19 +92,21 @@ const DataManagement = () => {
   const openAddModal = (type) => {
     setActiveType(type);
     setEditingId(null);
-    setNewItem({
-      name: '',
-      classification_code: '',
-      classification_id: '',
-      department_id: '',
-      department_head: '',
-      department_head_display: '',
-      head_of_office: '',
-      head_of_office_display: '',
-      standard_useful_life: '',
-      address: '',
-      contact_number: ''
-    });
+      setNewItem({
+        name: '',
+        classification_code: '',
+        classification_id: '',
+        department_id: '',
+        department_head: '',
+        department_head_display: '',
+        head_of_office: '',
+        head_of_office_display: '',
+        office_id: '',
+        standard_useful_life: '',
+        building: '',
+        address: '',
+        contact_number: ''
+      });
     setModalOpen(true);
   };
 
@@ -120,7 +138,9 @@ const DataManagement = () => {
         department_head_display: getUserDisplay(item.department_head, item.first_name, item.last_name),
         head_of_office: '',
         head_of_office_display: '',
+        office_id: '',
         standard_useful_life: '',
+        building: '',
         address: '',
         contact_number: ''
       });
@@ -135,7 +155,26 @@ const DataManagement = () => {
         department_head_display: '',
         head_of_office: item.head_of_office || '',
         head_of_office_display: getUserDisplay(item.head_of_office, item.first_name, item.last_name),
+        office_id: '',
         standard_useful_life: '',
+        building: '',
+        address: '',
+        contact_number: ''
+      });
+    } else if (type === 'location') {
+      setEditingId(item.location_id);
+      setNewItem({
+        name: item.room_name || item.location_name || '',
+        classification_code: '',
+        classification_id: '',
+        department_id: '',
+        department_head: '',
+        department_head_display: '',
+        head_of_office: '',
+        head_of_office_display: '',
+        office_id: item.office_id || '',
+        standard_useful_life: '',
+        building: item.building || '',
         address: '',
         contact_number: ''
       });
@@ -150,7 +189,9 @@ const DataManagement = () => {
         department_head_display: '',
         head_of_office: '',
         head_of_office_display: '',
+        office_id: '',
         standard_useful_life: item.standard_useful_life_years || '',
+        building: '',
         address: '',
         contact_number: ''
       });
@@ -165,7 +206,9 @@ const DataManagement = () => {
         department_head_display: '',
         head_of_office: '',
         head_of_office_display: '',
+        office_id: '',
         standard_useful_life: '',
+        building: '',
         address: '',
         contact_number: ''
       });
@@ -180,7 +223,9 @@ const DataManagement = () => {
         department_head_display: '',
         head_of_office: '',
         head_of_office_display: '',
+        office_id: '',
         standard_useful_life: '',
+        building: '',
         address: item.address || '',
         contact_number: item.contact_number || ''
       });
@@ -195,7 +240,9 @@ const DataManagement = () => {
         department_head_display: '',
         head_of_office: '',
         head_of_office_display: '',
+        office_id: '',
         standard_useful_life: '',
+        building: '',
         address: '',
         contact_number: item.contact_number || ''
       });
@@ -225,8 +272,10 @@ const DataManagement = () => {
         department_id: newItem.department_id,
         department_head: newItem.department_head,
         head_of_office: newItem.head_of_office,
+        office_id: newItem.office_id,
         standard_useful_life_years: newItem.standard_useful_life,
         standard_useful_life: newItem.standard_useful_life,
+        building: newItem.building,
         address: newItem.address,
         contact_number: newItem.contact_number
       }, API_CONFIG);
@@ -235,7 +284,7 @@ const DataManagement = () => {
       invalidateApiCache(API_URL);
       await refreshAllData(false); // Reload tables
       showFeedback(editingId ? 'Updated successfully.' : 'Added successfully.', 'success');
-    } catch (err) {
+    } catch {
       showFeedback('Unable to save item. Please try again.', 'error');
     }
   };
@@ -245,8 +294,10 @@ const DataManagement = () => {
     try {
       await axios.post(API_URL, { action: 'delete', type: type, id: id }, API_CONFIG);
       invalidateApiCache(API_URL);
-      refreshAllData(false);
-    } catch (err) { alert('Delete failed'); }
+      await refreshAllData(false);
+    } catch {
+      alert('Delete failed');
+    }
   };
 
   return (
@@ -313,7 +364,33 @@ const DataManagement = () => {
             </div>
         </div>
 
-        {/* 3. ASSET CLASSIFICATIONS */}
+        {/* 3. LOCATIONS */}
+        <div className="dm-card">
+            <div className="dm-header">
+                <h3>Rooms / Locations</h3>
+                <button className="btn-add-mini" onClick={() => openAddModal('location')}>+ Add</button>
+            </div>
+            <div className="dm-scroll-area">
+                <table className="dm-table">
+                    <thead><tr><th>Room</th><th>Building</th><th>Office / Unit</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {data.location.map(item => (
+                            <tr key={item.location_id}>
+                                <td>{item.room_name || item.location_name}</td>
+                                <td>{item.building || '--'}</td>
+                                <td className="text-blue">{item.office_name || item.department_name || 'Unassigned'}</td>
+                                <td>
+                                    <button className="btn-action-icon edit" onClick={() => openEditModal('location', item)}><i className="fas fa-edit"></i></button>
+                                    <button className="btn-action-icon delete" onClick={() => handleDelete(item.location_id, 'location')}><i className="fas fa-trash"></i></button>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {/* 4. ASSET CLASSIFICATIONS */}
         <div className="dm-card">
             <div className="dm-header">
                 <h3>Asset Classifications</h3>
@@ -339,7 +416,7 @@ const DataManagement = () => {
             </div>
         </div>
 
-        {/* 4. REGISTERED SUPPLIERS */}
+        {/* 5. ARTICLES */}
         <div className="dm-card">
             <div className="dm-header">
                 <h3>Articles</h3>
@@ -364,7 +441,7 @@ const DataManagement = () => {
             </div>
         </div>
 
-        {/* 4. REGISTERED SUPPLIERS */}
+        {/* 6. REGISTERED SUPPLIERS */}
         <div className="dm-card full-width">
             <div className="dm-header">
                 <h3>Registered Suppliers</h3>
@@ -390,7 +467,7 @@ const DataManagement = () => {
             </div>
         </div>
 
-        {/* 5. TECHNICIANS */}
+        {/* 7. TECHNICIANS */}
         <div className="dm-card full-width">
             <div className="dm-header">
                 <h3>Technicians</h3>
@@ -429,11 +506,11 @@ const DataManagement = () => {
                 <form onSubmit={handleSave} className="modal-body">
                     
                     <div className="form-group">
-                        <label>{activeType === 'category' ? 'Classification Name' : activeType === 'article' ? 'Article Name' : 'Name'} <span className="text-red">*</span></label>
+                        <label>{activeType === 'category' ? 'Classification Name' : activeType === 'article' ? 'Article Name' : activeType === 'location' ? 'Room Name' : 'Name'} <span className="text-red">*</span></label>
                         <input 
                             type="text" 
                             className="form-control" 
-                            placeholder={activeType === 'category' ? 'Enter classification name...' : activeType === 'article' ? 'Enter article name...' : `Enter ${activeType} name...`} 
+                            placeholder={activeType === 'category' ? 'Enter classification name...' : activeType === 'article' ? 'Enter article name...' : activeType === 'location' ? 'Enter room name...' : `Enter ${activeType} name...`} 
                             value={newItem.name} 
                             onChange={e => setNewItem({...newItem, name: e.target.value})} 
                             required 
@@ -520,6 +597,36 @@ const DataManagement = () => {
                                     <option value="">-- Independent Office --</option>
                                     {data.department.map(d => (
                                         <option key={d.department_id} value={d.department_id}>{d.department_name}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        </>
+                    )}
+
+                    {activeType === 'location' && (
+                        <>
+                            <div className="form-group">
+                                <label>Building</label>
+                                <input
+                                    type="text"
+                                    className="form-control"
+                                    placeholder="e.g. Main Building"
+                                    value={newItem.building}
+                                    onChange={e => setNewItem({...newItem, building: e.target.value})}
+                                />
+                            </div>
+                            <div className="form-group">
+                                <label>Office / Unit (Optional)</label>
+                                <select
+                                    className="form-control"
+                                    value={newItem.office_id}
+                                    onChange={e => setNewItem({...newItem, office_id: e.target.value})}
+                                >
+                                    <option value="">-- Unassigned Room --</option>
+                                    {data.office.map(item => (
+                                        <option key={item.office_id} value={item.office_id}>
+                                            {item.office_name}{item.department_name ? ` - ${item.department_name}` : ''}
+                                        </option>
                                     ))}
                                 </select>
                             </div>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS } from './api';
 import {
@@ -23,7 +23,7 @@ const DisposalVerification = ({ userInfo, isActive = true }) => {
   const { toast, showToast } = usePanelToast();
   const activeSessionId = joinedSessionId || Number(currentSession?.inventory_count_session_id || 0);
 
-  const fetchRecords = async () => {
+  const fetchRecords = useCallback(async () => {
     if (!activeSessionId) {
       setRecords([]);
       return;
@@ -37,12 +37,15 @@ const DisposalVerification = ({ userInfo, isActive = true }) => {
       },
     });
     setRecords(Array.isArray(res.data?.records) ? res.data.records : []);
-  };
+  }, [activeSessionId]);
 
   useEffect(() => {
     if (!isActive) return;
-    fetchRecords();
-  }, [activeSessionId, isActive]);
+    const timer = window.setTimeout(() => {
+      void fetchRecords();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [fetchRecords, isActive]);
 
   const submit = async () => {
     if (!pendingAction) return;

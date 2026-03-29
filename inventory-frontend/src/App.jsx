@@ -1,36 +1,37 @@
-import { useState, useEffect, useRef } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
-import Dashboard from './Dashboard';
-import Issuance from './Issuance';
-import Assets from './/Assets';
-import DataManagement from './DataManagement';
-import Settings from './Settings';
-import EndUsers from './EndUsers';
-import EndUserDashboard from './EndUserDashboard';
-import Admin from './Admin';
-import Reports from './Reports';
-import AuditLogs from './AuditLogs';
-import Messages from './Messages';
-import Alerts from './Alerts';
-import Maintenance from './Maintenance';
-import PropertyTags from './PropertyTags';
-import InventorySessions from './InventorySessions';
-import ClerkDashboard from './ClerkDashboard';
-import ClerkInventorySessions from './ClerkInventorySessions';
-import InspectorDashboard from './InspectorDashboard';
-import PhysicalCount from './PhysicalCount';
-import ScannedAssets from './ScannedAssets';
-import DiscrepancyPreview from './DiscrepancyPreview';
-import PhysicalCountReview from './PhysicalCountReview';
-import DiscrepancyValidation from './DiscrepancyValidation';
-import ConditionVerification from './ConditionVerification';
-import DisposalVerification from './DisposalVerification';
-import InspectorReports from './InspectorReports';
-import InventoryRoleNotifications from './InventoryRoleNotifications';
 import Login from './Login';
 import { LARAVEL_API_URLS, getCachedApi, prefetchApi } from './api';
 import { canAccessStaffPage, canManageDataManagement, canManageUsers, canViewAuditLogs, getStaffNavItems } from './access';
 import './App.css';
+
+const Dashboard = lazy(() => import('./Dashboard'));
+const Issuance = lazy(() => import('./Issuance'));
+const Assets = lazy(() => import('./Assets'));
+const DataManagement = lazy(() => import('./DataManagement'));
+const Settings = lazy(() => import('./Settings'));
+const EndUsers = lazy(() => import('./EndUsers'));
+const EndUserDashboard = lazy(() => import('./EndUserDashboard'));
+const Admin = lazy(() => import('./Admin'));
+const Reports = lazy(() => import('./Reports'));
+const AuditLogs = lazy(() => import('./AuditLogs'));
+const Messages = lazy(() => import('./Messages'));
+const Alerts = lazy(() => import('./Alerts'));
+const Maintenance = lazy(() => import('./Maintenance'));
+const PropertyTags = lazy(() => import('./PropertyTags'));
+const InventorySessions = lazy(() => import('./InventorySessions'));
+const ClerkDashboard = lazy(() => import('./ClerkDashboard'));
+const ClerkInventorySessions = lazy(() => import('./ClerkInventorySessions'));
+const InspectorDashboard = lazy(() => import('./InspectorDashboard'));
+const PhysicalCount = lazy(() => import('./PhysicalCount'));
+const ScannedAssets = lazy(() => import('./ScannedAssets'));
+const DiscrepancyPreview = lazy(() => import('./DiscrepancyPreview'));
+const PhysicalCountReview = lazy(() => import('./PhysicalCountReview'));
+const DiscrepancyValidation = lazy(() => import('./DiscrepancyValidation'));
+const ConditionVerification = lazy(() => import('./ConditionVerification'));
+const DisposalVerification = lazy(() => import('./DisposalVerification'));
+const InspectorReports = lazy(() => import('./InspectorReports'));
+const InventoryRoleNotifications = lazy(() => import('./InventoryRoleNotifications'));
 
 const KEEP_MOUNTED_PAGES = new Set([
   'dashboard',
@@ -84,6 +85,30 @@ const getEndUserRequestStatus = (status = '') => {
 
 const getNotificationSeenStorageKey = (userId) => `seenNotifications:${userId}`;
 
+const PageLoadingFallback = ({ minHeight = '240px' }) => (
+  <div
+    className="panel"
+    style={{
+      minHeight,
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      color: '#5b6b82'
+    }}
+  >
+    <div style={{ textAlign: 'center' }}>
+      <i className="fas fa-spinner fa-spin" style={{ fontSize: '24px', marginBottom: '10px' }}></i>
+      <p style={{ margin: 0 }}>Loading page...</p>
+    </div>
+  </div>
+);
+
+const DeferredPage = ({ children, minHeight }) => (
+  <Suspense fallback={<PageLoadingFallback minHeight={minHeight} />}>
+    {children}
+  </Suspense>
+);
+
 function App() {
   const [currentPage, setCurrentPage] = useState('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -114,6 +139,8 @@ function App() {
   const canManageData = canManageDataManagement(userInfo.user_type);
   const canManageUserRecords = canManageUsers(userInfo.user_type);
   const canOpenAuditLogs = canViewAuditLogs(userInfo.user_type);
+  const canManageAssets = ['Admin', 'Property Custodian'].includes(userInfo.user_type);
+  const canUseInventoryRoutes = ['Admin', 'Property Custodian', 'Clerk Inventory', 'Inspector'].includes(userInfo.user_type);
   const staffNavItems = getStaffNavItems(userInfo.user_type);
   const showSettingsInSidebar = !(isClerkInventory || isInspector);
   const fullName = `${userInfo.first_name || ''} ${userInfo.last_name || ''}`.trim() || userInfo.username || 'User';
@@ -173,7 +200,7 @@ function App() {
     try {
       const storedIds = JSON.parse(localStorage.getItem(notificationStorageKey) || '[]');
       setSeenNotificationIds(Array.isArray(storedIds) ? storedIds : []);
-    } catch (error) {
+    } catch {
       setSeenNotificationIds([]);
     }
   }, [authenticated, notificationStorageKey]);
@@ -206,7 +233,7 @@ function App() {
     };
 
     checkAuthStatus();
-  }, []);
+  }, [AUTH_API_URL]);
 
   // Fetch user profile information when authenticated
   useEffect(() => {
@@ -255,7 +282,7 @@ function App() {
 
     window.addEventListener('storage', handleStorageChange);
     return () => window.removeEventListener('storage', handleStorageChange);
-  }, [authenticated]);
+  }, [API_URL, authenticated]);
 
   useEffect(() => {
     if (!authenticated) return;
@@ -294,12 +321,15 @@ function App() {
 
     const requests = [
       [LARAVEL_API_URLS.settings, { withCredentials: true }],
-      [LARAVEL_API_URLS.assets, { withCredentials: true }],
       [LARAVEL_API_URLS.issuance, { withCredentials: true }],
       [LARAVEL_API_URLS.reports, { withCredentials: true, params: { mode: 'summary' } }],
       [LARAVEL_API_URLS.messages, { withCredentials: true }],
       [LARAVEL_API_URLS.alerts, { withCredentials: true, params: { auto_run: 1 } }],
     ];
+
+    if (canManageAssets) {
+      requests.push([LARAVEL_API_URLS.assets, { withCredentials: true }]);
+    }
 
     if (canViewMaintenanceLogs) {
       requests.push([LARAVEL_API_URLS.alerts, { withCredentials: true, params: { action: 'maintenance_logs', limit: 200 } }]);
@@ -318,11 +348,13 @@ function App() {
       });
     }
 
-    requests.push(
-      [LARAVEL_API_URLS.inventorySessions, { withCredentials: true }],
-      [LARAVEL_API_URLS.inventorySessions, { withCredentials: true, params: { mode: 'monitor' } }],
-      [LARAVEL_API_URLS.inventoryCounts, { withCredentials: true, params: { view: 'scans' } }],
-    );
+    if (canUseInventoryRoutes) {
+      requests.push(
+        [LARAVEL_API_URLS.inventorySessions, { withCredentials: true }],
+        [LARAVEL_API_URLS.inventorySessions, { withCredentials: true, params: { mode: 'monitor' } }],
+        [LARAVEL_API_URLS.inventoryCounts, { withCredentials: true, params: { view: 'scans' } }],
+      );
+    }
 
     if (canManageUserRecords) {
       requests.push(
@@ -340,7 +372,7 @@ function App() {
     }, 150);
 
     return () => window.clearTimeout(timer);
-  }, [authenticated, canManageData, canManageUserRecords, canViewMaintenanceLogs]);
+  }, [authenticated, canManageAssets, canManageData, canManageUserRecords, canUseInventoryRoutes, canViewMaintenanceLogs]);
 
   useEffect(() => {
     if (!authenticated) {
@@ -370,7 +402,10 @@ function App() {
               params: { action: 'maintenance_logs', limit: 200 }
             }),
             getCachedApi(LARAVEL_API_URLS.messages, { withCredentials: true }),
-            getCachedApi(LARAVEL_API_URLS.issuance, { withCredentials: true })
+            getCachedApi(LARAVEL_API_URLS.issuance, {
+              withCredentials: true,
+              params: { end_user_id: currentUserId }
+            })
           ]);
 
           const maintenanceLogs = Array.isArray(alertsResponse.data?.maintenance_logs) ? alertsResponse.data.maintenance_logs : [];
@@ -492,7 +527,7 @@ function App() {
           setUnreadMessageCount(unreadMessagesTotal);
           setNotificationItems(nextItems);
         }
-      } catch (error) {
+      } catch {
         if (isMounted) {
           setUnreadMessageCount(0);
           setNotificationItems([]);
@@ -719,8 +754,10 @@ function App() {
         </header>
 
         {/* END USER DASHBOARD */}
-        <div className="main-layout">
-          <EndUserDashboard ref={endUserDashboardRef} userInfo={userInfo} onLogout={handleLogout} onProfileUpdate={handleProfileUpdate} onUnreadMessagesChange={setUnreadMessageCount} />
+          <div className="main-layout">
+          <DeferredPage minHeight="480px">
+            <EndUserDashboard ref={endUserDashboardRef} userInfo={userInfo} onLogout={handleLogout} onProfileUpdate={handleProfileUpdate} onUnreadMessagesChange={setUnreadMessageCount} />
+          </DeferredPage>
         </div>
       </div>
     );
@@ -911,111 +948,115 @@ function App() {
         <div className="content-area">
           {visitedPages.has('dashboard') && (
             <div style={{ display: currentPage === 'dashboard' ? 'block' : 'none' }}>
-              {isClerkInventory ? (
-                <ClerkDashboard onNavigate={setCurrentPage} userInfo={userInfo} isActive={currentPage === 'dashboard'} />
-              ) : isInspector ? (
-                <InspectorDashboard onNavigate={setCurrentPage} userInfo={userInfo} isActive={currentPage === 'dashboard'} />
-              ) : (
-                <Dashboard userType={userInfo.user_type} onNavigate={setCurrentPage} />
-              )}
+              <DeferredPage minHeight="420px">
+                {isClerkInventory ? (
+                  <ClerkDashboard onNavigate={setCurrentPage} userInfo={userInfo} isActive={currentPage === 'dashboard'} />
+                ) : isInspector ? (
+                  <InspectorDashboard onNavigate={setCurrentPage} userInfo={userInfo} isActive={currentPage === 'dashboard'} />
+                ) : (
+                  <Dashboard userType={userInfo.user_type} onNavigate={setCurrentPage} />
+                )}
+              </DeferredPage>
             </div>
           )}
           {visitedPages.has('issuance') && (
             <div style={{ display: currentPage === 'issuance' ? 'block' : 'none' }}>
-              <Issuance />
+              <DeferredPage><Issuance /></DeferredPage>
             </div>
           )}
           {visitedPages.has('assets') && (
             <div style={{ display: currentPage === 'assets' ? 'block' : 'none' }}>
-              <Assets />
+              <DeferredPage><Assets /></DeferredPage>
             </div>
           )}
           {visitedPages.has('endusers') && (
             <div style={{ display: currentPage === 'endusers' ? 'block' : 'none' }}>
-              <EndUsers />
+              <DeferredPage><EndUsers /></DeferredPage>
             </div>
           )}
           {visitedPages.has('datamanagement') && canManageData && (
             <div style={{ display: currentPage === 'datamanagement' ? 'block' : 'none' }}>
-              <DataManagement />
+              <DeferredPage><DataManagement /></DeferredPage>
             </div>
           )}
           {visitedPages.has('users') && canManageUserRecords && (
             <div style={{ display: currentPage === 'users' ? 'block' : 'none' }}>
-              <Admin />
+              <DeferredPage><Admin /></DeferredPage>
             </div>
           )}
           {visitedPages.has('inventorySessions') && canManageUserRecords && (
             <div style={{ display: currentPage === 'inventorySessions' ? 'block' : 'none' }}>
-              <InventorySessions />
+              <DeferredPage><InventorySessions /></DeferredPage>
             </div>
           )}
           {visitedPages.has('clerkInventorySessions') && (
             <div style={{ display: currentPage === 'clerkInventorySessions' ? 'block' : 'none' }}>
-              <ClerkInventorySessions userInfo={userInfo} isActive={currentPage === 'clerkInventorySessions'} />
+              <DeferredPage><ClerkInventorySessions userInfo={userInfo} isActive={currentPage === 'clerkInventorySessions'} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('physicalCount') && (
             <div style={{ display: currentPage === 'physicalCount' ? 'block' : 'none' }}>
-              <PhysicalCount userInfo={userInfo} isActive={currentPage === 'physicalCount'} />
+              <DeferredPage><PhysicalCount userInfo={userInfo} isActive={currentPage === 'physicalCount'} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('scannedAssets') && (
             <div style={{ display: currentPage === 'scannedAssets' ? 'block' : 'none' }}>
-              <ScannedAssets userInfo={userInfo} isActive={currentPage === 'scannedAssets'} />
+              <DeferredPage><ScannedAssets userInfo={userInfo} isActive={currentPage === 'scannedAssets'} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('discrepancyPreview') && (
             <div style={{ display: currentPage === 'discrepancyPreview' ? 'block' : 'none' }}>
-              <DiscrepancyPreview userInfo={userInfo} isActive={currentPage === 'discrepancyPreview'} />
+              <DeferredPage><DiscrepancyPreview userInfo={userInfo} isActive={currentPage === 'discrepancyPreview'} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('physicalCountReview') && (
             <div style={{ display: currentPage === 'physicalCountReview' ? 'block' : 'none' }}>
-              <PhysicalCountReview userInfo={userInfo} isActive={currentPage === 'physicalCountReview'} />
+              <DeferredPage><PhysicalCountReview userInfo={userInfo} isActive={currentPage === 'physicalCountReview'} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('discrepancyValidation') && (
             <div style={{ display: currentPage === 'discrepancyValidation' ? 'block' : 'none' }}>
-              <DiscrepancyValidation userInfo={userInfo} isActive={currentPage === 'discrepancyValidation'} />
+              <DeferredPage><DiscrepancyValidation userInfo={userInfo} isActive={currentPage === 'discrepancyValidation'} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('conditionVerification') && (
             <div style={{ display: currentPage === 'conditionVerification' ? 'block' : 'none' }}>
-              <ConditionVerification userInfo={userInfo} isActive={currentPage === 'conditionVerification'} />
+              <DeferredPage><ConditionVerification userInfo={userInfo} isActive={currentPage === 'conditionVerification'} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('disposalVerification') && (
             <div style={{ display: currentPage === 'disposalVerification' ? 'block' : 'none' }}>
-              <DisposalVerification userInfo={userInfo} isActive={currentPage === 'disposalVerification'} />
+              <DeferredPage><DisposalVerification userInfo={userInfo} isActive={currentPage === 'disposalVerification'} /></DeferredPage>
             </div>
           )}
-          {currentPage === 'maintenance' && <Maintenance userType={userInfo.user_type} />}
+          {currentPage === 'maintenance' && <DeferredPage><Maintenance userType={userInfo.user_type} /></DeferredPage>}
           {visitedPages.has('reports') && (
             <div style={{ display: currentPage === 'reports' ? 'block' : 'none' }}>
-              {isInspector ? <InspectorReports userInfo={userInfo} isActive={currentPage === 'reports'} /> : <Reports userType={userInfo.user_type} />}
+              <DeferredPage>
+                {isInspector ? <InspectorReports userInfo={userInfo} isActive={currentPage === 'reports'} /> : <Reports userType={userInfo.user_type} />}
+              </DeferredPage>
             </div>
           )}
           {visitedPages.has('auditlogs') && canOpenAuditLogs && (
             <div style={{ display: currentPage === 'auditlogs' ? 'block' : 'none' }}>
-              <AuditLogs />
+              <DeferredPage><AuditLogs /></DeferredPage>
             </div>
           )}
-          {currentPage === 'messages' && <Messages onUnreadChange={setUnreadMessageCount} />}
+          {currentPage === 'messages' && <DeferredPage><Messages onUnreadChange={setUnreadMessageCount} /></DeferredPage>}
           {visitedPages.has('notifications') && (
             <div style={{ display: currentPage === 'notifications' ? 'block' : 'none' }}>
-              <InventoryRoleNotifications role={isInspector ? 'inspector' : 'clerk'} userInfo={userInfo} isActive={currentPage === 'notifications'} />
+              <DeferredPage><InventoryRoleNotifications role={isInspector ? 'inspector' : 'clerk'} userInfo={userInfo} isActive={currentPage === 'notifications'} /></DeferredPage>
             </div>
           )}
-          {currentPage === 'alerts' && <Alerts userType={userInfo.user_type} />}
+          {currentPage === 'alerts' && <DeferredPage><Alerts userType={userInfo.user_type} /></DeferredPage>}
           {visitedPages.has('propertytags') && (
             <div style={{ display: currentPage === 'propertytags' ? 'block' : 'none' }}>
-              <PropertyTags />
+              <DeferredPage><PropertyTags /></DeferredPage>
             </div>
           )}
           {visitedPages.has('settings') && (
             <div style={{ display: currentPage === 'settings' ? 'block' : 'none' }}>
-              <Settings onProfileUpdate={handleProfileUpdate} userInfo={userInfo} />
+              <DeferredPage><Settings onProfileUpdate={handleProfileUpdate} userInfo={userInfo} /></DeferredPage>
             </div>
           )}
         </div>

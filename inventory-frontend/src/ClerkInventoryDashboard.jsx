@@ -6,11 +6,12 @@ import {
   InventoryStatusBadge,
   InventorySummaryCards
 } from './inventoryPanels/InventoryPanelShared';
-import { buildInventoryNotifications, getConditionLabel, useInventoryMonitor, useInventorySessionsData } from './inventoryPanels/inventoryRoleData';
+import { buildInventoryNotifications, canUseInventoryWorkflow, getConditionLabel, useInventoryMonitor, useInventorySessionsData } from './inventoryPanels/inventoryRoleData';
 
 const ClerkInventoryDashboard = ({ onNavigate, userInfo, isActive = true }) => {
-  const { monitor, loading } = useInventoryMonitor({ enabled: isActive, refreshMs: 20000 });
-  const { sessions, joinedSession } = useInventorySessionsData(userInfo, { enabled: isActive });
+  const inventoryEnabled = isActive && canUseInventoryWorkflow(userInfo);
+  const { monitor, loading } = useInventoryMonitor({ userInfo, enabled: inventoryEnabled, refreshMs: 20000 });
+  const { sessions, joinedSession } = useInventorySessionsData(userInfo, { enabled: inventoryEnabled });
   const recentNotifications = buildInventoryNotifications({
     role: 'clerk',
     joinedSession,

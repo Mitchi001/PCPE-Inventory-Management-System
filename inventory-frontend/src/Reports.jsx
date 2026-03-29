@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi } from './api';
 
@@ -81,7 +81,7 @@ const Reports = () => {
   const [propertyCardDetail, setPropertyCardDetail] = useState(null);
   const [propertyCardMovements, setPropertyCardMovements] = useState([]);
 
-  const fetchSummary = () => {
+  const fetchSummary = useCallback(() => {
     setSummaryLoading(true);
     getCachedApi(API_URL, { withCredentials: true, params: { mode: 'summary' } })
       .then((res) => {
@@ -96,9 +96,9 @@ const Reports = () => {
         setSummaryError(err?.response?.data?.message || 'Failed to load report summary.');
       })
       .finally(() => setSummaryLoading(false));
-  };
+  }, []);
 
-  const fetchDocuments = () => {
+  const fetchDocuments = useCallback(() => {
     setDocsLoading(true);
     axios
       .get(API_URL, {
@@ -115,9 +115,9 @@ const Reports = () => {
         setDocsError(err?.response?.data?.message || 'Failed to load accountability documents.');
       })
       .finally(() => setDocsLoading(false));
-  };
+  }, [dateFrom, dateTo, search, typeFilter]);
 
-  const fetchPropertyCards = () => {
+  const fetchPropertyCards = useCallback(() => {
     setPropertyCardsLoading(true);
     axios
       .get(API_URL, {
@@ -139,7 +139,7 @@ const Reports = () => {
         setPropertyCardsError(err?.response?.data?.message || 'Failed to load property cards.');
       })
       .finally(() => setPropertyCardsLoading(false));
-  };
+  }, [propertyClassificationFilter, propertySearch, propertyStatusFilter]);
 
   const openDocumentModal = (row) => {
     if (!row?.accountability_document_id) return;
@@ -181,20 +181,27 @@ const Reports = () => {
   };
 
   useEffect(() => {
-    fetchSummary();
-  }, []);
+    const timer = window.setTimeout(() => {
+      fetchSummary();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [fetchSummary]);
 
   useEffect(() => {
-    if (activeTab === 'documents') {
+    if (activeTab !== 'documents') return undefined;
+    const timer = window.setTimeout(() => {
       fetchDocuments();
-    }
-  }, [activeTab, search, typeFilter, dateFrom, dateTo]);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [activeTab, fetchDocuments]);
 
   useEffect(() => {
-    if (activeTab === 'property_cards') {
+    if (activeTab !== 'property_cards') return undefined;
+    const timer = window.setTimeout(() => {
       fetchPropertyCards();
-    }
-  }, [activeTab, propertySearch, propertyClassificationFilter, propertyStatusFilter]);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [activeTab, fetchPropertyCards]);
 
   const sortedDocuments = useMemo(() => {
     const list = [...documents];
@@ -218,23 +225,17 @@ const Reports = () => {
   }, [documents, sortField, sortDirection]);
 
   const totalPages = Math.max(1, Math.ceil(sortedDocuments.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
   const pagedDocuments = useMemo(
-    () => sortedDocuments.slice((page - 1) * pageSize, (page - 1) * pageSize + pageSize),
-    [sortedDocuments, page, pageSize],
+    () => sortedDocuments.slice((currentPage - 1) * pageSize, (currentPage - 1) * pageSize + pageSize),
+    [currentPage, pageSize, sortedDocuments],
   );
   const propertyTotalPages = Math.max(1, Math.ceil(propertyCards.length / propertyPageSize));
+  const currentPropertyPage = Math.min(propertyPage, propertyTotalPages);
   const pagedPropertyCards = useMemo(
-    () => propertyCards.slice((propertyPage - 1) * propertyPageSize, (propertyPage - 1) * propertyPageSize + propertyPageSize),
-    [propertyCards, propertyPage, propertyPageSize],
+    () => propertyCards.slice((currentPropertyPage - 1) * propertyPageSize, (currentPropertyPage - 1) * propertyPageSize + propertyPageSize),
+    [currentPropertyPage, propertyCards, propertyPageSize],
   );
-
-  useEffect(() => {
-    if (page > totalPages) setPage(totalPages);
-  }, [page, totalPages]);
-
-  useEffect(() => {
-    if (propertyPage > propertyTotalPages) setPropertyPage(propertyTotalPages);
-  }, [propertyPage, propertyTotalPages]);
 
   const metrics = useMemo(() => {
     const s = summaryData || {};
@@ -509,7 +510,7 @@ const Reports = () => {
           </div>
 
           <div className="panel">
-            <div className="report-doc-head"><h3>Accountability Documents</h3><span>Showing {sortedDocuments.length === 0 ? 0 : (page - 1) * pageSize + 1}-{Math.min(page * pageSize, sortedDocuments.length)} of {sortedDocuments.length}</span></div>
+            <div className="report-doc-head"><h3>Accountability Documents</h3><span>Showing {sortedDocuments.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}-{Math.min(currentPage * pageSize, sortedDocuments.length)} of {sortedDocuments.length}</span></div>
             {docsError && <div className="report-error-inline">{docsError}</div>}
             <div className="table-wrapper">
               <table className="custom-table report-doc-table">
@@ -543,7 +544,7 @@ const Reports = () => {
             </div>
             <div className="report-pagination">
               <div><label htmlFor="report-page-size">Rows:</label>{' '}<select id="report-page-size" className="filter-select" value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1); }}><option value={5}>5</option><option value={10}>10</option><option value={20}>20</option></select></div>
-              <div><button className="btn-reset-light" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page <= 1}>Prev</button><span>Page {page} of {totalPages}</span><button className="btn-reset-light" onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page >= totalPages}>Next</button></div>
+              <div><button className="btn-reset-light" onClick={() => setPage((p) => Math.max(1, Math.min(totalPages, p) - 1))} disabled={currentPage <= 1}>Prev</button><span>Page {currentPage} of {totalPages}</span><button className="btn-reset-light" onClick={() => setPage((p) => Math.min(totalPages, Math.min(totalPages, p) + 1))} disabled={currentPage >= totalPages}>Next</button></div>
             </div>
           </div>
         </>
@@ -578,7 +579,7 @@ const Reports = () => {
           </div>
 
           <div className="panel">
-            <div className="report-doc-head"><h3>Property Cards</h3><span>Showing {propertyCards.length === 0 ? 0 : (propertyPage - 1) * propertyPageSize + 1}-{Math.min(propertyPage * propertyPageSize, propertyCards.length)} of {propertyCards.length}</span></div>
+            <div className="report-doc-head"><h3>Property Cards</h3><span>Showing {propertyCards.length === 0 ? 0 : (currentPropertyPage - 1) * propertyPageSize + 1}-{Math.min(currentPropertyPage * propertyPageSize, propertyCards.length)} of {propertyCards.length}</span></div>
             {propertyCardsError && <div className="report-error-inline">{propertyCardsError}</div>}
             <div className="table-wrapper">
               <table className="custom-table report-doc-table">
@@ -602,7 +603,7 @@ const Reports = () => {
             </div>
             <div className="report-pagination">
               <div><label htmlFor="property-page-size">Rows:</label>{' '}<select id="property-page-size" className="filter-select" value={propertyPageSize} onChange={(e) => { setPropertyPageSize(Number(e.target.value)); setPropertyPage(1); }}><option value={5}>5</option><option value={10}>10</option><option value={20}>20</option></select></div>
-              <div><button className="btn-reset-light" onClick={() => setPropertyPage((p) => Math.max(1, p - 1))} disabled={propertyPage <= 1}>Prev</button><span>Page {propertyPage} of {propertyTotalPages}</span><button className="btn-reset-light" onClick={() => setPropertyPage((p) => Math.min(propertyTotalPages, p + 1))} disabled={propertyPage >= propertyTotalPages}>Next</button></div>
+              <div><button className="btn-reset-light" onClick={() => setPropertyPage((p) => Math.max(1, Math.min(propertyTotalPages, p) - 1))} disabled={currentPropertyPage <= 1}>Prev</button><span>Page {currentPropertyPage} of {propertyTotalPages}</span><button className="btn-reset-light" onClick={() => setPropertyPage((p) => Math.min(propertyTotalPages, Math.min(propertyTotalPages, p) + 1))} disabled={currentPropertyPage >= propertyTotalPages}>Next</button></div>
             </div>
           </div>
         </>

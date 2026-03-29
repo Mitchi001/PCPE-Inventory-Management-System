@@ -22,7 +22,7 @@ const AuditLogs = () => {
       }
     };
     fetchLogs();
-  }, []);
+  }, [API_URL]);
 
   return (
     <div className="app-container">

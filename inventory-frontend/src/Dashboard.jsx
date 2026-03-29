@@ -69,7 +69,7 @@ const Dashboard = ({ userType, onNavigate }) => {
     getCachedApi(API_URL, { withCredentials: true })
       .then((res) => setStats({ ...res.data, recent_activity: res.data.recent_activity || [] }))
       .catch((err) => console.error(err));
-  }, [isAdmin]);
+  }, [ADMIN_API_URL, API_URL, isAdmin]);
 
   if (isAdmin) {
     const s = adminData.stats;

@@ -4,16 +4,17 @@ import {
   InventoryStatusBadge,
   InventorySummaryCards
 } from './inventoryPanels/InventoryPanelShared';
-import { buildInventoryNotifications, getDiscrepancyType, useInventoryCountRecords, useInventoryMonitor, useInventorySessionsData } from './inventoryPanels/inventoryRoleData';
+import { buildInventoryNotifications, canUseInventoryWorkflow, useInventoryCountRecords, useInventoryMonitor, useInventorySessionsData } from './inventoryPanels/inventoryRoleData';
 
 const InspectorDashboard = ({ onNavigate, userInfo, isActive = true }) => {
-  const { monitor, loading } = useInventoryMonitor({ enabled: isActive, refreshMs: 20000 });
-  const { sessions, currentSession, joinedSessionId } = useInventorySessionsData(userInfo, { enabled: isActive });
+  const inventoryEnabled = isActive && canUseInventoryWorkflow(userInfo);
+  const { monitor, loading } = useInventoryMonitor({ userInfo, enabled: inventoryEnabled, refreshMs: 20000 });
+  const { sessions, currentSession, joinedSessionId } = useInventorySessionsData(userInfo, { enabled: inventoryEnabled });
   const activeSessionId = joinedSessionId || Number(currentSession?.inventory_count_session_id || 0);
   const { records: conditionQueue } = useInventoryCountRecords({
     sessionId: activeSessionId,
     view: 'condition',
-    enabled: Boolean(activeSessionId) && isActive,
+    enabled: Boolean(activeSessionId) && inventoryEnabled,
     refreshMs: 20000
   });
 

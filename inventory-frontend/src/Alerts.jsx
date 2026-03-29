@@ -250,6 +250,20 @@ const buildFallbackRiskEscalation = (baseLevel, urgency) => {
 const buildFallbackRiskBasis = (asset) =>
   asset?.triggered_rules?.length ? asset.triggered_rules.join('; ') : 'No escalation rules triggered.';
 
+const buildEscalationSummary = (asset) => {
+  if (!asset) return 'No escalation rules triggered.';
+  if (asset.urgency === asset.base_level) {
+    return 'Final risk matches the base lifecycle assessment.';
+  }
+
+  const primaryRule = asset?.triggered_rules?.[0];
+  if (primaryRule) {
+    return `Escalated by ${primaryRule.toLowerCase()}.`;
+  }
+
+  return 'Escalated by asset health flags beyond useful life progress.';
+};
+
 const Alerts = ({ userType }) => {
   const canManage = userType === 'Admin' || userType === 'Property Custodian';
   const [loading, setLoading] = useState(true);
@@ -310,7 +324,7 @@ const Alerts = ({ userType }) => {
       });
     } catch (err) {
       setMessageType('error');
-      setMessage(err?.response?.data?.message || 'Failed to load Near-End-of-Life data.');
+      setMessage(err?.response?.data?.message || 'Failed to load Asset Life Cycle data.');
     } finally {
       if (!silent) setLoading(false);
     }
@@ -408,17 +422,21 @@ const Alerts = ({ userType }) => {
     [assets, physicalCountFrequency]
   );
 
-  const filteredAssets = useMemo(() => {
+  const searchScopedAssets = useMemo(() => {
     const q = assetSearch.trim().toLowerCase();
     return normalizedAssets.filter((item) => {
-      const isUrgencyMatch = urgencyFilter === 'all' || item.urgency === urgencyFilter;
       const classification = normalizeClassificationKey(item?.classification_name || item?.category_name);
       const isClassificationMatch = classificationFilter === 'all' || classification === classificationFilter;
       const searchable = `${item.asset_name || ''} ${item.property_number || ''} ${item.classification_name || ''} ${item.category_name || ''}`.toLowerCase();
       const isSearchMatch = q.length === 0 || searchable.includes(q);
-      return isUrgencyMatch && isClassificationMatch && isSearchMatch;
+      return isClassificationMatch && isSearchMatch;
     });
-  }, [normalizedAssets, assetSearch, urgencyFilter, classificationFilter]);
+  }, [normalizedAssets, assetSearch, classificationFilter]);
+
+  const filteredAssets = useMemo(
+    () => searchScopedAssets.filter((item) => urgencyFilter === 'all' || item.urgency === urgencyFilter),
+    [searchScopedAssets, urgencyFilter]
+  );
 
   useEffect(() => {
     if (classificationFilter === 'all') return;
@@ -429,13 +447,13 @@ const Alerts = ({ userType }) => {
   }, [classifications, classificationFilter]);
 
   const lifeExtensions = useMemo(
-    () => normalizedAssets.filter((item) => item.urgency === 'warning'),
-    [normalizedAssets]
+    () => searchScopedAssets.filter((item) => item.urgency === 'warning' && item.base_level === 'warning'),
+    [searchScopedAssets]
   );
 
   const replacementRequests = useMemo(
-    () => normalizedAssets.filter((item) => item.urgency !== 'warning'),
-    [normalizedAssets]
+    () => searchScopedAssets.filter((item) => item.urgency !== 'warning'),
+    [searchScopedAssets]
   );
 
   const selectedAsset = useMemo(
@@ -456,7 +474,6 @@ const Alerts = ({ userType }) => {
   const selectedAssetBaseTone = lifecycleTone[selectedAssetBaseLevel] || lifecycleTone.normal;
   const selectedAssetSignals = selectedAsset ? buildAssetSignals(selectedAsset, physicalCountFrequency) : [];
   const selectedAssetLastCountDate = getEffectiveLastCountDate(selectedAsset);
-  const selectedAssetEscalated = (levelRank[selectedAssetUrgency] ?? 0) > (levelRank[selectedAssetBaseLevel] ?? 0);
   const selectedAssetAppliedFactorGroups = selectedAsset ? getAppliedRiskFactors(selectedAsset, physicalCountFrequency) : [];
   const selectedAssetAppliedRiskFactors = Array.isArray(selectedAsset?.triggered_rules) ? selectedAsset.triggered_rules : [];
   const selectedAiNarrative = selectedAsset ? aiNarratives[selectedAsset.asset_id] || null : null;
@@ -502,8 +519,8 @@ const Alerts = ({ userType }) => {
   return (
     <div className="app-container near-eol-page">
       <div className="near-eol-header">
-        <h1><i className="fas fa-exclamation-triangle"></i> Near End-of-Life</h1>
-        <p>Rule-based service-life monitoring for extension planning and replacement prioritization.</p>
+        <h1><i className="fas fa-exclamation-triangle"></i> Asset Life Cycle</h1>
+        <p>Base lifecycle comes from useful life progress, then final risk can escalate because of condition, repairs, count issues, and status inconsistencies.</p>
       </div>
 
       {message && (
@@ -516,17 +533,17 @@ const Alerts = ({ userType }) => {
         <article className="near-eol-kpi warning">
           <span>Warning</span>
           <strong>{stats.warning}</strong>
-          <small>Life used 80% to 99%</small>
+          <small>final rule-based risk level</small>
         </article>
         <article className="near-eol-kpi critical">
           <span>Critical</span>
           <strong>{stats.critical}</strong>
-          <small>Life used = 100%</small>
+          <small>final rule-based risk level</small>
         </article>
         <article className="near-eol-kpi overdue">
           <span>Overdue</span>
           <strong>{stats.overdue}</strong>
-          <small>Life used &gt; 100%</small>
+          <small>final rule-based risk level</small>
         </article>
         <article className="near-eol-kpi value">
           <span>Est. Replacement Value</span>
@@ -536,19 +553,19 @@ const Alerts = ({ userType }) => {
         <article className="near-eol-kpi extension">
           <span>Pending Extensions</span>
           <strong>{stats.pending_extensions}</strong>
-          <small>awaiting approval</small>
+          <small>warning-risk assets under review</small>
         </article>
         <article className="near-eol-kpi replacement">
           <span>Pending Replacements</span>
           <strong>{stats.pending_replacements}</strong>
-          <small>in progress</small>
+          <small>critical and overdue assets under review</small>
         </article>
       </div>
 
       <section className="near-eol-panel">
         <div className="near-eol-panel-header">
           <h3><i className="fas fa-cog"></i> Rule-Based Life-Used Logic</h3>
-          <p>Final risk is computed from useful life progress, then explained using condition, repair history, physical-count issues, and status consistency.</p>
+          <p>Base lifecycle starts with useful life progress. Final risk is then escalated only when supporting condition, repair, physical-count, or status signals are present.</p>
         </div>
         <div className="near-eol-rule-grid">
           <article className="near-eol-rule-card">
@@ -570,7 +587,7 @@ const Alerts = ({ userType }) => {
         <div className="near-eol-tab-row">
           <div className="near-eol-tabs">
             <button type="button" className={activeTab === 'assets' ? 'active' : ''} onClick={() => setActiveTab('assets')}>
-              Assets ({normalizedAssets.length})
+              Assets ({filteredAssets.length})
             </button>
             <button type="button" className={activeTab === 'extensions' ? 'active' : ''} onClick={() => setActiveTab('extensions')}>
               Life Extensions ({lifeExtensions.length})
@@ -587,8 +604,8 @@ const Alerts = ({ userType }) => {
         {activeTab === 'assets' && (
           <>
             {loading ? (
-              <p className="faculty-empty">Loading near-end-of-life assets...</p>
-            ) : filteredAssets.length > 0 ? (
+              <p className="faculty-empty">Loading asset life cycle data...</p>
+            ) : (
               <div className={`enduser-assets-workspace near-eol-assets-workspace ${selectedAsset ? 'split' : ''}`}>
                 <div className="enduser-assets-list-panel near-eol-assets-list-panel">
                   <div className="near-eol-filter-row near-eol-filter-row-panel">
@@ -613,35 +630,42 @@ const Alerts = ({ userType }) => {
                   </div>
 
                   <div className="near-eol-asset-list">
-                    {filteredAssets.map((item) => {
-                      const progressMetrics = getUsefulLifeProgressMetrics(item);
-                      const percent = clampPercent(progressMetrics.usedPercent);
-                      const urgency = item.urgency;
-                      const isSelected = Number(selectedAssetId) === Number(item.asset_id);
+                    {filteredAssets.length > 0 ? (
+                      filteredAssets.map((item) => {
+                        const progressMetrics = getUsefulLifeProgressMetrics(item);
+                        const percent = clampPercent(progressMetrics.usedPercent);
+                        const urgency = item.urgency;
+                        const baseLevel = item.base_level || 'normal';
+                        const isSelected = Number(selectedAssetId) === Number(item.asset_id);
 
-                      return (
-                        <button
-                          type="button"
-                          className={`near-eol-asset-item ${urgency} ${isSelected ? 'selected' : ''}`}
-                          key={`${item.asset_id}-${item.updated_at || ''}`}
-                          onClick={() => setSelectedAssetId(isSelected ? null : item.asset_id)}
-                        >
-                          <span className="near-eol-asset-icon"><i className="fas fa-cube"></i></span>
-                          <span className="near-eol-asset-main">
-                            <strong>{item.asset_name || 'Unnamed Asset'}</strong>
-                            <small>{item.property_number || `Asset #${item.asset_id}`}</small>
-                            <span className="near-eol-asset-meta">
-                              <span className={`near-eol-pill ${urgency}`}>{urgencyLabel[urgency]}</span>
-                              <span className="near-eol-asset-percent">Useful Life Progress: {Math.round(percent)}%</span>
+                        return (
+                          <button
+                            type="button"
+                            className={`near-eol-asset-item ${urgency} ${isSelected ? 'selected' : ''}`}
+                            key={`${item.asset_id}-${item.updated_at || ''}`}
+                            onClick={() => setSelectedAssetId(isSelected ? null : item.asset_id)}
+                          >
+                            <span className="near-eol-asset-icon"><i className="fas fa-cube"></i></span>
+                            <span className="near-eol-asset-main">
+                              <strong>{item.asset_name || 'Unnamed Asset'}</strong>
+                              <small>{item.property_number || `Asset #${item.asset_id}`}</small>
+                              <span className="near-eol-asset-meta">
+                                <span className={`near-eol-pill ${urgency}`}>{urgencyLabel[urgency]}</span>
+                                <span className="near-eol-asset-percent">
+                                  Base lifecycle: {baseLevelLabel[baseLevel] || 'Normal'} · {Math.round(percent)}% used
+                                </span>
+                              </span>
+                              <span className="near-eol-asset-submeta">
+                                {item.classification_name || item.category_name || 'Unclassified'}
+                              </span>
                             </span>
-                            <span className="near-eol-asset-submeta">
-                              {item.classification_name || item.category_name || 'Unclassified'}
-                            </span>
-                          </span>
-                          <span className="near-eol-asset-arrow"><i className="fas fa-chevron-right"></i></span>
-                        </button>
-                      );
-                    })}
+                            <span className="near-eol-asset-arrow"><i className="fas fa-chevron-right"></i></span>
+                          </button>
+                        );
+                      })
+                    ) : (
+                      <p className="faculty-empty">No assets match your current filters.</p>
+                    )}
                   </div>
                 </div>
 
@@ -746,6 +770,7 @@ const Alerts = ({ userType }) => {
                             <i className="fas fa-arrow-right"></i>
                             <span className={`near-eol-mini-pill ${selectedAssetUrgency} strong`}>{urgencyLabel[selectedAssetUrgency]}</span>
                           </div>
+                          <p className="near-eol-lifecycle-note">{buildEscalationSummary(selectedAsset)}</p>
                         </div>
                       </section>
 
@@ -826,8 +851,6 @@ const Alerts = ({ userType }) => {
                   </div>
                 )}
               </div>
-            ) : (
-              <p className="faculty-empty">No assets match your current filters.</p>
             )}
           </>
         )}
@@ -842,7 +865,7 @@ const Alerts = ({ userType }) => {
                     <span className="near-eol-pill warning">Suggested Extension</span>
                   </div>
                   <p>
-                    {item.property_number || `Asset #${item.asset_id}`} - Current {Math.round(item.life_percent || 0)}% useful life progress
+                    {item.property_number || `Asset #${item.asset_id}`} - Base lifecycle warning at {Math.round(item.life_percent || 0)}% useful life progress
                   </p>
                   <small>{item.recommendation || 'Monitor and evaluate extension feasibility.'}</small>
                 </article>

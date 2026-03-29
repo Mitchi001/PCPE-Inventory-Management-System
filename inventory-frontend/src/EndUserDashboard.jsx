@@ -1,4 +1,4 @@
-import { useState, useEffect, useImperativeHandle, forwardRef, useMemo } from 'react';
+import { useState, useEffect, useImperativeHandle, forwardRef, useMemo, useCallback } from 'react';
 import axios from 'axios';
 import Messages from './Messages';
 import EndUserRequests from './EndUserRequests';
@@ -109,7 +109,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
     });
   }, [activeTab]);
 
-  const fetchAssetWorkspace = async () => {
+  const fetchAssetWorkspace = useCallback(async () => {
     try {
       setLoading(true);
       const endUserId = userInfo?.end_user_id || userInfo?.user_id;
@@ -159,13 +159,13 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
     } finally {
       setLoading(false);
     }
-  };
+  }, [userInfo?.end_user_id, userInfo?.user_id]);
 
   useEffect(() => {
     if (userInfo?.user_id || userInfo?.end_user_id) {
-      fetchAssetWorkspace();
+      void fetchAssetWorkspace();
     }
-  }, [userInfo?.user_id, userInfo?.end_user_id]);
+  }, [fetchAssetWorkspace, userInfo?.user_id, userInfo?.end_user_id]);
 
   // Initialize form data when userInfo changes
   useEffect(() => {

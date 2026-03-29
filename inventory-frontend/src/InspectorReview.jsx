@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   formatDate,
   InventoryPageHeader,
@@ -10,17 +10,25 @@ const InspectorReview = ({ userInfo, isActive = true }) => {
   const { sessions, loading, error, joinedSessionId, refresh } = useInventorySessionsData(userInfo, { enabled: isActive });
   const [selectedSessionId, setSelectedSessionId] = useState(0);
 
-  useEffect(() => {
+  const effectiveSelectedSessionId = useMemo(() => {
     if (joinedSessionId > 0) {
-      setSelectedSessionId(joinedSessionId);
-    } else if (sessions.length > 0 && selectedSessionId === 0) {
-      setSelectedSessionId(Number(sessions[0].inventory_count_session_id));
+      return joinedSessionId;
     }
+
+    const hasSelectedSession = sessions.some(
+      (item) => Number(item.inventory_count_session_id) === Number(selectedSessionId)
+    );
+
+    if (hasSelectedSession) {
+      return selectedSessionId;
+    }
+
+    return Number(sessions[0]?.inventory_count_session_id || 0);
   }, [joinedSessionId, selectedSessionId, sessions]);
 
   const selectedSession = useMemo(
-    () => sessions.find((item) => Number(item.inventory_count_session_id) === Number(selectedSessionId)) || null,
-    [selectedSessionId, sessions]
+    () => sessions.find((item) => Number(item.inventory_count_session_id) === Number(effectiveSelectedSessionId)) || null,
+    [effectiveSelectedSessionId, sessions]
   );
 
   return (

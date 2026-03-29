@@ -1,9 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
 const EndUsers = () => {
-  const DEFAULT_END_USER_PASSWORD = 'password123';
   const [endUsers, setEndUsers] = useState([]);
   const [filterText, setFilterText] = useState('');
   const [positionFilter, setPositionFilter] = useState('');
@@ -27,7 +26,7 @@ const EndUsers = () => {
   const API_URL = LARAVEL_API_URLS.endUsers;
 
   // Fetch all end users and options
-  const fetchData = async (useCache = true) => {
+  const fetchData = useCallback(async (useCache = true) => {
     try {
       setLoading(true);
       const requester = useCache ? getCachedApi : axios.get;
@@ -47,11 +46,11 @@ const EndUsers = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [API_URL]);
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    void fetchData();
+  }, [fetchData]);
   useEffect(() => {
     if (!toast.show) return undefined;
     const timer = setTimeout(() => {
@@ -94,7 +93,7 @@ const EndUsers = () => {
         ...formData
       };
 
-      await axios.post(API_URL, payload, {
+      const response = await axios.post(API_URL, payload, {
         withCredentials: true
       });
 
@@ -102,7 +101,13 @@ const EndUsers = () => {
       resetForm();
       invalidateApiCache(API_URL);
       fetchData(false);
-      showToast(action === 'update' ? 'User Updated' : 'User Created', 'success');
+      const temporaryPassword = response.data?.temporary_password;
+      showToast(
+        action === 'create' && temporaryPassword
+          ? `User created. Temporary password: ${temporaryPassword}`
+          : (action === 'update' ? 'User Updated' : 'User Created'),
+        'success'
+      );
     } catch (error) {
       showToast(error.response?.data?.error || 'Failed to process request', 'error');
       console.error(error);
@@ -133,14 +138,20 @@ const EndUsers = () => {
     if (!formData.user_id) return;
 
     try {
-      await axios.post(API_URL, {
+      const response = await axios.post(API_URL, {
         action: 'reset_password',
         user_id: formData.user_id
       }, {
         withCredentials: true
       });
       setConfirmResetOpen(false);
-      showToast(`Password reset to default: ${DEFAULT_END_USER_PASSWORD}`, 'success');
+      const temporaryPassword = response.data?.temporary_password;
+      showToast(
+        temporaryPassword
+          ? `Password reset. Temporary password: ${temporaryPassword}`
+          : 'Password reset successfully.',
+        'success'
+      );
     } catch (error) {
       showToast(error.response?.data?.error || 'Failed to reset password', 'error');
       console.error(error);
@@ -388,14 +399,14 @@ const EndUsers = () => {
 
                   {!formData.user_id && (
                     <div className="form-group">
-                      <label>Default Password</label>
+                      <label>Temporary Password</label>
                       <input
                         className="form-control"
                         type="text"
-                        value={DEFAULT_END_USER_PASSWORD}
+                        value="Generated after account creation"
                         readOnly
                       />
-                      <small style={{ color: '#666' }}>User can change this in My Profile.</small>
+                      <small style={{ color: '#666' }}>A temporary password will be shown once after the account is created.</small>
                     </div>
                   )}
                 </div>
@@ -456,7 +467,7 @@ const EndUsers = () => {
             </div>
             <div className="modal-body">
               <p className="confirm-modal-message">
-                Reset this end user's password to default (<strong>{DEFAULT_END_USER_PASSWORD}</strong>)?
+                Reset this end user's password and generate a new temporary password?
               </p>
             </div>
             <div className="modal-footer">

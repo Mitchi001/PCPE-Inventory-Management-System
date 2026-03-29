@@ -10,6 +10,8 @@ const FALLBACK_CONDITION_OPTIONS = [
   { value: '5', label: 'Condemned' }
 ];
 
+const INVENTORY_ALLOWED_ROLES = new Set(['Admin', 'Property Custodian', 'Clerk Inventory', 'Inspector']);
+
 const sortSessions = (sessions) =>
   [...sessions].sort((left, right) => {
     const leftActive = Number(left.status_id) === 13 ? 1 : 0;
@@ -19,6 +21,9 @@ const sortSessions = (sessions) =>
   });
 
 const isUnauthorizedError = (error) => Number(error?.response?.status || 0) === 401;
+
+export const canUseInventoryWorkflow = (userInfo) =>
+  Boolean(userInfo?.user_id) && INVENTORY_ALLOWED_ROLES.has(String(userInfo?.user_type || ''));
 
 const getInventoryErrorMessage = (error, fallback) =>
   isUnauthorizedError(error)
@@ -115,7 +120,7 @@ export const useInventorySessionsData = (userInfo, options = {}) => {
   const [error, setError] = useState('');
   const [joining, setJoining] = useState(false);
   const authBlockedRef = useRef(false);
-  const shouldLoad = enabled && Boolean(userInfo?.user_id);
+  const shouldLoad = enabled && canUseInventoryWorkflow(userInfo);
 
   const loadSessions = useCallback(async () => {
     if (!shouldLoad || authBlockedRef.current) {
@@ -286,7 +291,7 @@ export const useInventoryCountRecords = ({ sessionId, view = 'scans', enabled = 
   };
 };
 
-export const useInventoryMonitor = ({ enabled = true, refreshMs = 30000 } = {}) => {
+export const useInventoryMonitor = ({ userInfo = null, enabled = true, refreshMs = 30000 } = {}) => {
   const [monitor, setMonitor] = useState({
     current_session: null,
     joined_session: null,
@@ -305,9 +310,10 @@ export const useInventoryMonitor = ({ enabled = true, refreshMs = 30000 } = {}) 
   const [loading, setLoading] = useState(Boolean(enabled));
   const [error, setError] = useState('');
   const authBlockedRef = useRef(false);
+  const shouldLoad = enabled && canUseInventoryWorkflow(userInfo);
 
   const loadMonitor = useCallback(async () => {
-    if (!enabled || authBlockedRef.current) {
+    if (!shouldLoad || authBlockedRef.current) {
       setLoading(false);
       return;
     }
@@ -357,10 +363,10 @@ export const useInventoryMonitor = ({ enabled = true, refreshMs = 30000 } = {}) 
     } finally {
       setLoading(false);
     }
-  }, [enabled]);
+  }, [shouldLoad]);
 
   useEffect(() => {
-    if (!enabled) {
+    if (!shouldLoad) {
       setLoading(false);
       authBlockedRef.current = false;
       return;
@@ -368,17 +374,17 @@ export const useInventoryMonitor = ({ enabled = true, refreshMs = 30000 } = {}) 
 
     authBlockedRef.current = false;
     loadMonitor();
-  }, [enabled, loadMonitor]);
+  }, [loadMonitor, shouldLoad]);
 
   useEffect(() => {
-    if (!refreshMs || !enabled || authBlockedRef.current) return undefined;
+    if (!refreshMs || !shouldLoad || authBlockedRef.current) return undefined;
 
     const timer = window.setInterval(() => {
       loadMonitor();
     }, refreshMs);
 
     return () => window.clearInterval(timer);
-  }, [enabled, loadMonitor, refreshMs]);
+  }, [loadMonitor, refreshMs, shouldLoad]);
 
   return {
     monitor,

@@ -6,7 +6,6 @@ const Admin = () => {
   const API_URL = LARAVEL_API_URLS.users;
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
-  const [defaultPassword, setDefaultPassword] = useState('password123');
   const [loading, setLoading] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
@@ -38,9 +37,6 @@ const Admin = () => {
       if (res.data?.success) {
         setUsers(Array.isArray(res.data.users) ? res.data.users : []);
         setRoles(Array.isArray(res.data.roles) ? res.data.roles : []);
-        if (res.data.default_password) {
-          setDefaultPassword(res.data.default_password);
-        }
       }
     } catch (error) {
       showToast(error.response?.data?.error || 'Failed to fetch users', 'error');
@@ -114,7 +110,7 @@ const Admin = () => {
     e.preventDefault();
     const action = formData.user_id ? 'update' : 'create';
     try {
-      await axios.post(
+      const response = await axios.post(
         API_URL,
         {
           action,
@@ -124,7 +120,13 @@ const Admin = () => {
         },
         { withCredentials: true }
       );
-      showToast(action === 'create' ? 'User created' : 'User updated', 'success');
+      const temporaryPassword = response.data?.temporary_password;
+      showToast(
+        action === 'create' && temporaryPassword
+          ? `User created. Temporary password: ${temporaryPassword}`
+          : (action === 'create' ? 'User created' : 'User updated'),
+        'success'
+      );
       closeModal();
       invalidateApiCache(API_URL);
       fetchUsers(false);
@@ -152,13 +154,19 @@ const Admin = () => {
   const handleResetPassword = async () => {
     if (!formData.user_id) return;
     try {
-      await axios.post(
+      const response = await axios.post(
         API_URL,
         { action: 'reset_password', user_id: Number(formData.user_id) },
         { withCredentials: true }
       );
       setConfirmResetOpen(false);
-      showToast(`Password reset to ${defaultPassword}`, 'success');
+      const temporaryPassword = response.data?.temporary_password;
+      showToast(
+        temporaryPassword
+          ? `Password reset. Temporary password: ${temporaryPassword}`
+          : 'Password reset successfully.',
+        'success'
+      );
     } catch (error) {
       showToast(error.response?.data?.error || 'Failed to reset password', 'error');
     }
@@ -302,8 +310,8 @@ const Admin = () => {
                   </div>
                   {!formData.user_id && (
                     <div className="form-group">
-                      <label>Default Password</label>
-                      <input className="form-control" value={defaultPassword} readOnly />
+                      <label>Temporary Password</label>
+                      <input className="form-control" value="Generated after account creation" readOnly />
                     </div>
                   )}
                 </div>
@@ -348,7 +356,7 @@ const Admin = () => {
             </div>
             <div className="modal-body">
               <p className="confirm-modal-message">
-                Reset this user's password to default (<strong>{defaultPassword}</strong>)?
+                Reset this user's password and generate a new temporary password?
               </p>
             </div>
             <div className="modal-footer">

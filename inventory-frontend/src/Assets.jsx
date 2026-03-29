@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
@@ -36,6 +36,7 @@ const createEmptyFormData = () => ({
   delivery_id: '',
   delivery_code: '',
   office_id: '',
+  location_id: '',
   condition: 'New'
 });
 
@@ -51,12 +52,12 @@ const Assets = () => {
   const [qrLoadError, setQrLoadError] = useState(false);
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
   const [deliveryItems, setDeliveryItems] = useState([]);
-  const [options, setOptions] = useState({ classifications: [], articles: [], suppliers: [], deliveries: [], offices: [] });
+  const [options, setOptions] = useState({ classifications: [], articles: [], suppliers: [], deliveries: [], offices: [], locations: [] });
   const [formData, setFormData] = useState(createEmptyFormData());
   const [serialEntry, setSerialEntry] = useState({ open: false, line: null, values: [] });
   const API_URL = LARAVEL_API_URLS.assets;
 
-  const fetchData = async (useCache = true) => {
+  const fetchData = useCallback(async (useCache = true) => {
     try {
       const requester = useCache ? getCachedApi : axios.get;
       const res = await requester(API_URL, { withCredentials: true });
@@ -67,17 +68,18 @@ const Assets = () => {
           articles: res.data.articles || [],
           suppliers: res.data.suppliers || [],
           deliveries: res.data.deliveries || [],
-          offices: res.data.offices || []
+          offices: res.data.offices || [],
+          locations: res.data.locations || []
         });
       }
     } catch (error) {
       console.error('Error fetching assets:', error);
     }
-  };
+  }, [API_URL]);
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    void fetchData();
+  }, [fetchData]);
 
   useEffect(() => {
     if (!toast.show) return undefined;
@@ -104,6 +106,12 @@ const Assets = () => {
     (options.articles || []).find((row) => String(row.article_id) === String(articleId)) || null;
   const getOfficeRow = (officeId) =>
     (options.offices || []).find((row) => String(row.office_id) === String(officeId)) || null;
+  const getLocationRow = (locationId) =>
+    (options.locations || []).find((row) => String(row.location_id) === String(locationId)) || null;
+  const getLocationLabel = (location) => {
+    if (!location) return '-';
+    return location.location_name || [location.building, location.room_name].filter(Boolean).join(' - ') || location.room_name || location.building || '-';
+  };
   const getFundLabel = (fundSource) => FUND_OPTIONS.find((row) => row.value === fundSource)?.label || '-';
   const getStatusMeta = (statusId) => {
     if (String(statusId) === '2') return { label: 'Issued', className: 'badge-issued' };
@@ -122,14 +130,18 @@ const Assets = () => {
     });
   const getQueuedSerialNumbers = () =>
     deliveryItems.flatMap((line) => (line.serial_numbers || []).map((serial) => String(serial || '').trim().toLowerCase()));
-  const selectedOffice = getOfficeRow(formData.office_id);
-  const selectedDepartmentLabel = selectedOffice?.department_name || (formData.office_id ? 'Independent Office' : 'Not assigned');
+  const selectedLocation = getLocationRow(formData.location_id);
+  const effectiveOfficeId = formData.office_id || (selectedLocation?.office_id ? String(selectedLocation.office_id) : '');
+  const selectedOffice = getOfficeRow(effectiveOfficeId);
+  const selectedDepartmentLabel = selectedOffice?.department_name || (effectiveOfficeId ? 'Independent Office' : 'Not assigned');
+  const selectableLocations = (options.locations || []).filter((row) => !effectiveOfficeId || !row.office_id || String(row.office_id) === String(effectiveOfficeId));
 
   const filteredAssets = assets.filter((item) => {
     const searchValue = filterText.toLowerCase();
     const matchesSearch =
       String(getAssetDisplayName(item)).toLowerCase().includes(searchValue) ||
-      String(item.property_number || '').toLowerCase().includes(searchValue);
+      String(item.property_number || '').toLowerCase().includes(searchValue) ||
+      String(item.location_name || '').toLowerCase().includes(searchValue);
     const matchesFund = fundFilter ? String(item.fund_source || '') === String(fundFilter) : true;
     const matchesClassification = classificationFilter
       ? String(item.classification_id || item.category_id) === String(classificationFilter)
@@ -167,6 +179,31 @@ const Assets = () => {
     }));
   };
 
+  const handleOfficeChange = (officeId) => {
+    const nextOfficeId = String(officeId || '');
+    setFormData((prev) => {
+      const currentLocation = getLocationRow(prev.location_id);
+      const keepLocation = !currentLocation?.office_id || !nextOfficeId || String(currentLocation.office_id) === nextOfficeId;
+
+      return {
+        ...prev,
+        office_id: nextOfficeId,
+        location_id: keepLocation ? prev.location_id : ''
+      };
+    });
+  };
+
+  const handleLocationChange = (locationId) => {
+    const nextLocationId = String(locationId || '');
+    const nextLocation = getLocationRow(nextLocationId);
+
+    setFormData((prev) => ({
+      ...prev,
+      location_id: nextLocationId,
+      office_id: nextLocation?.office_id ? String(nextLocation.office_id) : prev.office_id
+    }));
+  };
+
   const openForm = (item = null) => {
     if (item) {
       setFormData({
@@ -181,6 +218,7 @@ const Assets = () => {
         fund_source: item.fund_source || '',
         supplier_id: item.supplier_id ? String(item.supplier_id) : '',
         office_id: item.office_id ? String(item.office_id) : '',
+        location_id: item.location_id ? String(item.location_id) : '',
         asset_value: item.asset_value ?? '',
         has_serial_number: Boolean(item.serial_number || item.serial_no),
         date_acquired: item.date_acquired || ''
@@ -378,6 +416,7 @@ const Assets = () => {
             date_acquired: formData.date_acquired,
             property_prefix: formData.property_prefix,
             office_id: formData.office_id,
+            location_id: formData.location_id,
             supplier_id: formData.supplier_id,
             po_number: formData.po_number,
             invoice_number: formData.invoice_number
@@ -464,7 +503,7 @@ const Assets = () => {
       <div className="table-wrapper">
         <table className="custom-table">
           <thead>
-            <tr><th>Property Number</th><th>Article</th><th>Description</th><th>Classification</th><th>Fund</th><th>Office</th><th>Status</th><th>Action</th></tr>
+            <tr><th>Property Number</th><th>Article</th><th>Description</th><th>Classification</th><th>Fund</th><th>Office</th><th>Room</th><th>Status</th><th>Action</th></tr>
           </thead>
           <tbody>
             {filteredAssets.length > 0 ? filteredAssets.map((item) => (
@@ -475,6 +514,7 @@ const Assets = () => {
                 <td>{item.classification_name || 'General'}</td>
                 <td>{getFundLabel(item.fund_source)}</td>
                 <td>{item.office_name || '-'}</td>
+                <td>{item.location_name || '-'}</td>
                 <td>
                   <span className={`badge ${getStatusMeta(item.status_id).className}`}>{getStatusMeta(item.status_id).label}</span>
                 </td>
@@ -488,7 +528,7 @@ const Assets = () => {
                 </td>
               </tr>
             )) : (
-              <tr><td colSpan="8" className="text-center">No assets found.</td></tr>
+              <tr><td colSpan="9" className="text-center">No assets found.</td></tr>
             )}
           </tbody>
         </table>
@@ -588,7 +628,7 @@ const Assets = () => {
                     <h4>Source</h4>
                     <div className="form-group">
                       <label>Office</label>
-                      <select className="form-control" value={formData.office_id || ''} onChange={(e) => setFormData((prev) => ({ ...prev, office_id: e.target.value }))}>
+                      <select className="form-control" value={formData.office_id || ''} onChange={(e) => handleOfficeChange(e.target.value)}>
                         <option value="">-- Select Office --</option>
                         {options.offices.map((row) => (
                           <option key={row.office_id} value={row.office_id}>
@@ -600,6 +640,17 @@ const Assets = () => {
                     <div className="form-group">
                       <label>Department</label>
                       <input className="form-control" value={selectedDepartmentLabel} readOnly />
+                    </div>
+                    <div className="form-group">
+                      <label>Room Location</label>
+                      <select className="form-control" value={formData.location_id || ''} onChange={(e) => handleLocationChange(e.target.value)}>
+                        <option value="">{effectiveOfficeId ? '-- Select Room --' : '-- Select Room / Location --'}</option>
+                        {selectableLocations.map((row) => (
+                          <option key={row.location_id} value={row.location_id}>
+                            {getLocationLabel(row)}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div className="form-group">
                       <label>Fund <span className="text-red">*</span></label>
@@ -709,7 +760,7 @@ const Assets = () => {
                     </div>
                     <div className="form-group">
                       <label>Office</label>
-                      <select className="form-control" value={formData.office_id || ''} onChange={(e) => setFormData((prev) => ({ ...prev, office_id: e.target.value }))}>
+                      <select className="form-control" value={formData.office_id || ''} onChange={(e) => handleOfficeChange(e.target.value)}>
                         <option value="">-- Select Office --</option>
                         {options.offices.map((row) => (
                           <option key={row.office_id} value={row.office_id}>
@@ -721,6 +772,17 @@ const Assets = () => {
                     <div className="form-group">
                       <label>Department</label>
                       <input className="form-control" value={selectedDepartmentLabel} readOnly />
+                    </div>
+                    <div className="form-group">
+                      <label>Room Location</label>
+                      <select className="form-control" value={formData.location_id || ''} onChange={(e) => handleLocationChange(e.target.value)}>
+                        <option value="">{effectiveOfficeId ? '-- Select Room --' : '-- Select Room / Location --'}</option>
+                        {selectableLocations.map((row) => (
+                          <option key={row.location_id} value={row.location_id}>
+                            {getLocationLabel(row)}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div className="form-group">
                       <label>Date Acquired <span className="text-red">*</span></label>
@@ -847,6 +909,10 @@ const Assets = () => {
                 <div className="asset-view-item">
                   <span className="asset-view-label">Office</span>
                   <strong>{viewAsset.office_name || '-'}</strong>
+                </div>
+                <div className="asset-view-item">
+                  <span className="asset-view-label">Room Location</span>
+                  <strong>{viewAsset.location_name || '-'}</strong>
                 </div>
                 <div className="asset-view-item">
                   <span className="asset-view-label">Department</span>

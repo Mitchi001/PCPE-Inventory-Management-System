@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
@@ -44,13 +44,13 @@ const Messages = ({ onUnreadChange }) => {
     [users, selectedUserId]
   );
 
-  const fetchData = async (keepSelection = true, useCache = false, silent = false) => {
+  const fetchData = useCallback(async ({ keepSelection = true, useCache = false, silent = false, peerId = 0 } = {}) => {
     if (!silent) {
       setLoading(true);
     }
     try {
       const params = {};
-      if (selectedUserId > 0) params.peer_id = selectedUserId;
+      if (peerId > 0) params.peer_id = peerId;
       const requester = useCache ? getCachedApi : axios.get;
       const res = await requester(API_URL, { withCredentials: true, params });
       const fetchedUsers = Array.isArray(res.data?.users) ? res.data.users : [];
@@ -64,9 +64,9 @@ const Messages = ({ onUnreadChange }) => {
 
       if (!keepSelection && fetchedUsers.length > 0) {
         setSelectedUserId(Number(fetchedUsers[0].user_id));
-      } else if (selectedUserId === 0 && fetchedUsers.length > 0) {
+      } else if (peerId === 0 && fetchedUsers.length > 0) {
         setSelectedUserId(Number(fetchedUsers[0].user_id));
-      } else if (selectedUserId > 0 && !fetchedUsers.some((u) => Number(u.user_id) === Number(selectedUserId))) {
+      } else if (peerId > 0 && !fetchedUsers.some((u) => Number(u.user_id) === Number(peerId))) {
         setSelectedUserId(fetchedUsers.length > 0 ? Number(fetchedUsers[0].user_id) : 0);
       }
     } catch (err) {
@@ -80,18 +80,20 @@ const Messages = ({ onUnreadChange }) => {
         setLoading(false);
       }
     }
-  };
+  }, [onUnreadChange]);
 
   useEffect(() => {
-    fetchData(false, true);
-  }, []);
+    void fetchData({ keepSelection: false, useCache: true });
+  }, [fetchData]);
 
   useEffect(() => {
     if (!selectedUserId) return;
-    fetchData(true);
-    const intervalId = setInterval(() => fetchData(true, false, true), 4000);
+    void fetchData({ keepSelection: true, peerId: selectedUserId });
+    const intervalId = setInterval(() => {
+      void fetchData({ keepSelection: true, silent: true, peerId: selectedUserId });
+    }, 4000);
     return () => clearInterval(intervalId);
-  }, [selectedUserId]);
+  }, [fetchData, selectedUserId]);
 
   const sendMessage = async () => {
     const text = messageText.trim();
@@ -109,7 +111,7 @@ const Messages = ({ onUnreadChange }) => {
       );
       invalidateApiCache(API_URL);
       setMessageText('');
-      await fetchData(true);
+      await fetchData({ keepSelection: true, peerId: selectedUserId });
     } catch (err) {
       setError(err?.response?.data?.message || 'Failed to send message');
     } finally {
