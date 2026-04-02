@@ -292,10 +292,11 @@ const Reports = () => {
 
     downloadCsv(
       'property-cards-report.csv',
-      ['Property Number', 'Article', 'Classification', 'Status', 'Current Holder', 'Reference No.'],
+      ['Property Number', 'Article', 'Unit of Measure', 'Classification', 'Status', 'Current Holder', 'Reference No.'],
       propertyCards.map((card) => [
         card.property_number || '-',
         card.asset_name || '-',
+        card.unit_of_measure || 'unit',
         card.classification_name || '-',
         card.status_label || '-',
         card.current_holder_name || '-',
@@ -308,10 +309,11 @@ const Reports = () => {
     if (!viewDocument) return;
     downloadCsv(
       `${viewDocument.accountability_reference_number || 'accountability-document'}-articles.csv`,
-      ['Property #', 'Article', 'Value'],
+      ['Property #', 'Article', 'Unit of Measure', 'Value'],
       viewAssets.map((asset) => [
         asset.property_number || '-',
         asset.asset_name || '-',
+        asset.unit_of_measure || 'unit',
         asset.asset_value !== null && asset.asset_value !== undefined ? formatCurrencyPhp(asset.asset_value) : '-',
       ]),
     );
@@ -583,7 +585,7 @@ const Reports = () => {
             {propertyCardsError && <div className="report-error-inline">{propertyCardsError}</div>}
             <div className="table-wrapper">
               <table className="custom-table report-doc-table">
-                <thead><tr><th>Property Number</th><th>Article</th><th>Classification</th><th>Status</th><th>Current Holder</th><th>Action</th></tr></thead>
+                <thead><tr><th>Property Number</th><th>Article</th><th>UoM</th><th>Classification</th><th>Status</th><th>Current Holder</th><th>Action</th></tr></thead>
                 <tbody>
                   {!propertyCardsLoading && pagedPropertyCards.length > 0 ? pagedPropertyCards.map((card) => {
                     const status = String(card.status_label || '').toLowerCase();
@@ -591,13 +593,14 @@ const Reports = () => {
                       <tr key={card.asset_id}>
                         <td>{card.property_number || '-'}</td>
                         <td>{card.asset_name || '-'}</td>
+                        <td>{card.unit_of_measure || 'unit'}</td>
                         <td>{card.classification_name || '-'}</td>
                         <td><span className={`status-pill ${status === 'returned' ? 'returned' : 'active'}`}>{card.status_label || '-'}</span></td>
                         <td>{card.current_holder_name?.trim() || '-'}</td>
                         <td><button className="btn-reset-light report-view-btn" onClick={() => openPropertyCardModal(card)}><i className="fas fa-eye"></i> View</button></td>
                       </tr>
                     );
-                  }) : <tr><td colSpan="6" className="text-center" style={{ padding: 24, color: '#93a0b4' }}>{propertyCardsLoading ? 'Loading property cards...' : 'No property cards found.'}</td></tr>}
+                  }) : <tr><td colSpan="7" className="text-center" style={{ padding: 24, color: '#93a0b4' }}>{propertyCardsLoading ? 'Loading property cards...' : 'No property cards found.'}</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -647,7 +650,7 @@ const Reports = () => {
                         <div className="report-modal-asset-row" key={asset.issuance_id}>
                           <div>
                             <strong>{asset.asset_name || '-'}</strong>
-                            <small>{asset.property_number || '-'}</small>
+                            <small>{asset.property_number || '-'} · {asset.unit_of_measure || 'unit'}</small>
                           </div>
                           <span>{asset.asset_value !== null && asset.asset_value !== undefined ? formatCurrencyPhp(asset.asset_value) : '-'}</span>
                         </div>
@@ -690,6 +693,7 @@ const Reports = () => {
                   <div className="report-modal-meta-item"><label>Classification</label><p>{propertyCardDetail.classification_name || '-'}</p></div>
                   <div className="report-modal-meta-item"><label>Status</label><span className={`status-pill ${String(propertyCardDetail.status_label || '').toLowerCase() === 'returned' ? 'returned' : 'active'}`}>{propertyCardDetail.status_label || '-'}</span></div>
                   <div className="report-modal-meta-item"><label>Fund Source</label><p>{propertyCardDetail.fund_source || '-'}</p></div>
+                  <div className="report-modal-meta-item"><label>Unit of Measure</label><p>{propertyCardDetail.unit_of_measure || 'unit'}</p></div>
                   <div className="report-modal-meta-item"><label>Date Acquired</label><p>{formatDate(propertyCardDetail.date_acquired)}</p></div>
                   <div className="report-modal-meta-item"><label>Asset Value</label><p>{propertyCardDetail.asset_value !== null && propertyCardDetail.asset_value !== undefined ? formatCurrencyPhp(propertyCardDetail.asset_value) : '-'}</p></div>
                   <div className="report-modal-meta-item"><label>Office</label><p>{propertyCardDetail.office_name || propertyCardDetail.department_name || '-'}</p></div>

@@ -5,7 +5,6 @@ import { LARAVEL_API_URLS } from './api';
 const DEMO_ACCOUNTS = [
   { username: 'juan_custodian', password: 'password123', role: 'Property Custodian' },
   { username: 'clerk_inventory', password: 'password123', role: 'Clerk Inventory' },
-  { username: 'inspector_one', password: 'password123', role: 'Inspector' },
   { username: 'maria_clara', password: 'password123', role: 'End User' },
 ];
 

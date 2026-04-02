@@ -15,7 +15,10 @@ const resizeTextarea = (element) => {
   element.style.height = `${element.scrollHeight}px`;
 };
 
-const createEmptyFormData = () => ({
+const getDefaultUnitMeasureOption = (unitMeasures = []) =>
+  unitMeasures.find((row) => String(row.unit_name || '').trim().toLowerCase() === 'unit') || unitMeasures[0] || null;
+
+const createEmptyFormData = (defaultUnitMeasure = null) => ({
   asset_id: '',
   property_number: '',
   article_id: '',
@@ -29,6 +32,8 @@ const createEmptyFormData = () => ({
   quantity: '',
   has_serial_number: false,
   asset_value: '',
+  unit_of_measure_id: defaultUnitMeasure?.unit_of_measure_id ? String(defaultUnitMeasure.unit_of_measure_id) : '',
+  unit_of_measure: defaultUnitMeasure?.unit_name || 'unit',
   date_acquired: '',
   po_number: '',
   invoice_number: '',
@@ -52,7 +57,7 @@ const Assets = () => {
   const [qrLoadError, setQrLoadError] = useState(false);
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
   const [deliveryItems, setDeliveryItems] = useState([]);
-  const [options, setOptions] = useState({ classifications: [], articles: [], suppliers: [], deliveries: [], offices: [], locations: [] });
+  const [options, setOptions] = useState({ classifications: [], articles: [], unitMeasures: [], suppliers: [], deliveries: [], offices: [], locations: [] });
   const [formData, setFormData] = useState(createEmptyFormData());
   const [serialEntry, setSerialEntry] = useState({ open: false, line: null, values: [] });
   const API_URL = LARAVEL_API_URLS.assets;
@@ -66,6 +71,7 @@ const Assets = () => {
         setOptions({
           classifications: res.data.classifications || res.data.categories || [],
           articles: res.data.articles || [],
+          unitMeasures: res.data.unit_measures || [],
           suppliers: res.data.suppliers || [],
           deliveries: res.data.deliveries || [],
           offices: res.data.offices || [],
@@ -92,8 +98,28 @@ const Assets = () => {
     document.querySelectorAll('.asset-description-textarea').forEach((element) => resizeTextarea(element));
   }, [modalOpen, formData.description]);
 
+  useEffect(() => {
+    const defaultUnitMeasure = getDefaultUnitMeasureOption(options.unitMeasures);
+    if (!defaultUnitMeasure) return;
+
+    setFormData((prev) => {
+      if (prev.unit_of_measure_id) return prev;
+
+      return {
+        ...prev,
+        unit_of_measure_id: String(defaultUnitMeasure.unit_of_measure_id),
+        unit_of_measure: defaultUnitMeasure.unit_name || 'unit'
+      };
+    });
+  }, [options.unitMeasures]);
+
   const showToast = (message, type = 'success') => setToast({ show: true, message, type });
   const getAssetDisplayName = (item) => item.article_name || item.asset_name || '-';
+  const getUnitMeasureRow = (unitMeasureId) =>
+    (options.unitMeasures || []).find((row) => String(row.unit_of_measure_id) === String(unitMeasureId)) || null;
+  const getUnitMeasureRowByName = (unitName) =>
+    (options.unitMeasures || []).find((row) => String(row.unit_name || '').trim().toLowerCase() === String(unitName || '').trim().toLowerCase()) || null;
+  const getUnitMeasureName = (unitMeasureId, fallback = 'unit') => getUnitMeasureRow(unitMeasureId)?.unit_name || fallback;
   const getClassificationName = (id) => {
     const found = (options.classifications || []).find((row) => String(row.classification_id || row.category_id) === String(id));
     return found ? found.classification_name || found.category_name : '-';
@@ -135,6 +161,7 @@ const Assets = () => {
   const selectedOffice = getOfficeRow(effectiveOfficeId);
   const selectedDepartmentLabel = selectedOffice?.department_name || (effectiveOfficeId ? 'Independent Office' : 'Not assigned');
   const selectableLocations = (options.locations || []).filter((row) => !effectiveOfficeId || !row.office_id || String(row.office_id) === String(effectiveOfficeId));
+  const defaultUnitMeasure = getDefaultUnitMeasureOption(options.unitMeasures);
 
   const filteredAssets = assets.filter((item) => {
     const searchValue = filterText.toLowerCase();
@@ -162,7 +189,9 @@ const Assets = () => {
       fund_source: '',
       quantity: '',
       has_serial_number: false,
-      asset_value: ''
+      asset_value: '',
+      unit_of_measure_id: defaultUnitMeasure?.unit_of_measure_id ? String(defaultUnitMeasure.unit_of_measure_id) : '',
+      unit_of_measure: defaultUnitMeasure?.unit_name || 'unit'
     }));
   };
 
@@ -204,10 +233,26 @@ const Assets = () => {
     }));
   };
 
+  const handleUnitMeasureChange = (unitMeasureId) => {
+    const nextUnitMeasureId = String(unitMeasureId || '');
+    const nextUnitMeasure = getUnitMeasureRow(nextUnitMeasureId);
+
+    setFormData((prev) => ({
+      ...prev,
+      unit_of_measure_id: nextUnitMeasureId,
+      unit_of_measure: nextUnitMeasure?.unit_name || prev.unit_of_measure || 'unit'
+    }));
+  };
+
   const openForm = (item = null) => {
     if (item) {
+      const resolvedUnitMeasure =
+        getUnitMeasureRow(item.unit_of_measure_id) ||
+        getUnitMeasureRowByName(item.unit_of_measure) ||
+        defaultUnitMeasure;
+
       setFormData({
-        ...createEmptyFormData(),
+        ...createEmptyFormData(defaultUnitMeasure),
         ...item,
         asset_id: item.asset_id ? String(item.asset_id) : '',
         article_id: item.article_id ? String(item.article_id) : '',
@@ -220,12 +265,14 @@ const Assets = () => {
         office_id: item.office_id ? String(item.office_id) : '',
         location_id: item.location_id ? String(item.location_id) : '',
         asset_value: item.asset_value ?? '',
+        unit_of_measure_id: resolvedUnitMeasure?.unit_of_measure_id ? String(resolvedUnitMeasure.unit_of_measure_id) : '',
+        unit_of_measure: resolvedUnitMeasure?.unit_name || item.unit_of_measure || 'unit',
         has_serial_number: Boolean(item.serial_number || item.serial_no),
         date_acquired: item.date_acquired || ''
       });
       setDeliveryItems([]);
     } else {
-      setFormData(createEmptyFormData());
+      setFormData(createEmptyFormData(defaultUnitMeasure));
       setDeliveryItems([]);
     }
     setSerialEntry({ open: false, line: null, values: [] });
@@ -266,6 +313,8 @@ const Assets = () => {
     fund_source: formData.fund_source,
     quantity: formData.quantity,
     asset_value: formData.asset_value,
+    unit_of_measure_id: formData.unit_of_measure_id,
+    unit_of_measure: formData.unit_of_measure || getUnitMeasureName(formData.unit_of_measure_id),
     has_serial_number: Boolean(formData.has_serial_number),
     serial_numbers: []
   });
@@ -386,6 +435,8 @@ const Assets = () => {
             fund_source: formData.fund_source,
             quantity: formData.quantity,
             asset_value: formData.asset_value,
+            unit_of_measure_id: formData.unit_of_measure_id,
+            unit_of_measure: formData.unit_of_measure || getUnitMeasureName(formData.unit_of_measure_id),
             has_serial_number: false,
             serial_numbers: []
           });
@@ -411,6 +462,8 @@ const Assets = () => {
             fund_source: line.fund_source,
             quantity: line.quantity,
             asset_value: line.asset_value,
+            unit_of_measure_id: line.unit_of_measure_id,
+            unit_of_measure: line.unit_of_measure || getUnitMeasureName(line.unit_of_measure_id),
             has_serial_number: line.has_serial_number ? 1 : 0,
             serial_numbers: line.serial_numbers || [],
             date_acquired: formData.date_acquired,
@@ -430,7 +483,7 @@ const Assets = () => {
         showToast(`Delivery saved: ${totalCreated} assets created`, 'success');
       }
       setModalOpen(false);
-      setFormData(createEmptyFormData());
+      setFormData(createEmptyFormData(defaultUnitMeasure));
       setDeliveryItems([]);
       closeSerialEntry();
       invalidateApiCache(API_URL);
@@ -503,7 +556,7 @@ const Assets = () => {
       <div className="table-wrapper">
         <table className="custom-table">
           <thead>
-            <tr><th>Property Number</th><th>Article</th><th>Description</th><th>Classification</th><th>Fund</th><th>Office</th><th>Location</th><th>Status</th><th>Action</th></tr>
+            <tr><th>Property Number</th><th>Article</th><th>Description</th><th>UoM</th><th>Classification</th><th>Fund</th><th>Office</th><th>Location</th><th>Status</th><th>Action</th></tr>
           </thead>
           <tbody>
             {filteredAssets.length > 0 ? filteredAssets.map((item) => (
@@ -511,6 +564,7 @@ const Assets = () => {
                 <td className="fw-bold text-dark">{item.property_number}</td>
                 <td>{getAssetDisplayName(item)}</td>
                 <td>{item.description || '-'}</td>
+                <td>{item.unit_of_measure || 'unit'}</td>
                 <td>{item.classification_name || 'General'}</td>
                 <td>{getFundLabel(item.fund_source)}</td>
                 <td>{item.office_name || '-'}</td>
@@ -528,7 +582,7 @@ const Assets = () => {
                 </td>
               </tr>
             )) : (
-              <tr><td colSpan="9" className="text-center">No assets found.</td></tr>
+              <tr><td colSpan="10" className="text-center">No assets found.</td></tr>
             )}
           </tbody>
         </table>
@@ -677,6 +731,20 @@ const Assets = () => {
                       <label>Asset Value (PHP)</label>
                       <input type="number" className="form-control" value={formData.asset_value} onChange={(e) => setFormData((prev) => ({ ...prev, asset_value: e.target.value }))} />
                     </div>
+                    <div className="form-group">
+                      <label>Unit of Measure <span className="text-red">*</span></label>
+                      <select
+                        className="form-control"
+                        value={formData.unit_of_measure_id || ''}
+                        onChange={(e) => handleUnitMeasureChange(e.target.value)}
+                        required
+                      >
+                        <option value="">-- Select Unit --</option>
+                        {options.unitMeasures.map((row) => (
+                          <option key={row.unit_of_measure_id} value={row.unit_of_measure_id}>{row.unit_name}</option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
                 </div>
               ) : (
@@ -729,6 +797,19 @@ const Assets = () => {
                     <div className="form-group">
                       <label>Asset Value <span className="text-red">*</span></label>
                       <input type="number" className="form-control asset-value-input" value={formData.asset_value} onChange={(e) => setFormData((prev) => ({ ...prev, asset_value: e.target.value }))} />
+                    </div>
+                    <div className="form-group">
+                      <label>Unit of Measure <span className="text-red">*</span></label>
+                      <select
+                        className="form-control"
+                        value={formData.unit_of_measure_id || ''}
+                        onChange={(e) => handleUnitMeasureChange(e.target.value)}
+                      >
+                        <option value="">-- Select Unit --</option>
+                        {options.unitMeasures.map((row) => (
+                          <option key={row.unit_of_measure_id} value={row.unit_of_measure_id}>{row.unit_name}</option>
+                        ))}
+                      </select>
                     </div>
                   </div>
 
@@ -803,7 +884,7 @@ const Assets = () => {
                     <div className="table-wrapper asset-batch-items-table" style={{ marginBottom: '10px' }}>
                       <table className="custom-table">
                         <thead>
-                          <tr><th>Article</th><th>Description</th><th>Classification</th><th>Fund</th><th>Quantity</th><th>Serial Numbers</th><th>Asset Value</th><th>Action</th></tr>
+                          <tr><th>Article</th><th>Description</th><th>Classification</th><th>Fund</th><th>Quantity</th><th>UoM</th><th>Serial Numbers</th><th>Asset Value</th><th>Action</th></tr>
                         </thead>
                         <tbody>
                           {deliveryItems.map((line, idx) => (
@@ -813,6 +894,7 @@ const Assets = () => {
                               <td>{getClassificationName(line.classification_id)}</td>
                               <td>{getFundLabel(line.fund_source)}</td>
                               <td>{line.quantity}</td>
+                              <td>{line.unit_of_measure || 'unit'}</td>
                               <td>{line.has_serial_number ? (line.serial_numbers || []).join(', ') : '-'}</td>
                               <td>{line.asset_value}</td>
                               <td>
@@ -897,6 +979,10 @@ const Assets = () => {
                 <div className="asset-view-item">
                   <span className="asset-view-label">Asset Value</span>
                   <strong>{formatAssetValue(viewAsset.asset_value)}</strong>
+                </div>
+                <div className="asset-view-item">
+                  <span className="asset-view-label">Unit of Measure</span>
+                  <strong>{viewAsset.unit_of_measure || 'unit'}</strong>
                 </div>
                 <div className="asset-view-item">
                   <span className="asset-view-label">Date Acquired</span>

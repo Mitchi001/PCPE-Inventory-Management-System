@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS } from './api';
+import { formatDate, InventoryStatusBadge } from './inventoryPanels/InventoryPanelShared';
 
 const defaultForm = {
   session_name: '',
@@ -8,7 +9,6 @@ const defaultForm = {
   scope_department_id: '',
   scope_office_ids: [],
   assigned_clerk_user_id: '',
-  assigned_inspector_user_id: '',
   remarks: '',
 };
 
@@ -40,11 +40,10 @@ const groupOfficesByDepartment = (offices) => {
     });
 };
 
-const InventorySessions = () => {
+export const InventorySessions = () => {
   const [sessions, setSessions] = useState([]);
   const [currentSession, setCurrentSession] = useState(null);
   const [clerks, setClerks] = useState([]);
-  const [inspectors, setInspectors] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [offices, setOffices] = useState([]);
   const [form, setForm] = useState(defaultForm);
@@ -53,11 +52,16 @@ const InventorySessions = () => {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [selectedSessionId, setSelectedSessionId] = useState(0);
 
   const officeGroups = groupOfficesByDepartment(offices);
   const selectedDepartment =
     departments.find((item) => String(item.department_id) === String(form.scope_department_id)) || null;
   const selectedOffices = offices.filter((item) => form.scope_office_ids.includes(String(item.office_id)));
+  const selectedSession = useMemo(
+    () => sessions.find((item) => Number(item.inventory_count_session_id) === Number(selectedSessionId)) || null,
+    [selectedSessionId, sessions]
+  );
 
   const fetchSessions = useCallback(async () => {
     setLoading(true);
@@ -68,7 +72,6 @@ const InventorySessions = () => {
       setSessions(Array.isArray(res.data?.sessions) ? res.data.sessions : []);
       setCurrentSession(res.data?.current_session || null);
       setClerks(Array.isArray(res.data?.clerks) ? res.data.clerks : []);
-      setInspectors(Array.isArray(res.data?.inspectors) ? res.data.inspectors : []);
       setDepartments(Array.isArray(res.data?.scope_options?.departments) ? res.data.scope_options.departments : []);
       setOffices(Array.isArray(res.data?.scope_options?.offices) ? res.data.scope_options.offices : []);
       setError('');
@@ -82,6 +85,20 @@ const InventorySessions = () => {
   useEffect(() => {
     fetchSessions();
   }, [fetchSessions]);
+
+  useEffect(() => {
+    if (!selectedSessionId) {
+      return;
+    }
+
+    const sessionStillExists = sessions.some(
+      (item) => Number(item.inventory_count_session_id) === Number(selectedSessionId),
+    );
+
+    if (!sessionStillExists) {
+      setSelectedSessionId(0);
+    }
+  }, [selectedSessionId, sessions]);
 
   useEffect(() => {
     if (!showCreateForm) {
@@ -137,7 +154,6 @@ const InventorySessions = () => {
         scope_department_id: form.scope_type === 'department' ? Number(form.scope_department_id) : null,
         scope_office_ids: form.scope_type === 'office' ? form.scope_office_ids.map((value) => Number(value)) : [],
         assigned_clerk_user_id: form.assigned_clerk_user_id ? Number(form.assigned_clerk_user_id) : null,
-        assigned_inspector_user_id: form.assigned_inspector_user_id ? Number(form.assigned_inspector_user_id) : null,
         remarks: form.remarks,
       },
       'Inventory session created successfully.',
@@ -183,12 +199,16 @@ const InventorySessions = () => {
     setError('');
   };
 
+  const handleViewSession = (sessionId) => {
+    setSelectedSessionId((prev) => (Number(prev) === Number(sessionId) ? 0 : Number(sessionId)));
+  };
+
   return (
     <div className="app-container">
       <div className="page-header-row">
         <div>
           <h2 className="page-title"><i className="fas fa-clipboard-check"></i> Inventory Sessions</h2>
-          <p className="report-subtitle">Create, start, and close physical count sessions for Clerk Inventory and Inspector teams.</p>
+          <p className="report-subtitle">Create, start, and close physical count sessions for Clerk Inventory with property custodian review.</p>
         </div>
       </div>
 
@@ -204,7 +224,7 @@ const InventorySessions = () => {
         </div>
       )}
 
-      <div className="inventory-sessions-page">
+      <div className={`inventory-sessions-page ${selectedSession ? 'has-preview' : ''}`}>
         <div className="panel inventory-sessions-panel">
           <div className="panel-header-row">
             <div>
@@ -231,7 +251,6 @@ const InventorySessions = () => {
               <div className="admin-monitor-item"><span>Active Session</span><strong>{currentSession.session_name}</strong></div>
               <div className="admin-monitor-item"><span>Scope</span><strong>{currentSession.scope_label || '-'}</strong></div>
               <div className="admin-monitor-item"><span>Clerk</span><strong>{currentSession.assigned_clerk_name || '-'}</strong></div>
-              <div className="admin-monitor-item"><span>Inspector</span><strong>{currentSession.assigned_inspector_name || '-'}</strong></div>
             </div>
           ) : (
             <p className="faculty-empty inventory-sessions-empty">No active inventory session.</p>
@@ -245,23 +264,24 @@ const InventorySessions = () => {
                   <th>Scope</th>
                   <th>Status</th>
                   <th>Clerk</th>
-                  <th>Inspector</th>
                   <th>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan="6" style={{ textAlign: 'center', padding: '20px' }}>Loading sessions...</td>
+                    <td colSpan="5" style={{ textAlign: 'center', padding: '20px' }}>Loading sessions...</td>
                   </tr>
                 ) : sessions.length > 0 ? (
                   sessions.map((session) => (
-                    <tr key={session.inventory_count_session_id}>
+                    <tr
+                      key={session.inventory_count_session_id}
+                      className={Number(selectedSessionId) === Number(session.inventory_count_session_id) ? 'inventory-session-row is-selected' : 'inventory-session-row'}
+                    >
                       <td>{session.session_name}</td>
                       <td>{session.scope_label || '-'}</td>
-                      <td>{session.status_label}</td>
+                      <td><InventoryStatusBadge label={session.status_label || '-'} /></td>
                       <td>{session.assigned_clerk_name || '-'}</td>
-                      <td>{session.assigned_inspector_name || '-'}</td>
                       <td>
                         <div className="action-buttons">
                           {Number(session.status_id) !== 13 && Number(session.status_id) !== 14 && (
@@ -284,13 +304,23 @@ const InventorySessions = () => {
                               <i className="fas fa-stop"></i>
                             </button>
                           )}
+                          {Number(session.status_id) === 14 && (
+                            <button
+                              type="button"
+                              className={`btn-icon btn-edit ${Number(selectedSessionId) === Number(session.inventory_count_session_id) ? 'active' : ''}`}
+                              title={Number(selectedSessionId) === Number(session.inventory_count_session_id) ? 'Hide session preview' : 'View session'}
+                              onClick={() => handleViewSession(session.inventory_count_session_id)}
+                            >
+                              <i className="fas fa-eye"></i>
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="6" style={{ textAlign: 'center', padding: '20px' }}>No sessions yet.</td>
+                    <td colSpan="5" style={{ textAlign: 'center', padding: '20px' }}>No sessions yet.</td>
                   </tr>
                 )}
               </tbody>
@@ -298,6 +328,63 @@ const InventorySessions = () => {
           </div>
         </div>
 
+        {selectedSession ? (
+          <aside className="panel inventory-review-summary-panel inventory-session-preview-panel">
+            <div className="inventory-session-preview-head">
+              <div>
+                <span className="inventory-preview-eyebrow">Session Preview</span>
+                <h3>Viewing Completed Session</h3>
+              </div>
+              <button
+                type="button"
+                className="inventory-session-preview-close"
+                onClick={() => setSelectedSessionId(0)}
+                aria-label="Close session preview"
+              >
+                <i className="fas fa-times"></i>
+              </button>
+            </div>
+
+            <div className="inventory-session-preview-card">
+              <InventoryStatusBadge label={selectedSession.status_label || 'Completed'} />
+              <h2 className="inventory-review-title">{selectedSession.session_name}</h2>
+              <p className="inventory-review-subtitle">{selectedSession.scope_label || 'Campus-wide review scope'}</p>
+
+              <div className="inventory-review-metrics">
+                <span>Clerk: <strong>{selectedSession.assigned_clerk_name || '-'}</strong></span>
+                <span>Review Role: <strong>Property Custodian</strong></span>
+              </div>
+
+              <div className="inventory-session-preview-stats">
+                <div className="inventory-session-preview-stat">
+                  <span>Total Scanned</span>
+                  <strong>{Number(selectedSession.total_scanned || 0)}</strong>
+                </div>
+                <div className="inventory-session-preview-stat">
+                  <span>Discrepancies</span>
+                  <strong>{Number(selectedSession.discrepancy_count || 0)}</strong>
+                </div>
+              </div>
+            </div>
+
+            <div className="inventory-session-preview-section">
+              <h3>Session Details</h3>
+              <dl className="inventory-detail-list inventory-session-preview-detail-list">
+                <div><dt>Status</dt><dd>{selectedSession.status_label || '-'}</dd></div>
+                <div><dt>Scope</dt><dd>{selectedSession.scope_label || '-'}</dd></div>
+                <div><dt>Clerk</dt><dd>{selectedSession.assigned_clerk_name || '-'}</dd></div>
+                <div><dt>Start Date</dt><dd>{formatDate(selectedSession.started_at)}</dd></div>
+                <div><dt>End Date</dt><dd>{formatDate(selectedSession.ended_at)}</dd></div>
+                <div><dt>Review Role</dt><dd>Property Custodian</dd></div>
+              </dl>
+            </div>
+
+            <div className="inventory-session-preview-section inventory-session-preview-remarks">
+              <h3>Remarks</h3>
+              <p>{selectedSession.remarks || 'No session remarks available.'}</p>
+            </div>
+          </aside>
+        ) : null}
       </div>
 
       {showCreateForm && (
@@ -429,20 +516,6 @@ const InventorySessions = () => {
                   >
                     <option value="">Select Clerk Inventory</option>
                     {clerks.map((user) => (
-                      <option key={user.user_id} value={user.user_id}>{user.full_name}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="form-group">
-                  <label>Assigned Inspector</label>
-                  <select
-                    className="form-control"
-                    value={form.assigned_inspector_user_id}
-                    onChange={(event) => setForm((prev) => ({ ...prev, assigned_inspector_user_id: event.target.value }))}
-                  >
-                    <option value="">Select Inspector</option>
-                    {inspectors.map((user) => (
                       <option key={user.user_id} value={user.user_id}>{user.full_name}</option>
                     ))}
                   </select>

@@ -86,7 +86,7 @@ const InspectorReports = ({ userInfo, isActive = true }) => {
       <InventoryPageHeader
         icon="fas fa-file-alt"
         title="Reports"
-        subtitle="Inspector-facing summaries and audit trail for discrepancy, condition, and disposal verification."
+        subtitle="Validation summaries and audit trail for discrepancy, condition, and disposal review."
       />
 
       {!activeSessionId && !anyLoading ? (
@@ -94,7 +94,7 @@ const InspectorReports = ({ userInfo, isActive = true }) => {
           <InventoryEmptyState
             icon="fas fa-link"
             title="No active review session"
-            description="Join an assigned inventory session to view live inspector report metrics and audit trail."
+            description="Open an active inventory session to view live validation metrics and audit trail."
           />
         </div>
       ) : null}
@@ -103,31 +103,31 @@ const InspectorReports = ({ userInfo, isActive = true }) => {
         <article className="panel inventory-report-card">
           <div className="inventory-report-head">
             <div>
-              <span className="inventory-eyebrow">Inspector Report</span>
+              <span className="inventory-eyebrow">Validation Report</span>
               <h3>Validated Discrepancy Summary</h3>
             </div>
             <InventoryStatusBadge label={anyLoading ? 'Loading' : 'Live'} tone={anyLoading ? 'yellow' : 'green'} />
           </div>
-          <p>Total discrepancy decisions completed by inspector/property custodian in the selected session.</p>
+          <p>Total discrepancy decisions completed in the selected session.</p>
           <strong className="inventory-report-metric">{anyLoading ? 'Loading...' : discrepancyDecisions.length}</strong>
         </article>
 
         <article className="panel inventory-report-card">
           <div className="inventory-report-head">
             <div>
-              <span className="inventory-eyebrow">Inspector Report</span>
+              <span className="inventory-eyebrow">Validation Report</span>
               <h3>Condition Verification Summary</h3>
             </div>
             <InventoryStatusBadge label={anyLoading ? 'Loading' : 'Live'} tone={anyLoading ? 'yellow' : 'blue'} />
           </div>
-          <p>Count of approved/rejected/reinspection condition updates with stored inspector remarks.</p>
+          <p>Count of approved, rejected, and reinspection updates with stored validation remarks.</p>
           <strong className="inventory-report-metric">{anyLoading ? 'Loading...' : conditionDecisions.length}</strong>
         </article>
 
         <article className="panel inventory-report-card">
           <div className="inventory-report-head">
             <div>
-              <span className="inventory-eyebrow">Inspector Report</span>
+              <span className="inventory-eyebrow">Validation Report</span>
               <h3>Disposal Verification Summary</h3>
             </div>
             <InventoryStatusBadge label={anyLoading ? 'Loading' : 'Live'} tone={anyLoading ? 'yellow' : 'red'} />
@@ -139,7 +139,7 @@ const InspectorReports = ({ userInfo, isActive = true }) => {
 
       <div className="panel inventory-panel-table" style={{ marginTop: '16px' }}>
         <div className="panel-header-row">
-          <h3>Latest Inspector Audit Trail</h3>
+          <h3>Latest Validation Audit Trail</h3>
           <InventoryStatusBadge label={activeSessionId ? 'Session Scope' : 'No Session'} tone={activeSessionId ? 'blue' : 'yellow'} />
         </div>
 
@@ -150,7 +150,7 @@ const InspectorReports = ({ userInfo, isActive = true }) => {
                 <th>Decision Type</th>
                 <th>Asset</th>
                 <th>Status</th>
-                <th>Inspector Remarks</th>
+                <th>Validation Remarks</th>
                 <th>Verified By</th>
                 <th>Date/Time</th>
               </tr>
@@ -158,7 +158,7 @@ const InspectorReports = ({ userInfo, isActive = true }) => {
             <tbody>
               {anyLoading ? (
                 <tr>
-                  <td colSpan="6" className="inventory-table-state">Loading inspector audit trail...</td>
+                  <td colSpan="6" className="inventory-table-state">Loading validation audit trail...</td>
                 </tr>
               ) : latestAuditRows.length > 0 ? (
                 latestAuditRows.map((row) => (
@@ -173,7 +173,7 @@ const InspectorReports = ({ userInfo, isActive = true }) => {
                 ))
               ) : (
                 <tr>
-                  <td colSpan="6" className="inventory-table-state">No completed inspector decisions found for this session yet.</td>
+                  <td colSpan="6" className="inventory-table-state">No completed validation decisions found for this session yet.</td>
                 </tr>
               )}
             </tbody>

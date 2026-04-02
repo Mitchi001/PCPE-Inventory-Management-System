@@ -6,9 +6,18 @@ import {
 } from './inventoryPanels/InventoryPanelShared';
 import { useInventorySessionsData } from './inventoryPanels/inventoryRoleData';
 
+const REVIEW_SESSION_STORAGE_KEY = 'inventoryReviewSessionId';
+
 const InspectorReview = ({ userInfo, isActive = true }) => {
   const { sessions, loading, error, joinedSessionId, refresh } = useInventorySessionsData(userInfo, { enabled: isActive });
-  const [selectedSessionId, setSelectedSessionId] = useState(0);
+  const [selectedSessionId, setSelectedSessionId] = useState(() => {
+    if (typeof window === 'undefined') {
+      return 0;
+    }
+
+    const storedValue = window.sessionStorage.getItem(REVIEW_SESSION_STORAGE_KEY);
+    return Number(storedValue || 0);
+  });
 
   const effectiveSelectedSessionId = useMemo(() => {
     if (joinedSessionId > 0) {
@@ -36,7 +45,7 @@ const InspectorReview = ({ userInfo, isActive = true }) => {
       <InventoryPageHeader
         icon="fas fa-clipboard-check"
         title="Physical Count Review"
-        subtitle="Review each inventory count session before validating discrepancy and condition findings."
+        subtitle="Review each inventory count session before property custodian validation begins."
         actions={(
           <button type="button" className="btn btn-gray" onClick={refresh} disabled={loading}>
             <i className="fas fa-rotate-right"></i> Refresh
@@ -83,7 +92,15 @@ const InspectorReview = ({ userInfo, isActive = true }) => {
                         <button
                           type="button"
                           className="btn-mini"
-                          onClick={() => setSelectedSessionId(Number(session.inventory_count_session_id))}
+                          onClick={() => {
+                            const nextSessionId = Number(session.inventory_count_session_id);
+                            setSelectedSessionId(nextSessionId);
+                            try {
+                              window.sessionStorage.setItem(REVIEW_SESSION_STORAGE_KEY, String(nextSessionId));
+                            } catch {
+                              // Ignore storage issues and continue with review.
+                            }
+                          }}
                         >
                           Review
                         </button>
@@ -112,7 +129,7 @@ const InspectorReview = ({ userInfo, isActive = true }) => {
 
               <div className="inventory-review-metrics">
                 <span>Clerk: <strong>{selectedSession.assigned_clerk_name || '-'}</strong></span>
-                <span>Inspector: <strong>{selectedSession.assigned_inspector_name || '-'}</strong></span>
+                <span>Review Role: <strong>Property Custodian</strong></span>
               </div>
 
               <div className="inventory-detail-list" style={{ marginTop: '18px' }}>

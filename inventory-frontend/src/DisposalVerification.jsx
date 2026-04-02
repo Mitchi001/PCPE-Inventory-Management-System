@@ -52,7 +52,7 @@ const DisposalVerification = ({ userInfo, isActive = true }) => {
 
     const trimmedRemarks = actionRemarks.trim();
     if (!trimmedRemarks) {
-      showToast('Inspector remarks are required before submitting disposal verification.', 'error');
+      showToast('Validation remarks are required before submitting disposal verification.', 'error');
       return;
     }
 
@@ -62,7 +62,7 @@ const DisposalVerification = ({ userInfo, isActive = true }) => {
         action: 'verify_disposal',
         inventory_count_id: Number(pendingAction.inventoryCountId),
         status: pendingAction.status,
-        inspector_remarks: trimmedRemarks,
+        validation_remarks: trimmedRemarks,
       }, {
         withCredentials: true,
       });
@@ -93,7 +93,7 @@ const DisposalVerification = ({ userInfo, isActive = true }) => {
       <div className="page-header-row">
         <div>
           <h2 className="page-title"><i className="fas fa-recycle"></i> Disposal Verification</h2>
-          <p className="report-subtitle">Inspector identifies whether an asset should be recommended as a disposal candidate.</p>
+          <p className="report-subtitle">Property Custodian identifies whether an asset should be recommended as a disposal candidate.</p>
         </div>
       </div>
 
@@ -103,7 +103,7 @@ const DisposalVerification = ({ userInfo, isActive = true }) => {
             <th>Asset</th>
             <th>Reason</th>
             <th>Verification Status</th>
-            <th>Inspector Remarks</th>
+            <th>Validation Remarks</th>
             <th>Verified By</th>
             <th>Updated</th>
             <th>Action</th>
@@ -146,7 +146,7 @@ const DisposalVerification = ({ userInfo, isActive = true }) => {
         confirmLabel={savingId > 0 ? 'Saving...' : (pendingAction ? ACTION_LABELS[pendingAction.status] : 'Confirm')}
         confirmTone={pendingAction?.status === 'candidate' ? 'btn-green' : 'btn-blue'}
         confirmDisabled={savingId > 0 || !actionRemarks.trim()}
-        noteLabel="Inspector Remarks"
+        noteLabel="Validation Remarks"
         noteValue={actionRemarks}
         onNoteChange={setActionRemarks}
         notePlaceholder="Explain why this asset should or should not be a disposal candidate."

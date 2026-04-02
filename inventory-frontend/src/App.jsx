@@ -1,7 +1,8 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import Login from './Login';
-import { LARAVEL_API_URLS, getCachedApi, prefetchApi } from './api';
+import { InventorySessions } from './InventorySessions';
+import { addAuthExpiredListener, installUnauthorizedInterceptor, LARAVEL_API_URLS, getCachedApi, prefetchApi } from './api';
 import { canAccessStaffPage, canManageDataManagement, canManageUsers, canViewAuditLogs, getStaffNavItems } from './access';
 import './App.css';
 
@@ -19,10 +20,8 @@ const Messages = lazy(() => import('./Messages'));
 const Alerts = lazy(() => import('./Alerts'));
 const Maintenance = lazy(() => import('./Maintenance'));
 const PropertyTags = lazy(() => import('./PropertyTags'));
-const InventorySessions = lazy(() => import('./InventorySessions'));
 const ClerkDashboard = lazy(() => import('./ClerkDashboard'));
 const ClerkInventorySessions = lazy(() => import('./ClerkInventorySessions'));
-const InspectorDashboard = lazy(() => import('./InspectorDashboard'));
 const PhysicalCount = lazy(() => import('./PhysicalCount'));
 const ScannedAssets = lazy(() => import('./ScannedAssets'));
 const DiscrepancyPreview = lazy(() => import('./DiscrepancyPreview'));
@@ -30,7 +29,6 @@ const PhysicalCountReview = lazy(() => import('./PhysicalCountReview'));
 const DiscrepancyValidation = lazy(() => import('./DiscrepancyValidation'));
 const ConditionVerification = lazy(() => import('./ConditionVerification'));
 const DisposalVerification = lazy(() => import('./DisposalVerification'));
-const InspectorReports = lazy(() => import('./InspectorReports'));
 const InventoryRoleNotifications = lazy(() => import('./InventoryRoleNotifications'));
 
 const KEEP_MOUNTED_PAGES = new Set([
@@ -138,15 +136,14 @@ function App() {
   const API_URL = LARAVEL_API_URLS.settings;
   const AUTH_API_URL = LARAVEL_API_URLS.auth;
   const isClerkInventory = userInfo.user_type === 'Clerk Inventory';
-  const isInspector = userInfo.user_type === 'Inspector';
   const canViewMaintenanceLogs = ['Admin', 'Property Custodian', 'End User'].includes(userInfo.user_type);
   const canManageData = canManageDataManagement(userInfo.user_type);
   const canManageUserRecords = canManageUsers(userInfo.user_type);
   const canOpenAuditLogs = canViewAuditLogs(userInfo.user_type);
   const canManageAssets = ['Admin', 'Property Custodian'].includes(userInfo.user_type);
-  const canUseInventoryRoutes = ['Admin', 'Property Custodian', 'Clerk Inventory', 'Inspector'].includes(userInfo.user_type);
+  const canUseInventoryRoutes = ['Admin', 'Property Custodian', 'Clerk Inventory'].includes(userInfo.user_type);
   const staffNavItems = getStaffNavItems(userInfo.user_type);
-  const showSettingsInSidebar = !(isClerkInventory || isInspector);
+  const showSettingsInSidebar = !isClerkInventory;
   const fullName = `${userInfo.first_name || ''} ${userInfo.last_name || ''}`.trim() || userInfo.username || 'User';
   const roleLabel = userInfo.user_type || 'User';
   const notificationStorageKey = userInfo?.user_id ? getNotificationSeenStorageKey(userInfo.user_id) : '';
@@ -170,6 +167,32 @@ function App() {
       [item.page]: !isNavGroupOpen(item)
     }));
   };
+
+  useEffect(() => {
+    installUnauthorizedInterceptor();
+  }, []);
+
+  useEffect(() => {
+    const resetAuthState = () => {
+      setAuthenticated(false);
+      setCurrentPage('dashboard');
+      setVisitedPages(new Set(['dashboard']));
+      setNotificationOpen(false);
+      setNotificationItems([]);
+      setUnreadMessageCount(0);
+      setUserInfo({
+        first_name: 'User',
+        last_name: '',
+        username: '',
+        user_type: '',
+        profile_picture: null
+      });
+      localStorage.removeItem('authToken');
+      localStorage.removeItem('userData');
+    };
+
+    return addAuthExpiredListener(resetAuthState);
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -425,7 +448,7 @@ function App() {
     const fetchNotifications = async () => {
       setNotificationLoading(true);
       try {
-        if (isClerkInventory || isInspector) {
+        if (isClerkInventory) {
           if (isMounted) {
             setNotificationItems([]);
             setUnreadMessageCount(0);
@@ -583,7 +606,7 @@ function App() {
     return () => {
       isMounted = false;
     };
-  }, [authenticated, canViewMaintenanceLogs, isClerkInventory, isInspector, userInfo?.user_id, userInfo?.user_type]);
+  }, [authenticated, canViewMaintenanceLogs, isClerkInventory, userInfo?.user_id, userInfo?.user_type]);
 
   const markNotificationsSeen = (ids = []) => {
     if (!notificationStorageKey || ids.length === 0) return;
@@ -604,10 +627,6 @@ function App() {
     }
     if (isClerkInventory) {
       setCurrentPage(notificationId ? 'discrepancyPreview' : 'notifications');
-      return;
-    }
-    if (isInspector) {
-      setCurrentPage(notificationId ? 'discrepancyValidation' : 'notifications');
       return;
     }
     setCurrentPage('alerts');
@@ -1005,8 +1024,6 @@ function App() {
               <DeferredPage minHeight="420px">
                 {isClerkInventory ? (
                   <ClerkDashboard onNavigate={setCurrentPage} userInfo={userInfo} isActive={currentPage === 'dashboard'} />
-                ) : isInspector ? (
-                  <InspectorDashboard onNavigate={setCurrentPage} userInfo={userInfo} isActive={currentPage === 'dashboard'} />
                 ) : (
                   <Dashboard userType={userInfo.user_type} onNavigate={setCurrentPage} />
                 )}
@@ -1065,7 +1082,7 @@ function App() {
           )}
           {visitedPages.has('physicalCountReview') && (
             <div style={{ display: currentPage === 'physicalCountReview' ? 'block' : 'none' }}>
-              <DeferredPage><PhysicalCountReview userInfo={userInfo} isActive={currentPage === 'physicalCountReview'} /></DeferredPage>
+              <DeferredPage><PhysicalCountReview userInfo={userInfo} isActive={currentPage === 'physicalCountReview'} onNavigate={setCurrentPage} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('discrepancyValidation') && (
@@ -1087,7 +1104,7 @@ function App() {
           {visitedPages.has('reports') && (
             <div style={{ display: currentPage === 'reports' ? 'block' : 'none' }}>
               <DeferredPage>
-                {isInspector ? <InspectorReports userInfo={userInfo} isActive={currentPage === 'reports'} /> : <Reports userType={userInfo.user_type} />}
+                <Reports userType={userInfo.user_type} />
               </DeferredPage>
             </div>
           )}
@@ -1099,7 +1116,7 @@ function App() {
           {currentPage === 'messages' && <DeferredPage><Messages onUnreadChange={setUnreadMessageCount} /></DeferredPage>}
           {visitedPages.has('notifications') && (
             <div style={{ display: currentPage === 'notifications' ? 'block' : 'none' }}>
-              <DeferredPage><InventoryRoleNotifications role={isInspector ? 'inspector' : 'clerk'} userInfo={userInfo} isActive={currentPage === 'notifications'} /></DeferredPage>
+              <DeferredPage><InventoryRoleNotifications role="clerk" userInfo={userInfo} isActive={currentPage === 'notifications'} /></DeferredPage>
             </div>
           )}
           {currentPage === 'alerts' && <DeferredPage><Alerts userType={userInfo.user_type} /></DeferredPage>}

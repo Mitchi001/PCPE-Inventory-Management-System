@@ -80,7 +80,7 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true }) => {
       <InventoryPageHeader
         icon="fas fa-search"
         title="Discrepancy Preview"
-        subtitle="View-only summary for the Clerk Inventory role before findings move into inspector validation."
+        subtitle="View-only summary for the Clerk Inventory role before findings move into property custodian review."
       />
 
       <InventorySummaryCards cards={cards} />

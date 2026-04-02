@@ -40,16 +40,6 @@ export const STAFF_NAV_ITEMS = {
     { page: 'notifications', label: 'Notifications', icon: 'fas fa-bell' },
     { page: 'settings', label: 'My Profile', icon: 'fas fa-user-circle' }
   ],
-  Inspector: [
-    { page: 'dashboard', label: 'Dashboard', icon: 'fas fa-th-large' },
-    { page: 'physicalCountReview', label: 'Physical Count Review', icon: 'fas fa-clipboard-check' },
-    { page: 'discrepancyValidation', label: 'Discrepancy Validation', icon: 'fas fa-check-double' },
-    { page: 'conditionVerification', label: 'Condition Verification', icon: 'fas fa-stethoscope' },
-    { page: 'disposalVerification', label: 'Disposal Verification', icon: 'fas fa-recycle' },
-    { page: 'reports', label: 'Reports', icon: 'fas fa-file-alt' },
-    { page: 'notifications', label: 'Notifications', icon: 'fas fa-bell' },
-    { page: 'settings', label: 'My Profile', icon: 'fas fa-user-circle' }
-  ],
   default: [
     { page: 'dashboard', label: 'Dashboard', icon: 'fas fa-th-large' },
     { page: 'messages', label: 'Messages', icon: 'fas fa-comments' }
@@ -58,6 +48,10 @@ export const STAFF_NAV_ITEMS = {
 
 const MANAGER_ROLES = new Set(['Admin', 'Property Custodian']);
 const AUDIT_LOG_ROLES = new Set(['Admin']);
+const HIDDEN_ROLE_PAGES = {
+  Admin: new Set(['physicalCountReview']),
+  'Property Custodian': new Set(['physicalCountReview']),
+};
 
 const itemContainsPage = (item, page) => {
   if (item.page === page) return true;
@@ -77,6 +71,10 @@ export const canViewAuditLogs = (role) => AUDIT_LOG_ROLES.has(role);
 
 export const canAccessStaffPage = (role, page) => {
   if (['settings', 'messages'].includes(page)) {
+    return true;
+  }
+
+  if (HIDDEN_ROLE_PAGES[role]?.has(page)) {
     return true;
   }
 

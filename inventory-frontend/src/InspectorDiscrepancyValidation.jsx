@@ -89,7 +89,7 @@ const InspectorDiscrepancyValidation = ({ userInfo, isActive = true }) => {
           action: 'validate_discrepancy',
           inventory_count_id: Number(pendingAction.record.inventory_count_id),
           status: pendingAction.status,
-          inspector_remarks: trimmedRemarks
+          validation_remarks: trimmedRemarks
         },
         { withCredentials: true }
       );
@@ -169,7 +169,7 @@ const InspectorDiscrepancyValidation = ({ userInfo, isActive = true }) => {
                   <th>Observed Value</th>
                   <th>Scanned By</th>
                   <th>Date/Time</th>
-                  <th>Inspector Remarks</th>
+                  <th>Validation Remarks</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -255,7 +255,7 @@ const InspectorDiscrepancyValidation = ({ userInfo, isActive = true }) => {
         confirmLabel={saving ? 'Saving...' : (pendingAction ? ACTION_CONFIG[pendingAction.status]?.label || 'Confirm' : 'Confirm')}
         confirmTone={pendingAction ? ACTION_CONFIG[pendingAction.status]?.tone || 'btn-blue' : 'btn-blue'}
         confirmDisabled={saving || !actionRemarks.trim()}
-        noteLabel="Inspector Remarks"
+        noteLabel="Validation Remarks"
         noteValue={actionRemarks}
         onNoteChange={setActionRemarks}
         notePlaceholder="Explain why this discrepancy is confirmed, valid, or needs recheck."

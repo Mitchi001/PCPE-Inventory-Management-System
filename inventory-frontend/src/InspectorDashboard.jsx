@@ -20,7 +20,7 @@ const InspectorDashboard = ({ onNavigate, userInfo, isActive = true }) => {
 
   const pendingSessions = sessions.filter((session) => Number(session.discrepancy_count || 0) > 0 || Number(session.status_id || 0) === 13);
   const recentValidationActivity = buildInventoryNotifications({
-    role: 'inspector',
+    role: 'review',
     joinedSession: currentSession,
     records: conditionQueue,
     discrepancies: monitor.discrepancies,
@@ -50,7 +50,7 @@ const InspectorDashboard = ({ onNavigate, userInfo, isActive = true }) => {
       key: 'condition-pending',
       title: 'Condition Reports Pending Validation',
       value: conditionQueue.length,
-      caption: 'Condition mismatches awaiting inspector action',
+      caption: 'Condition mismatches awaiting property custodian action',
       icon: 'fas fa-stethoscope',
       tone: 'navy',
       percent: conditionQueue.length > 0 ? 62 : 20
@@ -70,7 +70,7 @@ const InspectorDashboard = ({ onNavigate, userInfo, isActive = true }) => {
     <div className="dashboard-container custodian-dashboard inventory-role-dashboard">
       <InventoryPageHeader
         icon="fas fa-user-check"
-        title="Inspector Dashboard"
+        title="Inventory Review Dashboard"
         subtitle="Validate discrepancies, confirm condition changes, and monitor sessions that still need review."
         actions={(
           <button type="button" className="btn btn-blue" onClick={() => onNavigate?.('physicalCountReview')}>

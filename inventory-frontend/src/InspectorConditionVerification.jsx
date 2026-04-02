@@ -73,7 +73,7 @@ const InspectorConditionVerification = ({ userInfo, isActive = true }) => {
           action: 'verify_condition',
           inventory_count_id: Number(pendingAction.record.inventory_count_id),
           status: pendingAction.status,
-          inspector_remarks: trimmedRemarks
+          validation_remarks: trimmedRemarks
         },
         { withCredentials: true }
       );
@@ -135,7 +135,7 @@ const InspectorConditionVerification = ({ userInfo, isActive = true }) => {
                   <th>Recorded Condition</th>
                   <th>Observed Condition</th>
                   <th>Clerk Remarks</th>
-                  <th>Inspector Remarks</th>
+                  <th>Validation Remarks</th>
                   <th>Verified By</th>
                   <th>Date</th>
                   <th>Actions</th>
@@ -219,7 +219,7 @@ const InspectorConditionVerification = ({ userInfo, isActive = true }) => {
         confirmLabel={saving ? 'Saving...' : (pendingAction ? ACTIONS[pendingAction.status]?.label || 'Confirm' : 'Confirm')}
         confirmTone={pendingAction ? ACTIONS[pendingAction.status]?.tone || 'btn-blue' : 'btn-blue'}
         confirmDisabled={saving || !actionRemarks.trim()}
-        noteLabel="Inspector Remarks"
+        noteLabel="Validation Remarks"
         noteValue={actionRemarks}
         onNoteChange={setActionRemarks}
         notePlaceholder="Write the reason for approving, rejecting, or requesting reinspection."

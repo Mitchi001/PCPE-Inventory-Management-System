@@ -10,7 +10,7 @@ const FALLBACK_CONDITION_OPTIONS = [
   { value: '5', label: 'Condemned' }
 ];
 
-const INVENTORY_ALLOWED_ROLES = new Set(['Admin', 'Property Custodian', 'Clerk Inventory', 'Inspector']);
+const INVENTORY_ALLOWED_ROLES = new Set(['Admin', 'Property Custodian', 'Clerk Inventory']);
 
 const sortSessions = (sessions) =>
   [...sessions].sort((left, right) => {
@@ -396,12 +396,13 @@ export const useInventoryMonitor = ({ userInfo = null, enabled = true, refreshMs
 
 export const buildInventoryNotifications = ({ role, joinedSession, records = [], discrepancies = [], sessions = [] }) => {
   const items = [];
+  const isReviewRole = role === 'review';
 
   if (joinedSession) {
     items.push({
       id: `joined-${joinedSession.inventory_count_session_id}`,
       title: 'Joined Session',
-      body: `${joinedSession.session_name} is ready for ${role === 'inspector' ? 'review' : 'scanning'}.`,
+      body: `${joinedSession.session_name} is ready for ${isReviewRole ? 'review' : 'scanning'}.`,
       date: joinedSession.started_at || joinedSession.created_at || '',
       tone: 'blue'
     });
@@ -410,17 +411,17 @@ export const buildInventoryNotifications = ({ role, joinedSession, records = [],
   discrepancies.slice(0, 2).forEach((record) => {
     items.push({
       id: `discrepancy-${record.inventory_count_id}`,
-      title: role === 'inspector' ? 'Validation Needed' : 'Discrepancy Found',
+      title: isReviewRole ? 'Validation Needed' : 'Discrepancy Found',
       body: `${record.asset_name || 'Asset'} flagged as ${getDiscrepancyType(record).toLowerCase()}.`,
       date: record.scanned_at || record.updated_at || '',
-      tone: role === 'inspector' ? 'yellow' : 'red'
+      tone: isReviewRole ? 'yellow' : 'red'
     });
   });
 
   records.slice(0, 2).forEach((record) => {
     items.push({
       id: `record-${record.inventory_count_id}`,
-      title: role === 'inspector' ? 'Review Activity' : 'Recent Scan Recorded',
+      title: isReviewRole ? 'Review Activity' : 'Recent Scan Recorded',
       body: `${record.asset_name || 'Asset'} was processed with status ${record.scan_status_label || 'updated'}.`,
       date: record.scanned_at || record.updated_at || '',
       tone: Number(record.is_duplicate || 0) === 1 || Number(record.is_condition_match || 1) === 0 ? 'yellow' : 'green'

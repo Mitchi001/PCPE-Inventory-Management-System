@@ -25,6 +25,42 @@ export const LARAVEL_API_URLS = {
   inventoryCounts: `${LARAVEL_API_BASE_URL}/inventory-counts`,
 };
 
+const AUTH_EXPIRED_EVENT = 'pcpe-auth-expired';
+let unauthorizedInterceptorInstalled = false;
+
+const emitAuthExpired = () => {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
+};
+
+export const installUnauthorizedInterceptor = () => {
+  if (unauthorizedInterceptorInstalled) {
+    return;
+  }
+
+  axios.interceptors.response.use(
+    (response) => response,
+    (error) => {
+      if (Number(error?.response?.status || 0) === 401) {
+        emitAuthExpired();
+      }
+
+      return Promise.reject(error);
+    }
+  );
+
+  unauthorizedInterceptorInstalled = true;
+};
+
+export const addAuthExpiredListener = (listener) => {
+  if (typeof window === 'undefined') {
+    return () => {};
+  }
+
+  window.addEventListener(AUTH_EXPIRED_EVENT, listener);
+  return () => window.removeEventListener(AUTH_EXPIRED_EVENT, listener);
+};
+
 const DEFAULT_CACHE_TTL_MS = 30000;
 const responseCache = new Map();
 const inflightRequests = new Map();

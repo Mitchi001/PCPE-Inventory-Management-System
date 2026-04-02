@@ -62,7 +62,7 @@ const ClerkInventoryDashboard = ({ onNavigate, userInfo, isActive = true }) => {
       key: 'discrepancies',
       title: 'Discrepancies Detected',
       value: Number(monitor.stats?.discrepancies || 0),
-      caption: 'Items waiting for inspector review',
+      caption: 'Items waiting for property custodian review',
       icon: 'fas fa-search-location',
       tone: 'green',
       percent: Number(monitor.stats?.discrepancies || 0) > 0 ? 62 : 20

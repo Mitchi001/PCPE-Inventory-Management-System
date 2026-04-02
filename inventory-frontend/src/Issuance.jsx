@@ -50,7 +50,15 @@ const Issuance = () => {
     try {
       const requester = useCache ? getCachedApi : axios.get;
       const response = await requester(API_URL, { withCredentials: true });
-      if(response.data) setData(response.data);
+      if (response.data) {
+        setData({
+          issued: Array.isArray(response.data.issued) ? response.data.issued : [],
+          available: Array.isArray(response.data.available) ? response.data.available : [],
+          users: Array.isArray(response.data.users) ? response.data.users : [],
+          condition_rates: Array.isArray(response.data.condition_rates) ? response.data.condition_rates : [],
+          classifications: Array.isArray(response.data.classifications) ? response.data.classifications : []
+        });
+      }
     } catch (error) {
       console.error("API Error:", error);
     }
@@ -313,7 +321,7 @@ const Issuance = () => {
             onChange={(e) => setClassificationFilter(e.target.value)}
           >
             <option value="">All Classifications</option>
-            {data.classifications.map((classification) => (
+            {(data.classifications || []).map((classification) => (
               <option key={classification.classification_id || classification.category_id} value={classification.classification_id || classification.category_id}>{classification.classification_name || classification.category_name}</option>
             ))}
           </select>

@@ -13,6 +13,7 @@ const DataManagement = () => {
     category: [],
     article: [],
     supplier: [],
+    unit_of_measure: [],
     technician: [],
     user: []
   });
@@ -44,7 +45,7 @@ const DataManagement = () => {
   const API_URL = LARAVEL_API_URLS.dataManagement;
 
   const refreshAllData = useCallback(async (useCache = true) => {
-    const types = ['department', 'office', 'location', 'category', 'article', 'supplier', 'technician', 'user'];
+    const types = ['department', 'office', 'location', 'category', 'article', 'supplier', 'unit_of_measure', 'technician', 'user'];
     const requester = useCache ? getCachedApi : axios.get;
     const results = await Promise.all(
       types.map(async (type) => {
@@ -242,6 +243,23 @@ const DataManagement = () => {
         address: item.address || '',
         contact_number: item.contact_number || ''
       });
+    } else if (type === 'unit_of_measure') {
+      setEditingId(item.unit_of_measure_id);
+      setNewItem({
+        name: item.unit_name || '',
+        classification_code: '',
+        classification_id: '',
+        department_id: '',
+        department_head: '',
+        department_head_display: '',
+        head_of_office: '',
+        head_of_office_display: '',
+        office_id: '',
+        standard_useful_life: '',
+        building: '',
+        address: '',
+        contact_number: ''
+      });
     } else if (type === 'technician') {
       setEditingId(item.technician_id);
       setNewItem({
@@ -297,8 +315,8 @@ const DataManagement = () => {
       invalidateApiCache(API_URL);
       await refreshAllData(false); // Reload tables
       showFeedback(editingId ? 'Updated successfully.' : 'Added successfully.', 'success');
-    } catch {
-      showFeedback('Unable to save item. Please try again.', 'error');
+    } catch (error) {
+      showFeedback(error?.response?.data?.message || 'Unable to save item. Please try again.', 'error');
     }
   };
 
@@ -308,8 +326,9 @@ const DataManagement = () => {
       await axios.post(API_URL, { action: 'delete', type: type, id: id }, API_CONFIG);
       invalidateApiCache(API_URL);
       await refreshAllData(false);
-    } catch {
-      alert('Delete failed');
+      showFeedback('Deleted successfully.', 'success');
+    } catch (error) {
+      showFeedback(error?.response?.data?.message || 'Delete failed', 'error');
     }
   };
 
@@ -454,7 +473,31 @@ const DataManagement = () => {
             </div>
         </div>
 
-        {/* 6. REGISTERED SUPPLIERS */}
+        {/* 6. UNIT OF MEASURE */}
+        <div className="dm-card">
+            <div className="dm-header">
+                <h3>Unit of Measure</h3>
+                <button className="btn-add-mini" onClick={() => openAddModal('unit_of_measure')}>+ Add</button>
+            </div>
+            <div className="dm-scroll-area">
+                <table className="dm-table">
+                    <thead><tr><th>Unit Name</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {data.unit_of_measure.map(item => (
+                            <tr key={item.unit_of_measure_id}>
+                                <td>{item.unit_name}</td>
+                                <td>
+                                    <button className="btn-action-icon edit" onClick={() => openEditModal('unit_of_measure', item)}><i className="fas fa-edit"></i></button>
+                                    <button className="btn-action-icon delete" onClick={() => handleDelete(item.unit_of_measure_id, 'unit_of_measure')}><i className="fas fa-trash"></i></button>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {/* 7. REGISTERED SUPPLIERS */}
         <div className="dm-card full-width">
             <div className="dm-header">
                 <h3>Registered Suppliers</h3>
@@ -480,7 +523,7 @@ const DataManagement = () => {
             </div>
         </div>
 
-        {/* 7. TECHNICIANS */}
+        {/* 8. TECHNICIANS */}
         <div className="dm-card full-width">
             <div className="dm-header">
                 <h3>Technicians</h3>
@@ -519,11 +562,11 @@ const DataManagement = () => {
                 <form onSubmit={handleSave} className="modal-body">
                     
                     <div className="form-group">
-                        <label>{activeType === 'category' ? 'Classification Name' : activeType === 'article' ? 'Article Name' : activeType === 'location' ? 'Location Name' : 'Name'} <span className="text-red">*</span></label>
+                        <label>{activeType === 'category' ? 'Classification Name' : activeType === 'article' ? 'Article Name' : activeType === 'location' ? 'Location Name' : activeType === 'unit_of_measure' ? 'Unit Name' : 'Name'} <span className="text-red">*</span></label>
                         <input 
                             type="text" 
                             className="form-control" 
-                            placeholder={activeType === 'category' ? 'Enter classification name...' : activeType === 'article' ? 'Enter article name...' : activeType === 'location' ? 'Enter location name...' : `Enter ${activeType} name...`} 
+                            placeholder={activeType === 'category' ? 'Enter classification name...' : activeType === 'article' ? 'Enter article name...' : activeType === 'location' ? 'Enter location name...' : activeType === 'unit_of_measure' ? 'Enter unit name...' : `Enter ${activeType} name...`} 
                             value={newItem.name} 
                             onChange={e => setNewItem({...newItem, name: e.target.value})} 
                             required 

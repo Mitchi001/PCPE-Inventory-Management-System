@@ -7,9 +7,10 @@ import { buildInventoryNotifications, useInventoryCountRecords, useInventorySess
 const InventoryRoleNotifications = ({ role, userInfo, isActive = true }) => {
   const { sessions, currentSession, joinedSession, joinedSessionId } = useInventorySessionsData(userInfo, { enabled: isActive });
   const activeSessionId = joinedSessionId || Number(currentSession?.inventory_count_session_id || 0);
+  const isReviewRole = role === 'review';
   const { records: scanRecords } = useInventoryCountRecords({
     sessionId: activeSessionId,
-    view: role === 'inspector' ? 'condition' : 'scans',
+    view: isReviewRole ? 'condition' : 'scans',
     enabled: Boolean(activeSessionId) && isActive,
     refreshMs: 15000
   });
@@ -20,10 +21,10 @@ const InventoryRoleNotifications = ({ role, userInfo, isActive = true }) => {
     refreshMs: 15000
   });
 
-  const title = role === 'inspector' ? 'Inspector Notifications' : 'Clerk Inventory Notifications';
-  const subtitle = role === 'inspector'
+  const title = isReviewRole ? 'Inventory Review Notifications' : 'Clerk Inventory Notifications';
+  const subtitle = isReviewRole
     ? 'Updates from discrepancy validation, condition verification, and pending reviews.'
-    : 'Updates from joined sessions, recent scans, and findings awaiting inspector review.';
+    : 'Updates from joined sessions, recent scans, and findings awaiting property custodian review.';
   const items = buildInventoryNotifications({
     role,
     joinedSession: joinedSession || currentSession,

@@ -97,7 +97,7 @@ const ClerkInventorySessions = ({ onNavigate, userInfo, isActive = true }) => {
             <div><dt>Session</dt><dd>{currentSession.session_name}</dd></div>
             <div><dt>Scope</dt><dd>{currentSession.scope_label || '-'}</dd></div>
             <div><dt>Started</dt><dd>{formatDate(currentSession.started_at)}</dd></div>
-            <div><dt>Inspector</dt><dd>{currentSession.assigned_inspector_name || '-'}</dd></div>
+            <div><dt>Discrepancies</dt><dd>{Number(currentSession.discrepancy_count || 0)}</dd></div>
           </div>
         </div>
       ) : null}
