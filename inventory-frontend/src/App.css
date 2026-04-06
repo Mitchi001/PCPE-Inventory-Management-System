@@ -7876,6 +7876,7 @@ textarea.form-control {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   margin-bottom: 10px;
 }
@@ -7904,10 +7905,17 @@ textarea.form-control {
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
 }
 
+.near-eol-tab-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
 .near-eol-filter-row {
   display: grid;
   gap: 10px;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(240px, 1.3fr) repeat(3, minmax(180px, 1fr));
   margin-bottom: 12px;
 }
 
@@ -7931,7 +7939,7 @@ textarea.form-control {
 }
 
 .enduser-assets-workspace.split .near-eol-filter-row {
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .near-eol-filter-row input:focus,
@@ -8098,6 +8106,12 @@ textarea.form-control {
   font-weight: 700;
   padding: 8px 12px;
   white-space: nowrap;
+}
+
+.near-eol-pill.normal {
+  color: #1d4f91;
+  background: #e7f1ff;
+  border: 1px solid #b9d3fb;
 }
 
 .near-eol-pill.warning {
@@ -8724,6 +8738,10 @@ textarea.form-control {
   .near-eol-tab-row {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .near-eol-tab-summary {
+    justify-content: flex-start;
   }
 
   .near-eol-item {
@@ -10591,6 +10609,12 @@ textarea.form-control {
   flex-wrap: wrap;
 }
 
+.property-tags-filter-group {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.2fr) repeat(2, minmax(170px, 1fr));
+  width: 100%;
+}
+
 .property-tags-select-btn,
 .property-tags-clear-btn {
   height: 44px;
@@ -10641,7 +10665,7 @@ textarea.form-control {
 }
 
 .property-tags-search-field {
-  min-width: 240px;
+  min-width: 0;
 }
 
 .property-tags-search-field i,
@@ -10663,7 +10687,7 @@ textarea.form-control {
 }
 
 .property-tags-filter-field select {
-  min-width: 190px;
+  min-width: 0;
   cursor: pointer;
 }
 
@@ -11116,7 +11140,7 @@ textarea.form-control {
   }
 
   .property-tags-filter-group {
-    justify-content: flex-start;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -11143,6 +11167,10 @@ textarea.form-control {
   .property-tags-toolbar-actions,
   .property-tags-filter-group {
     width: 100%;
+  }
+
+  .property-tags-filter-group {
+    grid-template-columns: 1fr;
   }
 
   .property-tags-search-field,

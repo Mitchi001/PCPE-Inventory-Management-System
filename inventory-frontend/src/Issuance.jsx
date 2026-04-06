@@ -4,9 +4,10 @@ import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
 const Issuance = () => {
   const [activeTab, setActiveTab] = useState('issued'); // 'issued' or 'available'
-  const [data, setData] = useState({ issued: [], available: [], users: [], condition_rates: [], classifications: [] });
+  const [data, setData] = useState({ issued: [], available: [], users: [], offices: [], condition_rates: [], classifications: [] });
   const [search, setSearch] = useState('');
   const [classificationFilter, setClassificationFilter] = useState('');
+  const [officeFilter, setOfficeFilter] = useState('');
   
   // Modal States
   const [modalType, setModalType] = useState(null); // 'issue', 'issue_bulk', 'return', 'transfer'
@@ -55,6 +56,7 @@ const Issuance = () => {
           issued: Array.isArray(response.data.issued) ? response.data.issued : [],
           available: Array.isArray(response.data.available) ? response.data.available : [],
           users: Array.isArray(response.data.users) ? response.data.users : [],
+          offices: Array.isArray(response.data.offices) ? response.data.offices : [],
           condition_rates: Array.isArray(response.data.condition_rates) ? response.data.condition_rates : [],
           classifications: Array.isArray(response.data.classifications) ? response.data.classifications : []
         });
@@ -153,8 +155,9 @@ const Issuance = () => {
       const matchSearch = (item.asset_name || '').toLowerCase().includes(search.toLowerCase()) || 
                           (item.property_number || '').toLowerCase().includes(search.toLowerCase());
       const matchClassification = classificationFilter ? String(item.classification_id || item.category_id) === String(classificationFilter) : true; 
+      const matchOffice = officeFilter ? String(item.office_id || '') === String(officeFilter) : true;
       
-      return matchSearch && matchClassification;
+      return matchSearch && matchClassification && matchOffice;
     });
   };
 
@@ -326,9 +329,20 @@ const Issuance = () => {
             ))}
           </select>
 
+          <select
+            className="filter-select"
+            value={officeFilter}
+            onChange={(e) => setOfficeFilter(e.target.value)}
+          >
+            <option value="">All Offices</option>
+            {(data.offices || []).map((office) => (
+              <option key={office.office_id} value={office.office_id}>{office.office_name}</option>
+            ))}
+          </select>
+
           <button 
             className="btn-reset-light"
-            onClick={() => {setSearch(''); setClassificationFilter(''); setSelectedAssetIds([]);}}
+            onClick={() => {setSearch(''); setClassificationFilter(''); setOfficeFilter(''); setSelectedAssetIds([]);}}
           >
             <i className="fas fa-sync-alt"></i> Reset
           </button>
@@ -371,6 +385,7 @@ const Issuance = () => {
                 </th>
                 <th>Property #</th>
                 <th>Article</th>
+                <th>Office</th>
                 <th>Classification</th>
                 <th>Condition</th>
                 <th>Action</th>
@@ -416,6 +431,7 @@ const Issuance = () => {
                 {/* AVAILABLE COLUMNS */}
                 {activeTab === 'available' && (
                   <>
+                    <td>{item.office_name || '-'}</td>
                     <td>{getClassificationName(item)}</td>
                     <td><span className="badge badge-new">New</span></td>
                     <td>

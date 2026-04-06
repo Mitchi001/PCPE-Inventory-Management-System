@@ -1055,7 +1055,7 @@ function App() {
               <DeferredPage><Admin /></DeferredPage>
             </div>
           )}
-          {visitedPages.has('inventorySessions') && canManageUserRecords && (
+          {visitedPages.has('inventorySessions') && canUseInventoryRoutes && (
             <div style={{ display: currentPage === 'inventorySessions' ? 'block' : 'none' }}>
               <DeferredPage><InventorySessions /></DeferredPage>
             </div>

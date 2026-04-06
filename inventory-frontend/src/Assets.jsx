@@ -50,7 +50,7 @@ const Assets = () => {
   const [filterText, setFilterText] = useState('');
   const [fundFilter, setFundFilter] = useState('');
   const [classificationFilter, setClassificationFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const [officeFilter, setOfficeFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [viewAsset, setViewAsset] = useState(null);
   const [qrAsset, setQrAsset] = useState(null);
@@ -173,8 +173,8 @@ const Assets = () => {
     const matchesClassification = classificationFilter
       ? String(item.classification_id || item.category_id) === String(classificationFilter)
       : true;
-    const matchesStatus = statusFilter ? String(item.status_id) === String(statusFilter) : true;
-    return matchesSearch && matchesFund && matchesClassification && matchesStatus;
+    const matchesOffice = officeFilter ? String(item.office_id || '') === String(officeFilter) : true;
+    return matchesSearch && matchesFund && matchesClassification && matchesOffice;
   });
 
   const resetCurrentItemFields = () => {
@@ -543,11 +543,13 @@ const Assets = () => {
               </option>
             ))}
           </select>
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-            <option value="">All Statuses</option>
-            <option value="1">In Stock</option>
-            <option value="2">Issued</option>
-            <option value="4">Maintenance</option>
+          <select value={officeFilter} onChange={(e) => setOfficeFilter(e.target.value)}>
+            <option value="">All Offices</option>
+            {options.offices.map((row) => (
+              <option key={row.office_id} value={row.office_id}>
+                {row.office_name}
+              </option>
+            ))}
           </select>
           <button onClick={() => openForm()} className="btn btn-green"><i className="fas fa-plus"></i> Add New Item</button>
         </div>

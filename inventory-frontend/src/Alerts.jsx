@@ -19,16 +19,18 @@ const getUrgency = (asset) => {
   const lifePercent = Number(asset?.life_percent || 0);
   const riskLevel = String(asset?.risk_level || '');
 
+  if (riskLevel === 'normal') return 'normal';
   if (riskLevel === 'replacement_due') return 'overdue';
   if (riskLevel === 'critical_condition') return 'critical';
   if (riskLevel === 'near_eol') return 'warning';
 
+  if (lifePercent < 80) return 'normal';
   if (lifePercent > 100) return 'overdue';
   if (lifePercent === 100) return 'critical';
   return 'warning';
 };
 
-const urgencyLabel = { warning: 'Warning', critical: 'Critical', overdue: 'Overdue' };
+const urgencyLabel = { normal: 'Normal', warning: 'Warning', critical: 'Critical', overdue: 'Overdue' };
 const baseLevelLabel = { normal: 'Normal', warning: 'Warning', critical: 'Critical', overdue: 'Overdue' };
 const levelRank = { normal: 0, warning: 1, critical: 2, overdue: 3 };
 const lifecycleTone = {
@@ -122,6 +124,7 @@ const sanitizeTriggeredRules = (rules, missingCountDue) =>
 
 const hasDisplayValue = (value) => value !== null && value !== undefined && String(value).trim() !== '';
 const normalizeClassificationKey = (value) => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+const normalizeOfficeKey = (value) => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
 
 const getUsefulLifeProgressMetrics = (item) => {
   const usefulLifeYears = Math.max(1, Number(item?.useful_life_years || 5));
@@ -282,6 +285,7 @@ const Alerts = ({ userType }) => {
   const [assetSearch, setAssetSearch] = useState('');
   const [urgencyFilter, setUrgencyFilter] = useState('all');
   const [classificationFilter, setClassificationFilter] = useState('all');
+  const [officeFilter, setOfficeFilter] = useState('all');
   const [selectedAssetId, setSelectedAssetId] = useState(null);
   const [physicalCountFrequency, setPhysicalCountFrequency] = useState('Annual');
   const [aiAssistant, setAiAssistant] = useState({
@@ -389,6 +393,25 @@ const Alerts = ({ userType }) => {
       .sort((left, right) => left.label.localeCompare(right.label));
   }, [assets]);
 
+  const offices = useMemo(() => {
+    const unique = new Map();
+    assets.forEach((item) => {
+      const officeId = String(item?.office_id || '').trim();
+      const officeLabel = String(item?.office_name || '').trim();
+
+      if (officeId && officeLabel && !unique.has(officeId)) {
+        unique.set(officeId, { value: officeId, label: officeLabel });
+        return;
+      }
+
+      if (!officeId && !officeLabel && !unique.has('unassigned')) {
+        unique.set('unassigned', { value: 'unassigned', label: 'Unassigned Office' });
+      }
+    });
+
+    return Array.from(unique.values()).sort((left, right) => left.label.localeCompare(right.label));
+  }, [assets]);
+
   const normalizedAssets = useMemo(
     () =>
       assets.map((item) => {
@@ -426,16 +449,36 @@ const Alerts = ({ userType }) => {
     const q = assetSearch.trim().toLowerCase();
     return normalizedAssets.filter((item) => {
       const classification = normalizeClassificationKey(item?.classification_name || item?.category_name);
+      const officeId = String(item?.office_id || '').trim();
+      const officeName = normalizeOfficeKey(item?.office_name);
       const isClassificationMatch = classificationFilter === 'all' || classification === classificationFilter;
-      const searchable = `${item.asset_name || ''} ${item.property_number || ''} ${item.classification_name || ''} ${item.category_name || ''}`.toLowerCase();
+      const isOfficeMatch =
+        officeFilter === 'all' ||
+        (officeFilter === 'unassigned' ? !officeId && officeName === '' : officeId === officeFilter);
+      const searchable = `${item.asset_name || ''} ${item.property_number || ''} ${item.classification_name || ''} ${item.category_name || ''} ${item.office_name || ''}`.toLowerCase();
       const isSearchMatch = q.length === 0 || searchable.includes(q);
-      return isClassificationMatch && isSearchMatch;
+      return isClassificationMatch && isOfficeMatch && isSearchMatch;
     });
-  }, [normalizedAssets, assetSearch, classificationFilter]);
+  }, [normalizedAssets, assetSearch, classificationFilter, officeFilter]);
 
   const filteredAssets = useMemo(
     () => searchScopedAssets.filter((item) => urgencyFilter === 'all' || item.urgency === urgencyFilter),
     [searchScopedAssets, urgencyFilter]
+  );
+
+  const assetOverviewCounts = useMemo(
+    () =>
+      searchScopedAssets.reduce(
+        (counts, item) => {
+          const urgency = String(item?.urgency || 'normal');
+          if (Object.prototype.hasOwnProperty.call(counts, urgency)) {
+            counts[urgency] += 1;
+          }
+          return counts;
+        },
+        { normal: 0, warning: 0, critical: 0, overdue: 0 }
+      ),
+    [searchScopedAssets]
   );
 
   useEffect(() => {
@@ -446,13 +489,21 @@ const Alerts = ({ userType }) => {
     }
   }, [classifications, classificationFilter]);
 
+  useEffect(() => {
+    if (officeFilter === 'all') return;
+    const existsInOptions = offices.some((office) => office.value === officeFilter);
+    if (!existsInOptions) {
+      setOfficeFilter('all');
+    }
+  }, [offices, officeFilter]);
+
   const lifeExtensions = useMemo(
     () => searchScopedAssets.filter((item) => item.urgency === 'warning' && item.base_level === 'warning'),
     [searchScopedAssets]
   );
 
   const replacementRequests = useMemo(
-    () => searchScopedAssets.filter((item) => item.urgency !== 'warning'),
+    () => searchScopedAssets.filter((item) => item.urgency === 'critical' || item.urgency === 'overdue'),
     [searchScopedAssets]
   );
 
@@ -470,7 +521,7 @@ const Alerts = ({ userType }) => {
   };
   const selectedAssetPercent = clampPercent(selectedAssetProgress.usedPercent || 0);
   const selectedAssetBaseLevel = getBaseLifecycleLevel(selectedAssetPercent);
-  const selectedAssetUrgency = selectedAsset?.urgency || 'warning';
+  const selectedAssetUrgency = selectedAsset?.urgency || 'normal';
   const selectedAssetBaseTone = lifecycleTone[selectedAssetBaseLevel] || lifecycleTone.normal;
   const selectedAssetSignals = selectedAsset ? buildAssetSignals(selectedAsset, physicalCountFrequency) : [];
   const selectedAssetLastCountDate = getEffectiveLastCountDate(selectedAsset);
@@ -587,7 +638,7 @@ const Alerts = ({ userType }) => {
         <div className="near-eol-tab-row">
           <div className="near-eol-tabs">
             <button type="button" className={activeTab === 'assets' ? 'active' : ''} onClick={() => setActiveTab('assets')}>
-              Assets ({filteredAssets.length})
+              Assets ({searchScopedAssets.length} total)
             </button>
             <button type="button" className={activeTab === 'extensions' ? 'active' : ''} onClick={() => setActiveTab('extensions')}>
               Life Extensions ({lifeExtensions.length})
@@ -595,6 +646,12 @@ const Alerts = ({ userType }) => {
             <button type="button" className={activeTab === 'requests' ? 'active' : ''} onClick={() => setActiveTab('requests')}>
               Replacement Requests ({replacementRequests.length})
             </button>
+          </div>
+          <div className="near-eol-tab-summary" aria-label="Current asset risk summary">
+            <span className="near-eol-mini-pill normal">{assetOverviewCounts.normal} Normal</span>
+            <span className="near-eol-mini-pill warning">{assetOverviewCounts.warning} Warning</span>
+            <span className="near-eol-mini-pill critical">{assetOverviewCounts.critical} Critical</span>
+            <span className="near-eol-mini-pill overdue">{assetOverviewCounts.overdue} Overdue</span>
           </div>
           <button type="button" className="btn btn-navy" onClick={() => window.print()}>
             <i className="fas fa-print"></i> Print Report
@@ -617,6 +674,7 @@ const Alerts = ({ userType }) => {
                     />
                     <select value={urgencyFilter} onChange={(e) => setUrgencyFilter(e.target.value)}>
                       <option value="all">All Urgency</option>
+                      <option value="normal">Normal</option>
                       <option value="warning">Warning</option>
                       <option value="critical">Critical</option>
                       <option value="overdue">Overdue</option>
@@ -625,6 +683,12 @@ const Alerts = ({ userType }) => {
                       <option value="all">All Classifications</option>
                       {classifications.map((classification) => (
                         <option key={classification.value} value={classification.value}>{classification.label}</option>
+                      ))}
+                    </select>
+                    <select value={officeFilter} onChange={(e) => setOfficeFilter(e.target.value)}>
+                      <option value="all">All Offices</option>
+                      {offices.map((office) => (
+                        <option key={office.value} value={office.value}>{office.label}</option>
                       ))}
                     </select>
                   </div>
@@ -657,6 +721,8 @@ const Alerts = ({ userType }) => {
                               </span>
                               <span className="near-eol-asset-submeta">
                                 {item.classification_name || item.category_name || 'Unclassified'}
+                                {' · '}
+                                {item.office_name || 'Unassigned Office'}
                               </span>
                             </span>
                             <span className="near-eol-asset-arrow"><i className="fas fa-chevron-right"></i></span>
@@ -811,6 +877,10 @@ const Alerts = ({ userType }) => {
                         <div className="near-eol-detail-block">
                           <span className="near-eol-detail-label">Condition Band</span>
                           <p>{selectedAsset.condition_band || 'N/A'}</p>
+                        </div>
+                        <div className="near-eol-detail-block">
+                          <span className="near-eol-detail-label">Office</span>
+                          <p>{selectedAsset.office_name || 'Unassigned Office'}</p>
                         </div>
                         <div className="near-eol-detail-block">
                           <span className="near-eol-detail-label">Useful Life</span>

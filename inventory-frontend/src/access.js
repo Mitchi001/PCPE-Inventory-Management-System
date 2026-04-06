@@ -21,8 +21,7 @@ export const STAFF_NAV_ITEMS = {
     { page: 'messages', label: 'Messages', icon: 'fas fa-comments' },
     { page: 'propertytags', label: 'Property Tags', icon: 'fas fa-tags' },
     { page: 'endusers', label: 'End Users', icon: 'fas fa-user-graduate' },
-    { page: 'datamanagement', label: 'Data Management', icon: 'fas fa-database' },
-    { page: 'users', label: 'Users Management', icon: 'fas fa-users-cog' }
+    { page: 'datamanagement', label: 'Data Management', icon: 'fas fa-database' }
   ],
   'Clerk Inventory': [
     { page: 'dashboard', label: 'Dashboard', icon: 'fas fa-th-large' },
@@ -46,7 +45,7 @@ export const STAFF_NAV_ITEMS = {
   ]
 };
 
-const MANAGER_ROLES = new Set(['Admin', 'Property Custodian']);
+const MANAGER_ROLES = new Set(['Admin']);
 const AUDIT_LOG_ROLES = new Set(['Admin']);
 const HIDDEN_ROLE_PAGES = {
   Admin: new Set(['physicalCountReview']),

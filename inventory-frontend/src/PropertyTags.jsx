@@ -371,8 +371,10 @@ const buildPrintDocument = (assets) => {
 const PropertyTags = () => {
   const [assets, setAssets] = useState([]);
   const [classifications, setClassifications] = useState([]);
+  const [offices, setOffices] = useState([]);
   const [searchText, setSearchText] = useState('');
   const [classificationFilter, setClassificationFilter] = useState('');
+  const [officeFilter, setOfficeFilter] = useState('');
   const [selectedAssetIds, setSelectedAssetIds] = useState([]);
   const [previewAssetId, setPreviewAssetId] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -391,6 +393,7 @@ const PropertyTags = () => {
 
         setAssets(Array.isArray(res.data?.assets) ? res.data.assets : []);
         setClassifications(res.data?.classifications || res.data?.categories || []);
+        setOffices(res.data?.offices || []);
       } catch (fetchError) {
         if (!active) return;
         setError(fetchError?.response?.data?.message || 'Unable to load assets for property tags.');
@@ -415,8 +418,11 @@ const PropertyTags = () => {
       const matchesClassification = classificationFilter
         ? String(item.classification_id || item.category_id) === String(classificationFilter)
         : true;
+      const matchesOffice = officeFilter
+        ? String(item.office_id || '') === String(officeFilter)
+        : true;
 
-      if (!matchesClassification) return false;
+      if (!matchesClassification || !matchesOffice) return false;
       if (!searchValue) return true;
 
       const searchableText = [
@@ -434,7 +440,7 @@ const PropertyTags = () => {
 
       return searchableText.includes(searchValue);
     });
-  }, [assets, classificationFilter, searchText]);
+  }, [assets, classificationFilter, officeFilter, searchText]);
 
   const selectedAssetIdSet = useMemo(() => new Set(selectedAssetIds.map((id) => String(id))), [selectedAssetIds]);
 
@@ -544,6 +550,21 @@ const PropertyTags = () => {
               {classifications.map((row) => (
                 <option key={row.classification_id || row.category_id} value={row.classification_id || row.category_id}>
                   {row.classification_name || row.category_name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="property-tags-filter-field">
+            <i className="fas fa-building"></i>
+            <select
+              value={officeFilter}
+              onChange={(event) => setOfficeFilter(event.target.value)}
+            >
+              <option value="">All Offices</option>
+              {offices.map((row) => (
+                <option key={row.office_id} value={row.office_id}>
+                  {row.office_name}
                 </option>
               ))}
             </select>
