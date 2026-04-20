@@ -7,6 +7,17 @@ const FUND_OPTIONS = [
   { value: 'STF', label: 'Special Trust Fund (STF)' }
 ];
 
+const FALLBACK_UNIT_MEASURE_OPTIONS = [
+  { unit_of_measure_id: 'unit', unit_name: 'unit' },
+  { unit_of_measure_id: 'set', unit_name: 'set' },
+  { unit_of_measure_id: 'piece', unit_name: 'piece' },
+  { unit_of_measure_id: 'box', unit_name: 'box' },
+  { unit_of_measure_id: 'pack', unit_name: 'pack' },
+  { unit_of_measure_id: 'ream', unit_name: 'ream' },
+  { unit_of_measure_id: 'pair', unit_name: 'pair' },
+  { unit_of_measure_id: 'lot', unit_name: 'lot' }
+];
+
 const isWholeNumber = (value) => /^\d+$/.test(String(value || '').trim());
 
 const resizeTextarea = (element) => {
@@ -114,11 +125,12 @@ const Assets = () => {
   }, [options.unitMeasures]);
 
   const showToast = (message, type = 'success') => setToast({ show: true, message, type });
+  const unitMeasureOptions = options.unitMeasures.length > 0 ? options.unitMeasures : FALLBACK_UNIT_MEASURE_OPTIONS;
   const getAssetDisplayName = (item) => item.article_name || item.asset_name || '-';
   const getUnitMeasureRow = (unitMeasureId) =>
-    (options.unitMeasures || []).find((row) => String(row.unit_of_measure_id) === String(unitMeasureId)) || null;
+    unitMeasureOptions.find((row) => String(row.unit_of_measure_id) === String(unitMeasureId)) || null;
   const getUnitMeasureRowByName = (unitName) =>
-    (options.unitMeasures || []).find((row) => String(row.unit_name || '').trim().toLowerCase() === String(unitName || '').trim().toLowerCase()) || null;
+    unitMeasureOptions.find((row) => String(row.unit_name || '').trim().toLowerCase() === String(unitName || '').trim().toLowerCase()) || null;
   const getUnitMeasureName = (unitMeasureId, fallback = 'unit') => getUnitMeasureRow(unitMeasureId)?.unit_name || fallback;
   const getClassificationName = (id) => {
     const found = (options.classifications || []).find((row) => String(row.classification_id || row.category_id) === String(id));
@@ -161,7 +173,7 @@ const Assets = () => {
   const selectedOffice = getOfficeRow(effectiveOfficeId);
   const selectedDepartmentLabel = selectedOffice?.department_name || (effectiveOfficeId ? 'Independent Office' : 'Not assigned');
   const selectableLocations = (options.locations || []).filter((row) => !effectiveOfficeId || !row.office_id || String(row.office_id) === String(effectiveOfficeId));
-  const defaultUnitMeasure = getDefaultUnitMeasureOption(options.unitMeasures);
+  const defaultUnitMeasure = getDefaultUnitMeasureOption(unitMeasureOptions);
 
   const filteredAssets = assets.filter((item) => {
     const searchValue = filterText.toLowerCase();
@@ -579,7 +591,6 @@ const Assets = () => {
                     <button onClick={() => openViewModal(item)} className="btn-icon btn-view" title="View"><i className="fas fa-eye"></i></button>
                     <button onClick={() => openQrModal(item)} className="btn-icon btn-qr" title="View QR Code"><i className="fas fa-qrcode"></i></button>
                     <button onClick={() => openForm(item)} className="btn-icon btn-edit" title="Edit"><i className="fas fa-edit"></i></button>
-                    <button className="btn-icon btn-history" title="History"><i className="fas fa-history"></i></button>
                   </div>
                 </td>
               </tr>
@@ -596,38 +607,6 @@ const Assets = () => {
             <div className="modal-header">
               <h3>{formData.asset_id ? 'Edit Asset' : 'Receive New Asset Batch'}</h3>
               <button onClick={() => setModalOpen(false)} className="close-btn">&times;</button>
-              {!formData.asset_id && (
-                <div className={`asset-batch-delivery-grid ${formData.delivery_id ? 'has-existing-delivery' : ''}`}>
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label>Delivery</label>
-                    <select className="form-control" value={formData.delivery_id || ''} onChange={(e) => handleDeliveryChange(e.target.value)}>
-                      <option value="">-- New Delivery --</option>
-                      {(options.deliveries || []).map((row) => (
-                        <option key={row.delivery_id} value={row.delivery_id}>
-                          {(row.delivery_code || `DEL-${row.delivery_id}`)}{row.po_number ? ` | PO: ${row.po_number}` : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  {!formData.delivery_id && (
-                    <div className="form-group" style={{ marginBottom: 0 }}>
-                      <label>Supplier <span className="text-red">*</span></label>
-                      <select className="form-control" value={formData.supplier_id} onChange={(e) => setFormData((prev) => ({ ...prev, supplier_id: e.target.value }))} required>
-                        <option value="">-- Select --</option>
-                        {options.suppliers.map((row) => <option key={row.supplier_id} value={row.supplier_id}>{row.supplier_name}</option>)}
-                      </select>
-                    </div>
-                  )}
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label>PO Number <span className="text-red">*</span></label>
-                    <input className="form-control" value={formData.po_number || ''} onChange={(e) => setFormData((prev) => ({ ...prev, po_number: e.target.value }))} disabled={!!formData.delivery_id} required={!formData.delivery_id} />
-                  </div>
-                  <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label>Invoice Number <span className="text-red">*</span></label>
-                    <input className="form-control" value={formData.invoice_number || ''} onChange={(e) => setFormData((prev) => ({ ...prev, invoice_number: e.target.value }))} disabled={!!formData.delivery_id} required={!formData.delivery_id} />
-                  </div>
-                </div>
-              )}
             </div>
 
             <form onSubmit={handleSubmit} className="modal-body">
@@ -742,7 +721,7 @@ const Assets = () => {
                         required
                       >
                         <option value="">-- Select Unit --</option>
-                        {options.unitMeasures.map((row) => (
+                        {unitMeasureOptions.map((row) => (
                           <option key={row.unit_of_measure_id} value={row.unit_of_measure_id}>{row.unit_name}</option>
                         ))}
                       </select>
@@ -751,6 +730,46 @@ const Assets = () => {
                 </div>
               ) : (
                 <>
+                  <div className="asset-batch-delivery-card">
+                    <div className="asset-batch-delivery-head">
+                      <div>
+                        <h4>Delivery Details</h4>
+                        <p>Choose an existing delivery or enter the supplier and document numbers for a new one.</p>
+                      </div>
+                    </div>
+
+                    <div className={`asset-batch-delivery-grid ${formData.delivery_id ? 'has-existing-delivery' : ''}`}>
+                      <div className="form-group">
+                        <label>Delivery</label>
+                        <select className="form-control" value={formData.delivery_id || ''} onChange={(e) => handleDeliveryChange(e.target.value)}>
+                          <option value="">-- New Delivery --</option>
+                          {(options.deliveries || []).map((row) => (
+                            <option key={row.delivery_id} value={row.delivery_id}>
+                              {(row.delivery_code || `DEL-${row.delivery_id}`)}{row.po_number ? ` | PO: ${row.po_number}` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      {!formData.delivery_id && (
+                        <div className="form-group">
+                          <label>Supplier <span className="text-red">*</span></label>
+                          <select className="form-control" value={formData.supplier_id} onChange={(e) => setFormData((prev) => ({ ...prev, supplier_id: e.target.value }))} required>
+                            <option value="">-- Select --</option>
+                            {options.suppliers.map((row) => <option key={row.supplier_id} value={row.supplier_id}>{row.supplier_name}</option>)}
+                          </select>
+                        </div>
+                      )}
+                      <div className="form-group">
+                        <label>PO Number <span className="text-red">*</span></label>
+                        <input className="form-control" value={formData.po_number || ''} onChange={(e) => setFormData((prev) => ({ ...prev, po_number: e.target.value }))} disabled={!!formData.delivery_id} required={!formData.delivery_id} />
+                      </div>
+                      <div className="form-group">
+                        <label>Invoice Number <span className="text-red">*</span></label>
+                        <input className="form-control" value={formData.invoice_number || ''} onChange={(e) => setFormData((prev) => ({ ...prev, invoice_number: e.target.value }))} disabled={!!formData.delivery_id} required={!formData.delivery_id} />
+                      </div>
+                    </div>
+                  </div>
+
                   <div className="asset-batch-entry-card">
                     <div className="asset-batch-entry-head">
                       <div>
@@ -808,7 +827,7 @@ const Assets = () => {
                         onChange={(e) => handleUnitMeasureChange(e.target.value)}
                       >
                         <option value="">-- Select Unit --</option>
-                        {options.unitMeasures.map((row) => (
+                        {unitMeasureOptions.map((row) => (
                           <option key={row.unit_of_measure_id} value={row.unit_of_measure_id}>{row.unit_name}</option>
                         ))}
                       </select>

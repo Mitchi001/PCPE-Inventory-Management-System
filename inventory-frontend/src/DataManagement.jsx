@@ -4,7 +4,13 @@ import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
 const API_CONFIG = { withCredentials: true };
 
-const DataManagement = () => {
+const getApiErrorMessage = (error, fallbackMessage) => {
+  const responseData = error?.response?.data;
+  const parts = [responseData?.message, responseData?.error].filter(Boolean);
+  return parts.length > 0 ? parts.join(' ') : fallbackMessage;
+};
+
+const DataManagement = ({ isActive = true }) => {
   // We no longer need 'currentView' because everything happens on the overview
   const [data, setData] = useState({
     department: [],
@@ -68,11 +74,16 @@ const DataManagement = () => {
   }, [API_URL]);
 
   useEffect(() => {
+    if (!isActive) {
+      return undefined;
+    }
+
     const timer = window.setTimeout(() => {
-      void refreshAllData();
+      void refreshAllData(false);
     }, 0);
+
     return () => window.clearTimeout(timer);
-  }, [refreshAllData]);
+  }, [isActive, refreshAllData]);
 
   useEffect(() => () => {
     if (feedbackTimerRef.current) {
@@ -137,6 +148,14 @@ const DataManagement = () => {
     }
     return item.department_name || item.office_name || 'Unassigned';
   };
+
+  const canDeleteItem = (item) => item?.can_delete !== false;
+
+  const getDeleteButtonTitle = (item) => (
+    canDeleteItem(item)
+      ? 'Delete'
+      : (item?.delete_block_reason || 'This record cannot be deleted yet.')
+  );
 
   const openEditModal = (type, item) => {
     setActiveType(type);
@@ -291,7 +310,7 @@ const DataManagement = () => {
     }
 
     try {
-      await axios.post(API_URL, { 
+      const response = await axios.post(API_URL, { 
         action: editingId ? 'update' : 'add', 
         type: activeType, 
         id: editingId,
@@ -314,9 +333,9 @@ const DataManagement = () => {
       setEditingId(null);
       invalidateApiCache(API_URL);
       await refreshAllData(false); // Reload tables
-      showFeedback(editingId ? 'Updated successfully.' : 'Added successfully.', 'success');
+      showFeedback(response?.data?.message || (editingId ? 'Updated successfully.' : 'Added successfully.'), 'success');
     } catch (error) {
-      showFeedback(error?.response?.data?.message || 'Unable to save item. Please try again.', 'error');
+      showFeedback(getApiErrorMessage(error, 'Unable to save item. Please try again.'), 'error');
     }
   };
 
@@ -328,7 +347,32 @@ const DataManagement = () => {
       await refreshAllData(false);
       showFeedback('Deleted successfully.', 'success');
     } catch (error) {
-      showFeedback(error?.response?.data?.message || 'Delete failed', 'error');
+      showFeedback(getApiErrorMessage(error, 'Delete failed'), 'error');
+    }
+  };
+
+  const handleToggleArticleStatus = async (article) => {
+    const isActive = article?.is_active === undefined || Number(article.is_active) === 1;
+    const confirmationMessage = isActive
+      ? 'Archive this article? Archived articles will no longer appear in asset selection.'
+      : 'Restore this article? It will appear again in asset selection.';
+
+    if (!window.confirm(confirmationMessage)) {
+      return;
+    }
+
+    try {
+      await axios.post(API_URL, {
+        action: 'toggle_active',
+        type: 'article',
+        id: article.article_id,
+        is_active: isActive ? 0 : 1,
+      }, API_CONFIG);
+      invalidateApiCache(API_URL);
+      await refreshAllData(false);
+      showFeedback(isActive ? 'Article archived successfully.' : 'Article restored successfully.', 'success');
+    } catch (error) {
+      showFeedback(getApiErrorMessage(error, 'Unable to update article status.'), 'error');
     }
   };
 
@@ -361,7 +405,7 @@ const DataManagement = () => {
                                 <td>{(item.first_name || item.last_name) ? `${item.first_name || ''} ${item.last_name || ''}`.trim() : '--'}</td>
                                 <td>
                                     <button className="btn-action-icon edit" onClick={() => openEditModal('department', item)}><i className="fas fa-edit"></i></button>
-                                    <button className="btn-action-icon delete" onClick={() => handleDelete(item.department_id, 'department')}><i className="fas fa-trash"></i></button>
+                                    <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.department_id, 'department')}><i className="fas fa-trash"></i></button>
                                 </td>
                             </tr>
                         ))}
@@ -387,7 +431,7 @@ const DataManagement = () => {
                                 <td className="text-blue">{item.department_name || 'Independent'}</td>
                                 <td>
                                     <button className="btn-action-icon edit" onClick={() => openEditModal('office', item)}><i className="fas fa-edit"></i></button>
-                                    <button className="btn-action-icon delete" onClick={() => handleDelete(item.office_id, 'office')}><i className="fas fa-trash"></i></button>
+                                    <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.office_id, 'office')}><i className="fas fa-trash"></i></button>
                                 </td>
                             </tr>
                         ))}
@@ -413,7 +457,7 @@ const DataManagement = () => {
                                 <td className="text-blue">{getLocationAssignmentLabel(item)}</td>
                                 <td>
                                     <button className="btn-action-icon edit" onClick={() => openEditModal('location', item)}><i className="fas fa-edit"></i></button>
-                                    <button className="btn-action-icon delete" onClick={() => handleDelete(item.location_id, 'location')}><i className="fas fa-trash"></i></button>
+                                    <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.location_id, 'location')}><i className="fas fa-trash"></i></button>
                                 </td>
                             </tr>
                         ))}
@@ -439,7 +483,7 @@ const DataManagement = () => {
                                 <td>{item.standard_useful_life_years ? `${item.standard_useful_life_years} yrs` : '-'}</td>
                                 <td>
                                     <button className="btn-action-icon edit" onClick={() => openEditModal('category', item)}><i className="fas fa-edit"></i></button>
-                                    <button className="btn-action-icon delete" onClick={() => handleDelete(item.classification_id || item.category_id, 'category')}><i className="fas fa-trash"></i></button>
+                                    <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.classification_id || item.category_id, 'category')}><i className="fas fa-trash"></i></button>
                                 </td>
                             </tr>
                         ))}
@@ -456,15 +500,31 @@ const DataManagement = () => {
             </div>
             <div className="dm-scroll-area">
                 <table className="dm-table">
-                    <thead><tr><th>Article</th><th>Classification</th><th>Action</th></tr></thead>
+                    <thead><tr><th>Article</th><th>Classification</th><th>Status</th><th>Action</th></tr></thead>
                     <tbody>
                         {data.article.map(item => (
-                            <tr key={item.article_id}>
+                            <tr key={item.article_id} className={Number(item.is_active) === 0 ? 'dm-row-inactive' : ''}>
                                 <td>{item.article_name}</td>
                                 <td>{item.classification_name || '-'}</td>
                                 <td>
+                                  <span className={`dm-status-badge ${Number(item.is_active) === 0 ? 'inactive' : 'active'}`}>
+                                    {Number(item.is_active) === 0 ? 'Archived' : 'Active'}
+                                  </span>
+                                </td>
+                                <td>
                                     <button className="btn-action-icon edit" onClick={() => openEditModal('article', item)}><i className="fas fa-edit"></i></button>
-                                    <button className="btn-action-icon delete" onClick={() => handleDelete(item.article_id, 'article')}><i className="fas fa-trash"></i></button>
+                                    {!canDeleteItem(item) ? (
+                                      <button
+                                        className={`btn-action-icon ${Number(item.is_active) === 0 ? 'restore' : 'archive'}`}
+                                        type="button"
+                                        title={Number(item.is_active) === 0 ? 'Restore article' : (item?.delete_block_reason || 'Archive article')}
+                                        onClick={() => handleToggleArticleStatus(item)}
+                                      >
+                                        <i className={`fas ${Number(item.is_active) === 0 ? 'fa-rotate-left' : 'fa-box-archive'}`}></i>
+                                      </button>
+                                    ) : (
+                                      <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.article_id, 'article')}><i className="fas fa-trash"></i></button>
+                                    )}
                                 </td>
                             </tr>
                         ))}
@@ -488,7 +548,7 @@ const DataManagement = () => {
                                 <td>{item.unit_name}</td>
                                 <td>
                                     <button className="btn-action-icon edit" onClick={() => openEditModal('unit_of_measure', item)}><i className="fas fa-edit"></i></button>
-                                    <button className="btn-action-icon delete" onClick={() => handleDelete(item.unit_of_measure_id, 'unit_of_measure')}><i className="fas fa-trash"></i></button>
+                                    <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.unit_of_measure_id, 'unit_of_measure')}><i className="fas fa-trash"></i></button>
                                 </td>
                             </tr>
                         ))}
@@ -514,7 +574,7 @@ const DataManagement = () => {
                                 <td>{item.contact_number || '-'}</td>
                                 <td>
                                     <button className="btn-action-icon edit" onClick={() => openEditModal('supplier', item)}><i className="fas fa-edit"></i></button>
-                                    <button className="btn-action-icon delete" onClick={() => handleDelete(item.supplier_id, 'supplier')}><i className="fas fa-trash"></i></button>
+                                    <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.supplier_id, 'supplier')}><i className="fas fa-trash"></i></button>
                                 </td>
                             </tr>
                         ))}
@@ -539,7 +599,7 @@ const DataManagement = () => {
                                 <td>{item.contact_number || '-'}</td>
                                 <td>
                                     <button className="btn-action-icon edit" onClick={() => openEditModal('technician', item)}><i className="fas fa-edit"></i></button>
-                                    <button className="btn-action-icon delete" onClick={() => handleDelete(item.technician_id, 'technician')}><i className="fas fa-trash"></i></button>
+                                    <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.technician_id, 'technician')}><i className="fas fa-trash"></i></button>
                                 </td>
                             </tr>
                         ))}

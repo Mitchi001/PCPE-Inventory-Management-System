@@ -1392,9 +1392,15 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
 }
 
-.modal-header h3 { margin: 0; font-size: 16px; color: #333; }
+.modal-header h3 {
+  margin: 0;
+  font-size: 16px;
+  color: #333;
+  flex: 1;
+}
 
 .modal-header .close-btn {
   color: #5b6472;
@@ -1709,7 +1715,6 @@ body {
 .btn-edit { background-color: #f39c12; }   /* Orange/Yellow */
 .btn-qr { background-color: #16a085; }
 .btn-qr:hover { background-color: #12806b; }
-.btn-history { background-color: #9b59b6; } /* Purple */
 
 .asset-view-modal {
   width: min(760px, calc(100vw - 32px));
@@ -2306,6 +2311,42 @@ textarea.form-control {
 
 .btn-action-icon.delete { background-color: #e74c3c; }
 .btn-action-icon.delete:hover { background-color: #c0392b; }
+.btn-action-icon.archive { background-color: #64748b; }
+.btn-action-icon.archive:hover { background-color: #475569; }
+.btn-action-icon.restore { background-color: #2563eb; }
+.btn-action-icon.restore:hover { background-color: #1d4ed8; }
+.btn-action-icon:disabled {
+  background-color: #cbd5e1;
+  cursor: not-allowed;
+  opacity: 0.65;
+  transform: none;
+}
+.btn-action-icon:disabled:hover { background-color: #cbd5e1; }
+
+.dm-status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 78px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.dm-status-badge.active {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.dm-status-badge.inactive {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.dm-row-inactive td {
+  color: #64748b;
+}
 
 .text-blue { color: #3a257f; font-weight: 600; }
 
@@ -2321,16 +2362,44 @@ textarea.form-control {
   width: min(1080px, 96vw);
 }
 
+.asset-batch-delivery-card {
+  margin-bottom: 14px;
+  padding: 18px;
+  border: 1px solid #e6ebf4;
+  border-radius: 14px;
+  background: #fbfcff;
+}
+
+.asset-batch-delivery-head {
+  margin-bottom: 14px;
+}
+
+.asset-batch-delivery-head h4 {
+  margin: 0 0 4px 0;
+  font-size: 16px;
+  color: #1d3557;
+}
+
+.asset-batch-delivery-head p {
+  margin: 0;
+  font-size: 13px;
+  color: #60708b;
+}
+
 .asset-batch-delivery-grid {
   width: 100%;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
-  margin-top: 12px;
+  align-items: end;
 }
 
 .asset-batch-delivery-grid.has-existing-delivery {
   grid-template-columns: 1.6fr 1fr 1fr;
+}
+
+.asset-batch-delivery-grid .form-group {
+  margin-bottom: 0;
 }
 
 .asset-batch-entry-card {

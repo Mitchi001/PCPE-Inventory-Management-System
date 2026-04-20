@@ -6,6 +6,7 @@ const DEMO_ACCOUNTS = [
   { username: 'juan_custodian', password: 'password123', role: 'Property Custodian' },
   { username: 'clerk_inventory', password: 'password123', role: 'Clerk Inventory' },
   { username: 'maria_clara', password: 'password123', role: 'End User' },
+  { username: 'admin', password: 'admin123', role: 'Admin' },
 ];
 
 const Login = ({ onLoginSuccess }) => {

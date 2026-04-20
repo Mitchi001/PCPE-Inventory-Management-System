@@ -1047,7 +1047,7 @@ function App() {
           )}
           {visitedPages.has('datamanagement') && canManageData && (
             <div style={{ display: currentPage === 'datamanagement' ? 'block' : 'none' }}>
-              <DeferredPage><DataManagement /></DeferredPage>
+              <DeferredPage><DataManagement isActive={currentPage === 'datamanagement'} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('users') && canManageUserRecords && (

@@ -46,6 +46,7 @@ export const STAFF_NAV_ITEMS = {
 };
 
 const MANAGER_ROLES = new Set(['Admin']);
+const DATA_MANAGEMENT_ROLES = new Set(['Admin', 'Property Custodian']);
 const AUDIT_LOG_ROLES = new Set(['Admin']);
 const HIDDEN_ROLE_PAGES = {
   Admin: new Set(['physicalCountReview']),
@@ -62,7 +63,7 @@ export const getStaffNavItems = (role) => STAFF_NAV_ITEMS[role] || STAFF_NAV_ITE
 
 export const canManageUsers = (role) => MANAGER_ROLES.has(role);
 
-export const canManageDataManagement = (role) => MANAGER_ROLES.has(role);
+export const canManageDataManagement = (role) => DATA_MANAGEMENT_ROLES.has(role);
 
 export const canManageSystemSettings = (role) => MANAGER_ROLES.has(role);
 
