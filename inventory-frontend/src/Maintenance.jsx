@@ -66,6 +66,7 @@ const prettyStatus = {
 const Maintenance = ({ userType }) => {
   const canManage = userType === 'Admin' || userType === 'Property Custodian';
   const canRequest = userType === 'End User';
+  const canWorkAssignedMaintenance = canManage || userType === 'Technician';
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -91,6 +92,7 @@ const Maintenance = ({ userType }) => {
   const [scheduleTarget, setScheduleTarget] = useState(null);
   const [scheduleErrors, setScheduleErrors] = useState({});
   const [scheduleForm, setScheduleForm] = useState({
+    technician_user_id: '',
     technician_name: '',
     technician_contact: '',
     scheduled_date: getLocalDateInputValue(),
@@ -202,6 +204,7 @@ const Maintenance = ({ userType }) => {
     setScheduleTarget(log);
     setScheduleErrors({});
     setScheduleForm({
+      technician_user_id: log?.technician_user_id ? String(log.technician_user_id) : '',
       technician_name: log?.technician_name || '',
       technician_contact: log?.technician_contact || '',
       scheduled_date: currentStatus === 'requested' ? getLocalDateInputValue() : (log?.maintenance_date || getLocalDateInputValue()).slice(0, 10),
@@ -219,6 +222,7 @@ const Maintenance = ({ userType }) => {
         {
           action: 'schedule_maintenance_request',
           maintenance_log_id: Number(scheduleTarget.maintenance_log_id),
+          technician_user_id: Number(scheduleForm.technician_user_id),
           technician_name: scheduleForm.technician_name,
           technician_contact: scheduleForm.technician_contact,
           scheduled_date: scheduleForm.scheduled_date,
@@ -242,7 +246,7 @@ const Maintenance = ({ userType }) => {
   };
 
   const startScheduled = async (log) => {
-    if (!canManage) return;
+    if (!canWorkAssignedMaintenance) return;
     try {
       const res = await axios.post(
         API_URL,
@@ -299,7 +303,7 @@ const Maintenance = ({ userType }) => {
   };
 
   const saveResolve = async () => {
-    if (!canManage || !resolveTarget) return;
+    if (!canWorkAssignedMaintenance || !resolveTarget) return;
     setResolveErrors({});
     setSaving(true);
     try {
@@ -350,11 +354,12 @@ const Maintenance = ({ userType }) => {
     }
   };
 
-  const handleTechnicianSelect = (fullName) => {
-    const selected = technicians.find((t) => t.full_name === fullName);
+  const handleTechnicianSelect = (userId) => {
+    const selected = technicians.find((t) => String(t.user_id) === String(userId));
     setScheduleForm((prev) => ({
       ...prev,
-      technician_name: fullName,
+      technician_user_id: userId,
+      technician_name: selected?.full_name || '',
       technician_contact: selected?.contact_number || ''
     }));
   };
@@ -501,7 +506,7 @@ const Maintenance = ({ userType }) => {
               <label className="maint-full">
                 <span>Technician Name <em>*</em></span>
                 <select
-                  value={scheduleForm.technician_name}
+                  value={scheduleForm.technician_user_id}
                   onChange={(e) => handleTechnicianSelect(e.target.value)}
                   disabled={saving}
                 >
@@ -512,6 +517,7 @@ const Maintenance = ({ userType }) => {
                     </option>
                   ))}
                 </select>
+                {scheduleErrors.technician_user_id ? <small className="maint-field-error">{scheduleErrors.technician_user_id}</small> : null}
                 {scheduleErrors.technician_name ? <small className="maint-field-error">{scheduleErrors.technician_name}</small> : null}
               </label>
               <label>
@@ -623,7 +629,7 @@ const Maintenance = ({ userType }) => {
             {filteredLogs.map((log) => {
               const status = log._status;
               const type = log._type;
-              const actionLabel = status === 'requested' ? 'Accept' : status === 'scheduled' ? 'Start' : status === 'ongoing' ? 'Resolve' : '';
+              const actionLabel = status === 'requested' && canManage ? 'Accept' : status === 'scheduled' ? 'Start' : status === 'ongoing' ? 'Resolve' : '';
               const scheduledDisplay = (status === 'scheduled' || status === 'ongoing' || status === 'resolved') ? formatDateSafe(log.maintenance_date) : '-';
               const isExpanded = !!expandedLogs[log.maintenance_log_id];
               const canDeclineLog = canManage && ['requested', 'scheduled'].includes(status);
@@ -673,7 +679,7 @@ const Maintenance = ({ userType }) => {
                     )}
                   </div>
                   <div className="maint-log-actions">
-                    {canManage && actionLabel && (
+                    {canWorkAssignedMaintenance && actionLabel && (
                       <button
                         type="button"
                         className={`btn-mini ${status === 'ongoing' ? 'btn-mini-green' : 'btn-mini-amber'}`}

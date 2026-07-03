@@ -136,7 +136,7 @@ function App() {
   const API_URL = LARAVEL_API_URLS.settings;
   const AUTH_API_URL = LARAVEL_API_URLS.auth;
   const isClerkInventory = userInfo.user_type === 'Clerk Inventory';
-  const canViewMaintenanceLogs = ['Admin', 'Property Custodian', 'End User'].includes(userInfo.user_type);
+  const canViewMaintenanceLogs = ['Admin', 'Property Custodian', 'End User', 'Technician'].includes(userInfo.user_type);
   const canManageData = canManageDataManagement(userInfo.user_type);
   const canManageUserRecords = canManageUsers(userInfo.user_type);
   const canOpenAuditLogs = canViewAuditLogs(userInfo.user_type);

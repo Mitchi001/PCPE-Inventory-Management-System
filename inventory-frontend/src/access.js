@@ -39,6 +39,11 @@ export const STAFF_NAV_ITEMS = {
     { page: 'notifications', label: 'Notifications', icon: 'fas fa-bell' },
     { page: 'settings', label: 'My Profile', icon: 'fas fa-user-circle' }
   ],
+  Technician: [
+    { page: 'maintenance', label: 'Maintenance', icon: 'fas fa-tools' },
+    { page: 'messages', label: 'Messages', icon: 'fas fa-comments' },
+    { page: 'settings', label: 'My Profile', icon: 'fas fa-user-circle' }
+  ],
   default: [
     { page: 'dashboard', label: 'Dashboard', icon: 'fas fa-th-large' },
     { page: 'messages', label: 'Messages', icon: 'fas fa-comments' }
