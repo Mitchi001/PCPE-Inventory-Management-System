@@ -11125,37 +11125,160 @@ textarea.form-control {
 }
 
 .property-tags-details-card {
-  border: 1px solid #e3ebf5;
-  border-radius: 18px;
+  border: 2px solid #1f4f8a;
+  border-radius: 4px;
   background: #fff;
-  padding: 16px 18px;
+  padding: 0;
+  overflow: hidden;
+  font-family: Arial, "Segoe UI", sans-serif;
 }
 
-.property-tags-details-list {
-  margin: 14px 0 0;
-  display: grid;
-  gap: 10px;
+.property-tags-details-header {
+  display: flex;
+  min-height: 64px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 2px solid #1f4f8a;
+  padding: 8px 12px 7px;
+  text-align: center;
 }
 
-.property-tags-details-list div {
-  display: grid;
-  grid-template-columns: 132px minmax(0, 1fr);
-  gap: 10px;
-  align-items: start;
+.property-tags-details-header strong {
+  display: block;
+  color: #1e73ad;
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: 10px;
+  line-height: 1;
+  text-indent: 10px;
 }
 
-.property-tags-details-list dt {
-  color: #8a98ad;
-  font-size: 12px;
+.property-tags-details-header > span {
+  display: block;
+  margin-top: 8px;
+  padding: 0;
+  color: #1e73ad;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.1;
 }
 
-.property-tags-details-list dd {
+.property-tags-details-grid {
   margin: 0;
-  color: #163157;
+  display: grid;
+}
+
+.property-tags-detail-row {
+  display: grid;
+  min-height: 26px;
+  border-bottom: 1px solid #1f4f8a;
+}
+
+.property-tags-detail-row dt {
+  margin: 0;
+  padding: 4px 6px;
+  color: #1e73ad;
   font-size: 12px;
+  font-weight: 700;
+  font-style: italic;
+  line-height: 1.12;
+}
+
+.property-tags-detail-row dd {
+  margin: 0;
+  padding: 4px 8px;
+  color: #111827;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.12;
+  text-align: left;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.property-tags-detail-row.line {
+  grid-template-columns: 56% 44%;
+  align-items: center;
+}
+
+.property-tags-detail-row.line dt {
+  border-right: 1px solid #1f4f8a;
+}
+
+.property-tags-detail-row.article {
+  min-height: 124px;
+  grid-template-columns: 1fr;
+  align-content: start;
+}
+
+.property-tags-detail-row.article dt {
+  padding-bottom: 2px;
+}
+
+.property-tags-detail-row.article dd {
+  padding-top: 0;
+  font-size: 13px;
+}
+
+.property-tags-detail-row.article dd strong,
+.property-tags-detail-row.article dd span {
+  display: block;
+}
+
+.property-tags-detail-row.article dd span {
+  margin-top: 3px;
+  font-size: 11px;
   font-weight: 600;
-  text-align: right;
-  word-break: break-word;
+}
+
+.property-tags-detail-row.split {
+  grid-template-columns: 1fr 1fr;
+  min-height: 30px;
+}
+
+.property-tags-detail-row.split > div {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+}
+
+.property-tags-detail-row.split > div + div {
+  border-left: 1px solid #1f4f8a;
+}
+
+.property-tags-detail-row.split dt {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.property-tags-detail-row.split dd {
+  min-width: 0;
+  padding-left: 0;
+}
+
+.property-tags-detail-row.split.assignment {
+  min-height: 30px;
+}
+
+.property-tags-detail-row.condition {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  min-height: 30px;
+}
+
+.property-tags-detail-row.condition dd {
+  padding-left: 0;
+}
+
+.property-tags-details-footer {
+  padding: 8px 12px 9px;
+  color: #1e73ad;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 1.6px;
+  line-height: 1;
+  text-align: center;
 }
 
 .property-tags-empty-state {
@@ -11273,13 +11396,31 @@ textarea.form-control {
     align-items: flex-start;
   }
 
-  .property-tags-details-list div {
-    grid-template-columns: 1fr;
-    gap: 4px;
+  .property-tags-details-header strong {
+    font-size: 18px;
+    letter-spacing: 8px;
+    text-indent: 8px;
   }
 
-  .property-tags-details-list dd {
-    text-align: left;
+  .property-tags-details-header > span {
+    font-size: 12px;
+  }
+
+  .property-tags-detail-row dt,
+  .property-tags-detail-row dd {
+    font-size: 11px;
+  }
+
+  .property-tags-detail-row.article {
+    min-height: 104px;
+  }
+
+  .property-tags-detail-row.article dd {
+    font-size: 12px;
+  }
+
+  .property-tags-details-footer {
+    font-size: 15px;
   }
 }
 

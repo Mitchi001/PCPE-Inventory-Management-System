@@ -43,6 +43,27 @@ const getLocationLabel = (item) => {
   return parts.length > 0 ? parts.join(', ') : 'Not assigned';
 };
 
+const getPropertyTagHolder = (item) => {
+  if (String(item?.status_id) !== '2') return '-';
+
+  return (
+    item.current_holder_name
+    || item.issued_to
+    || item.assigned_to_name
+    || item.end_user_name
+    || '-'
+  );
+};
+
+const getPropertyTagCondition = (item) =>
+  item.condition_label || item.recorded_condition_label || getStatusMeta(item.status_id).label;
+
+const getPropertyTagInventoryDate = (item) =>
+  formatDateShort(item.inventory_date || item.last_inventory_date || item.physical_count_date);
+
+const getPropertyTagInventoryBy = (item) =>
+  item.inventory_by_name || item.counted_by_name || item.verified_by_name || '-';
+
 const getStatusMeta = (statusId) => {
   if (String(statusId) === '2') return { label: 'Issued', className: 'badge-issued' };
   if (String(statusId) === '4') return { label: 'Maintenance', className: 'badge-maintenance' };
@@ -672,41 +693,70 @@ const PropertyTags = () => {
             <PropertyTagCard asset={previewAsset} />
 
             <div className="property-tags-details-card">
-              <h3>Tag Details</h3>
-              <dl className="property-tags-details-list">
-                <div>
-                  <dt>Item Name</dt>
-                  <dd>{getAssetDisplayName(previewAsset)}</dd>
-                </div>
-                <div>
-                  <dt>Property No.</dt>
-                  <dd>{previewAsset.property_number || '-'}</dd>
-                </div>
-                <div>
-                  <dt>Serial No.</dt>
-                  <dd>{previewAsset.serial_number || previewAsset.serial_no || '-'}</dd>
-                </div>
-                <div>
-                  <dt>Category</dt>
+              <div className="property-tags-details-header">
+                <strong>B I S U</strong>
+                <span>{CAMPUS_NAME.replace('BISU - ', '')}, Bohol</span>
+              </div>
+
+              <dl className="property-tags-details-grid">
+                <div className="property-tags-detail-row line">
+                  <dt>Classification:</dt>
                   <dd>{getClassificationName(previewAsset)}</dd>
                 </div>
-                <div>
-                  <dt>Acquisition Date</dt>
-                  <dd>{formatDateShort(previewAsset.date_acquired)}</dd>
+                <div className="property-tags-detail-row line">
+                  <dt>Property Number:</dt>
+                  <dd>{previewAsset.property_number || '-'}</dd>
                 </div>
-                <div>
-                  <dt>Unit Value</dt>
-                  <dd>{formatCurrencyPhp(previewAsset.asset_value)}</dd>
+                <div className="property-tags-detail-row line">
+                  <dt>Serial Number:</dt>
+                  <dd>{previewAsset.serial_number || previewAsset.serial_no || '-'}</dd>
                 </div>
-                <div>
-                  <dt>Location</dt>
-                  <dd>{getLocationLabel(previewAsset)}</dd>
+                <div className="property-tags-detail-row article">
+                  <dt>Article and Description:</dt>
+                  <dd>
+                    <strong>{getAssetDisplayName(previewAsset)}</strong>
+                    {previewAsset.description && previewAsset.description !== getAssetDisplayName(previewAsset) ? (
+                      <span>{previewAsset.description}</span>
+                    ) : null}
+                  </dd>
                 </div>
-                <div>
-                  <dt>Status</dt>
-                  <dd>{getStatusMeta(previewAsset.status_id).label}</dd>
+                <div className="property-tags-detail-row split">
+                  <div>
+                    <dt>Date Acquired:</dt>
+                    <dd>{formatDateShort(previewAsset.date_acquired)}</dd>
+                  </div>
+                  <div>
+                    <dt>AMOUNT:</dt>
+                    <dd>{formatCurrencyPhp(previewAsset.asset_value)}</dd>
+                  </div>
+                </div>
+                <div className="property-tags-detail-row split assignment">
+                  <div>
+                    <dt>M.R. To:</dt>
+                    <dd>{getPropertyTagHolder(previewAsset)}</dd>
+                  </div>
+                  <div>
+                    <dt>Location:</dt>
+                    <dd>{getLocationLabel(previewAsset)}</dd>
+                  </div>
+                </div>
+                <div className="property-tags-detail-row split">
+                  <div>
+                    <dt>Inventory Date:</dt>
+                    <dd>{getPropertyTagInventoryDate(previewAsset)}</dd>
+                  </div>
+                  <div>
+                    <dt>By:</dt>
+                    <dd>{getPropertyTagInventoryBy(previewAsset)}</dd>
+                  </div>
+                </div>
+                <div className="property-tags-detail-row condition">
+                  <dt>Condition :</dt>
+                  <dd>{getPropertyTagCondition(previewAsset)}</dd>
                 </div>
               </dl>
+
+              <div className="property-tags-details-footer">PLEASE DO NOT REMOVE</div>
             </div>
           </aside>
         )}
