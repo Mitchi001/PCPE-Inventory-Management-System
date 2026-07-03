@@ -7713,6 +7713,100 @@ textarea.form-control {
   gap: 10px;
 }
 
+.report-year-input {
+  width: 104px;
+}
+
+.report-accountable-input {
+  min-width: 220px;
+}
+
+.rpccppe-panel {
+  background: #fff;
+}
+
+.rpccppe-heading {
+  text-align: center;
+  display: grid;
+  gap: 3px;
+  margin-bottom: 12px;
+  color: #111827;
+}
+
+.rpccppe-heading h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+.rpccppe-heading strong {
+  font-size: 13px;
+  text-transform: uppercase;
+}
+
+.rpccppe-heading span,
+.rpccppe-heading b {
+  font-size: 12px;
+}
+
+.rpccppe-meta {
+  margin-bottom: 10px;
+  color: #26364f;
+  font-size: 12px;
+}
+
+.rpccppe-meta p {
+  margin: 2px 0;
+}
+
+.rpccppe-table-wrap {
+  overflow-x: auto;
+}
+
+.rpccppe-table {
+  width: 100%;
+  min-width: 1040px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  color: #111827;
+  font-size: 10px;
+}
+
+.rpccppe-table th,
+.rpccppe-table td {
+  border: 1px solid #303846;
+  padding: 4px 5px;
+  vertical-align: top;
+  line-height: 1.18;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.rpccppe-table th {
+  text-align: center;
+  font-size: 8px;
+  font-weight: 700;
+  vertical-align: middle;
+  text-transform: uppercase;
+  background: #f7f9fc;
+}
+
+.rpccppe-table .numeric {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.rpccppe-table td:nth-child(10) {
+  text-align: center;
+  vertical-align: middle;
+}
+
+.rpccppe-subtotal-row td {
+  font-weight: 800;
+  background: #fbfcff;
+}
+
 @media (max-width: 1100px) {
   .report-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

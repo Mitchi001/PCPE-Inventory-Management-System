@@ -27,6 +27,13 @@ const formatDateTime = (value) => {
 };
 
 const escapeCsv = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+const escapeHtml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 
 const downloadCsv = (filename, headers, rows) => {
   const csv = [headers.map(escapeCsv).join(','), ...rows.map((row) => row.map(escapeCsv).join(','))].join('\n');
@@ -38,6 +45,157 @@ const downloadCsv = (filename, headers, rows) => {
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(link.href);
+};
+
+const downloadExcelHtml = (filename, html) => {
+  const workbook = `<!DOCTYPE html><html><head><meta charset="UTF-8" /></head><body>${html}</body></html>`;
+  const blob = new Blob([workbook], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.setAttribute('download', filename);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(link.href);
+};
+
+const printExcelHtml = (html, title = 'Physical Count PPE Report') => {
+  const printWindow = window.open('', '_blank', 'width=1200,height=800');
+  if (!printWindow) return;
+
+  printWindow.document.write(`<!DOCTYPE html>
+    <html>
+      <head>
+        <meta charset="UTF-8" />
+        <title>${escapeHtml(title)}</title>
+        <style>
+          @page { size: legal landscape; margin: 10mm 3mm; }
+          * { box-sizing: border-box; }
+          body {
+            margin: 0;
+            font-family: Arial, Helvetica, sans-serif;
+            color: #111;
+            background: #fff;
+          }
+          table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+          }
+          th, td {
+            border: 1px solid #222;
+            padding: 3px 4px;
+            font-size: 8.5px;
+            line-height: 1.16;
+            vertical-align: top;
+            word-break: normal;
+            overflow-wrap: break-word;
+          }
+          th {
+            text-align: center;
+            font-size: 7.5px;
+            font-weight: 700;
+            vertical-align: middle;
+          }
+          td:nth-child(10) { text-align: center; vertical-align: middle; }
+          tr:first-child td,
+          tr:nth-child(2) td,
+          tr:nth-child(3) td,
+          tr:nth-child(4) td,
+          tr:nth-child(5) td,
+          tr:nth-child(6) td,
+          tr:nth-child(7) td {
+            border: none;
+          }
+          @media print {
+            body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          }
+        </style>
+      </head>
+      <body>${html}</body>
+    </html>`);
+  printWindow.document.close();
+  printWindow.focus();
+  window.setTimeout(() => {
+    printWindow.print();
+  }, 250);
+};
+
+const formatExcelMoney = (value) =>
+  Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const RPCCPPE_COLUMN_WIDTHS = ['8.8%', '25%', '10.9%', '5.7%', '10.2%', '6.1%', '5.7%', '5.6%', '5.6%', '16.4%'];
+
+const buildRpccppeColGroup = () =>
+  `<colgroup>${RPCCPPE_COLUMN_WIDTHS.map((width) => `<col style="width:${width};" />`).join('')}</colgroup>`;
+
+const buildPhysicalCountExcel = ({ rows, meta, title, fundCluster, accountablePerson }) => {
+  const totalValue = rows.reduce((sum, row) => sum + Number(row.unit_value || 0), 0);
+  const classification = title || rows[0]?.classification_name || 'PROPERTY, PLANT AND EQUIPMENT';
+  const asAt = meta?.as_at ? new Date(meta.as_at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : '-';
+
+  const rowHtml = rows.map((row) => `
+    <tr>
+      <td>${escapeHtml(row.article_name || '-')}</td>
+      <td>${escapeHtml(row.description || '-')}</td>
+      <td>${escapeHtml(row.property_number || '-')}</td>
+      <td>${escapeHtml(row.unit_of_measure || 'unit')}</td>
+      <td style="text-align:right;">${formatExcelMoney(row.unit_value)}</td>
+      <td style="text-align:center;">${row.quantity_property_card ?? 1}</td>
+      <td style="text-align:center;">${row.quantity_physical_count ?? 0}</td>
+      <td style="text-align:center;">${row.shortage_quantity ?? ''}</td>
+      <td style="text-align:right;">${row.shortage_value ? formatExcelMoney(row.shortage_value) : ''}</td>
+      <td>${escapeHtml(row.remarks || '-')}</td>
+    </tr>
+  `).join('');
+
+  return `
+    <table>
+      ${buildRpccppeColGroup()}
+      <tr><td colspan="10" style="text-align:center;font-weight:bold;">REPORT ON PHYSICAL COUNT OF PROPERTY, PLANT AND EQUIPMENT</td></tr>
+      <tr><td colspan="10" style="text-align:center;font-weight:bold;">${escapeHtml(classification)}</td></tr>
+      <tr><td colspan="10" style="text-align:center;">(Type of Property, Plant &amp; Equipment)</td></tr>
+      <tr><td colspan="10" style="text-align:center;font-weight:bold;">As at the Year Ending ${escapeHtml(asAt)}</td></tr>
+      <tr><td colspan="10"></td></tr>
+      <tr><td colspan="10"><b>Fund Cluster:</b> ${escapeHtml(fundCluster || 'All Funds')}</td></tr>
+      <tr><td colspan="10">For which ${escapeHtml(accountablePerson || 'the accountable officer')} is accountable, having assumed such accountability.</td></tr>
+      <tr>
+        <th rowspan="2" style="border:1px solid #000;">ARTICLE</th>
+        <th rowspan="2" style="border:1px solid #000;">DESCRIPTION</th>
+        <th rowspan="2" style="border:1px solid #000;">PROPERTY NUMBER</th>
+        <th rowspan="2" style="border:1px solid #000;">UNIT OF MEASURE</th>
+        <th rowspan="2" style="border:1px solid #000;">UNIT VALUE</th>
+        <th rowspan="2" style="border:1px solid #000;">QUANTITY per PROPERTY CARD</th>
+        <th rowspan="2" style="border:1px solid #000;">QUANTITY per PHYSICAL COUNT</th>
+        <th colspan="2" style="border:1px solid #000;">Shortage/Overage</th>
+        <th rowspan="2" style="border:1px solid #000;">REMARKS</th>
+      </tr>
+      <tr>
+        <th style="border:1px solid #000;">Qty</th>
+        <th style="border:1px solid #000;">Value</th>
+      </tr>
+      ${rowHtml}
+      <tr>
+        <td colspan="4" style="border:1px solid #000;font-weight:bold;">SUB-TOTAL</td>
+        <td style="border:1px solid #000;text-align:right;font-weight:bold;">${formatExcelMoney(totalValue)}</td>
+        <td colspan="5" style="border:1px solid #000;"></td>
+      </tr>
+    </table>
+    <br />
+    <table>
+      <tr>
+        <td colspan="2">Certified Correct by:</td>
+        <td colspan="2">Approved by:</td>
+        <td colspan="2">Verified by:</td>
+      </tr>
+      <tr><td colspan="6" style="height:44px;"></td></tr>
+      <tr>
+        <td colspan="2" style="text-align:center;">Supply Officer / Designate</td>
+        <td colspan="2" style="text-align:center;">Campus Director</td>
+        <td colspan="2" style="text-align:center;">COA Representative</td>
+      </tr>
+    </table>
+  `;
 };
 
 const Reports = () => {
@@ -80,6 +238,18 @@ const Reports = () => {
   const [propertyCardLoading, setPropertyCardLoading] = useState(false);
   const [propertyCardDetail, setPropertyCardDetail] = useState(null);
   const [propertyCardMovements, setPropertyCardMovements] = useState([]);
+
+  const [physicalRows, setPhysicalRows] = useState([]);
+  const [physicalMeta, setPhysicalMeta] = useState(null);
+  const [physicalClassifications, setPhysicalClassifications] = useState([]);
+  const [physicalFundSources, setPhysicalFundSources] = useState([]);
+  const [physicalSearch, setPhysicalSearch] = useState('');
+  const [physicalClassificationFilter, setPhysicalClassificationFilter] = useState('');
+  const [physicalFundFilter, setPhysicalFundFilter] = useState('');
+  const [physicalYear, setPhysicalYear] = useState(String(new Date().getFullYear()));
+  const [physicalAccountablePerson, setPhysicalAccountablePerson] = useState('');
+  const [physicalLoading, setPhysicalLoading] = useState(false);
+  const [physicalError, setPhysicalError] = useState('');
 
   const fetchSummary = useCallback(() => {
     setSummaryLoading(true);
@@ -140,6 +310,34 @@ const Reports = () => {
       })
       .finally(() => setPropertyCardsLoading(false));
   }, [propertyClassificationFilter, propertySearch, propertyStatusFilter]);
+
+  const fetchPhysicalCountPpe = useCallback(() => {
+    setPhysicalLoading(true);
+    axios
+      .get(API_URL, {
+        withCredentials: true,
+        params: {
+          mode: 'physical_count_ppe',
+          search: physicalSearch.trim(),
+          classification_id: physicalClassificationFilter || '',
+          fund_source: physicalFundFilter || '',
+          year: physicalYear || new Date().getFullYear(),
+        },
+      })
+      .then((res) => {
+        setPhysicalError('');
+        setPhysicalRows(Array.isArray(res.data?.rows) ? res.data.rows : []);
+        setPhysicalMeta(res.data?.meta || null);
+        setPhysicalClassifications(Array.isArray(res.data?.classifications) ? res.data.classifications : []);
+        setPhysicalFundSources(Array.isArray(res.data?.fund_sources) ? res.data.fund_sources : []);
+      })
+      .catch((err) => {
+        setPhysicalRows([]);
+        setPhysicalMeta(null);
+        setPhysicalError(err?.response?.data?.message || 'Failed to load physical count PPE report.');
+      })
+      .finally(() => setPhysicalLoading(false));
+  }, [physicalClassificationFilter, physicalFundFilter, physicalSearch, physicalYear]);
 
   const openDocumentModal = (row) => {
     if (!row?.accountability_document_id) return;
@@ -203,6 +401,14 @@ const Reports = () => {
     return () => window.clearTimeout(timer);
   }, [activeTab, fetchPropertyCards]);
 
+  useEffect(() => {
+    if (activeTab !== 'physical_count_ppe') return undefined;
+    const timer = window.setTimeout(() => {
+      fetchPhysicalCountPpe();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [activeTab, fetchPhysicalCountPpe]);
+
   const sortedDocuments = useMemo(() => {
     const list = [...documents];
     list.sort((a, b) => {
@@ -255,6 +461,12 @@ const Reports = () => {
     ];
   }, [summaryData]);
 
+  const physicalReportTitle = useMemo(() => {
+    if (!physicalClassificationFilter) return 'PROPERTY, PLANT AND EQUIPMENT';
+    const match = physicalClassifications.find((item) => String(item.classification_id) === String(physicalClassificationFilter));
+    return match?.classification_name || 'PROPERTY, PLANT AND EQUIPMENT';
+  }, [physicalClassificationFilter, physicalClassifications]);
+
   const handleSort = (field) => {
     if (sortField === field) {
       setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
@@ -266,6 +478,20 @@ const Reports = () => {
 
   const handleExport = (mode) => {
     if (mode === 'print') {
+      if (activeTab === 'physical_count_ppe') {
+        printExcelHtml(
+          buildPhysicalCountExcel({
+            rows: physicalRows,
+            meta: physicalMeta,
+            title: physicalReportTitle,
+            fundCluster: physicalFundFilter || 'All Funds',
+            accountablePerson: physicalAccountablePerson,
+          }),
+          `Physical Count PPE ${physicalYear || new Date().getFullYear()}`,
+        );
+        return;
+      }
+
       window.print();
       return;
     }
@@ -286,6 +512,20 @@ const Reports = () => {
           formatDate(doc.date_issued),
           doc.document_status || 'Active',
         ]),
+      );
+      return;
+    }
+
+    if (activeTab === 'physical_count_ppe') {
+      downloadExcelHtml(
+        `physical-count-ppe-${physicalYear || new Date().getFullYear()}.xls`,
+        buildPhysicalCountExcel({
+          rows: physicalRows,
+          meta: physicalMeta,
+          title: physicalReportTitle,
+          fundCluster: physicalFundFilter || 'All Funds',
+          accountablePerson: physicalAccountablePerson,
+        }),
       );
       return;
     }
@@ -384,11 +624,14 @@ const Reports = () => {
           <button className={`custom-tab ${activeTab === 'property_cards' ? 'active' : ''}`} onClick={() => setActiveTab('property_cards')}>
             <i className="fas fa-folder-open"></i> Property Card
           </button>
+          <button className={`custom-tab ${activeTab === 'physical_count_ppe' ? 'active' : ''}`} onClick={() => setActiveTab('physical_count_ppe')}>
+            <i className="fas fa-table"></i> Physical Count PPE
+          </button>
         </div>
 
         <div className="report-export-wrap">
           <button className="btn btn-blue" onClick={() => handleExport('csv')}>
-            <i className="fas fa-file-export"></i> Export CSV
+            <i className="fas fa-file-export"></i> {activeTab === 'physical_count_ppe' ? 'Download Excel' : 'Export CSV'}
           </button>
           <button className="btn btn-outline" onClick={() => handleExport('print')}>
             <i className="fas fa-print"></i> Print
@@ -607,6 +850,93 @@ const Reports = () => {
             <div className="report-pagination">
               <div><label htmlFor="property-page-size">Rows:</label>{' '}<select id="property-page-size" className="filter-select" value={propertyPageSize} onChange={(e) => { setPropertyPageSize(Number(e.target.value)); setPropertyPage(1); }}><option value={5}>5</option><option value={10}>10</option><option value={20}>20</option></select></div>
               <div><button className="btn-reset-light" onClick={() => setPropertyPage((p) => Math.max(1, Math.min(propertyTotalPages, p) - 1))} disabled={currentPropertyPage <= 1}>Prev</button><span>Page {currentPropertyPage} of {propertyTotalPages}</span><button className="btn-reset-light" onClick={() => setPropertyPage((p) => Math.min(propertyTotalPages, Math.min(propertyTotalPages, p) + 1))} disabled={currentPropertyPage >= propertyTotalPages}>Next</button></div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {activeTab === 'physical_count_ppe' && (
+        <>
+          <div className="panel report-doc-filter-panel">
+            <div className="search-input-icon report-doc-search">
+              <i className="fas fa-search"></i>
+              <input type="text" placeholder="Search article, description, or property no..." value={physicalSearch} onChange={(e) => setPhysicalSearch(e.target.value)} />
+            </div>
+            <select className="filter-select" value={physicalClassificationFilter} onChange={(e) => setPhysicalClassificationFilter(e.target.value)}>
+              <option value="">All PPE Classifications</option>
+              {physicalClassifications.map((row) => (
+                <option key={row.classification_id} value={row.classification_id}>{row.classification_name}</option>
+              ))}
+            </select>
+            <select className="filter-select" value={physicalFundFilter} onChange={(e) => setPhysicalFundFilter(e.target.value)}>
+              <option value="">All Fund Clusters</option>
+              {physicalFundSources.map((fund) => <option key={fund} value={fund}>{fund}</option>)}
+            </select>
+            <input className="filter-select report-year-input" type="number" min="2000" max="2100" value={physicalYear} onChange={(e) => setPhysicalYear(e.target.value)} aria-label="Report year" />
+            <input className="filter-select report-accountable-input" type="text" placeholder="Accountable person" value={physicalAccountablePerson} onChange={(e) => setPhysicalAccountablePerson(e.target.value)} />
+            <button className="btn-reset-light" onClick={() => { setPhysicalSearch(''); setPhysicalClassificationFilter(''); setPhysicalFundFilter(''); setPhysicalAccountablePerson(''); }}>
+              <i className="fas fa-sync-alt"></i> Reset
+            </button>
+          </div>
+
+          <div className="panel rpccppe-panel">
+            <div className="rpccppe-heading">
+              <h3>REPORT ON PHYSICAL COUNT OF PROPERTY, PLANT AND EQUIPMENT</h3>
+              <strong>{physicalReportTitle}</strong>
+              <span>(Type of Property, Plant & Equipment)</span>
+              <b>As at the Year Ending December 31, {physicalYear || new Date().getFullYear()}</b>
+            </div>
+            <div className="rpccppe-meta">
+              <p><strong>Fund Cluster:</strong> {physicalFundFilter || 'All Funds'}</p>
+              <p>For which {physicalAccountablePerson || 'the accountable officer'} is accountable, having assumed such accountability.</p>
+            </div>
+            {physicalError && <div className="report-error-inline">{physicalError}</div>}
+            <div className="table-wrapper rpccppe-table-wrap">
+              <table className="rpccppe-table">
+                <colgroup>
+                  {RPCCPPE_COLUMN_WIDTHS.map((width, index) => <col key={`${width}-${index}`} style={{ width }} />)}
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th rowSpan="2">Article</th>
+                    <th rowSpan="2">Description</th>
+                    <th rowSpan="2">Property Number</th>
+                    <th rowSpan="2">Unit of Measure</th>
+                    <th rowSpan="2">Unit Value</th>
+                    <th rowSpan="2">QUANTITY per PROPERTY CARD</th>
+                    <th rowSpan="2">QUANTITY per PHYSICAL COUNT</th>
+                    <th colSpan="2">Shortage/Overage</th>
+                    <th rowSpan="2">Remarks</th>
+                  </tr>
+                  <tr>
+                    <th>Qty</th>
+                    <th>Value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {!physicalLoading && physicalRows.length > 0 ? physicalRows.map((row) => (
+                    <tr key={row.asset_id}>
+                      <td>{row.article_name || '-'}</td>
+                      <td>{row.description || '-'}</td>
+                      <td>{row.property_number || '-'}</td>
+                      <td>{row.unit_of_measure || 'unit'}</td>
+                      <td className="numeric">{formatCurrencyPhp(row.unit_value)}</td>
+                      <td className="numeric">{row.quantity_property_card ?? 1}</td>
+                      <td className="numeric">{row.quantity_physical_count ?? 0}</td>
+                      <td className="numeric">{row.shortage_quantity ?? ''}</td>
+                      <td className="numeric">{row.shortage_value ? formatCurrencyPhp(row.shortage_value) : ''}</td>
+                      <td>{row.remarks || '-'}</td>
+                    </tr>
+                  )) : (
+                    <tr><td colSpan="10" className="text-center" style={{ padding: 24, color: '#93a0b4' }}>{physicalLoading ? 'Loading physical count report...' : 'No property records found.'}</td></tr>
+                  )}
+                  <tr className="rpccppe-subtotal-row">
+                    <td colSpan="4">SUB-TOTAL</td>
+                    <td className="numeric">{formatCurrencyPhp(physicalRows.reduce((sum, row) => sum + Number(row.unit_value || 0), 0))}</td>
+                    <td colSpan="5"></td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </div>
         </>
