@@ -10,6 +10,13 @@ const getApiErrorMessage = (error, fallbackMessage) => {
   return parts.length > 0 ? parts.join(' ') : fallbackMessage;
 };
 
+const TECHNICIAN_SPECIALIZATION_LABELS = {
+  it: 'IT Equipment',
+  non_it: 'Furniture / Non-IT Equipment'
+};
+
+const getTechnicianSpecializationLabel = (value) => TECHNICIAN_SPECIALIZATION_LABELS[value] || 'Unassigned';
+
 const DataManagement = ({ isActive = true }) => {
   // We no longer need 'currentView' because everything happens on the overview
   const [data, setData] = useState({
@@ -44,7 +51,8 @@ const DataManagement = ({ isActive = true }) => {
     standard_useful_life: '',
     building: '',
     address: '',
-    contact_number: ''
+    contact_number: '',
+    technician_specialization: ''
   });
   const feedbackTimerRef = useRef(null);
 
@@ -117,7 +125,8 @@ const DataManagement = ({ isActive = true }) => {
         standard_useful_life: '',
         building: '',
         address: '',
-        contact_number: ''
+        contact_number: '',
+        technician_specialization: ''
       });
     setModalOpen(true);
   };
@@ -175,7 +184,8 @@ const DataManagement = ({ isActive = true }) => {
         standard_useful_life: '',
         building: '',
         address: '',
-        contact_number: ''
+        contact_number: '',
+        technician_specialization: ''
       });
     } else if (type === 'office') {
       setEditingId(item.office_id);
@@ -192,7 +202,8 @@ const DataManagement = ({ isActive = true }) => {
         standard_useful_life: '',
         building: '',
         address: '',
-        contact_number: ''
+        contact_number: '',
+        technician_specialization: ''
       });
     } else if (type === 'location') {
       setEditingId(item.location_id);
@@ -226,7 +237,8 @@ const DataManagement = ({ isActive = true }) => {
         standard_useful_life: item.standard_useful_life_years || '',
         building: '',
         address: '',
-        contact_number: ''
+        contact_number: '',
+        technician_specialization: ''
       });
     } else if (type === 'article') {
       setEditingId(item.article_id);
@@ -243,7 +255,8 @@ const DataManagement = ({ isActive = true }) => {
         standard_useful_life: '',
         building: '',
         address: '',
-        contact_number: ''
+        contact_number: '',
+        technician_specialization: ''
       });
     } else if (type === 'supplier') {
       setEditingId(item.supplier_id);
@@ -260,7 +273,8 @@ const DataManagement = ({ isActive = true }) => {
         standard_useful_life: '',
         building: '',
         address: item.address || '',
-        contact_number: item.contact_number || ''
+        contact_number: item.contact_number || '',
+        technician_specialization: ''
       });
     } else if (type === 'unit_of_measure') {
       setEditingId(item.unit_of_measure_id);
@@ -277,7 +291,8 @@ const DataManagement = ({ isActive = true }) => {
         standard_useful_life: '',
         building: '',
         address: '',
-        contact_number: ''
+        contact_number: '',
+        technician_specialization: ''
       });
     } else if (type === 'technician') {
       setEditingId(item.technician_id);
@@ -294,7 +309,8 @@ const DataManagement = ({ isActive = true }) => {
         standard_useful_life: '',
         building: '',
         address: '',
-        contact_number: item.contact_number || ''
+        contact_number: item.contact_number || '',
+        technician_specialization: item.technician_specialization || ''
       });
     }
 
@@ -327,7 +343,8 @@ const DataManagement = ({ isActive = true }) => {
         standard_useful_life: newItem.standard_useful_life,
         building: newItem.building,
         address: newItem.address,
-        contact_number: newItem.contact_number
+        contact_number: newItem.contact_number,
+        technician_specialization: newItem.technician_specialization
       }, API_CONFIG);
       setModalOpen(false);
       setEditingId(null);
@@ -591,11 +608,12 @@ const DataManagement = ({ isActive = true }) => {
             </div>
             <div className="dm-scroll-area">
                 <table className="dm-table">
-                    <thead><tr><th>Technician Name</th><th>Contact Number</th><th>Action</th></tr></thead>
+                    <thead><tr><th>Technician Name</th><th>Type</th><th>Contact Number</th><th>Action</th></tr></thead>
                     <tbody>
                         {data.technician.map(item => (
                             <tr key={item.technician_id}>
                                 <td>{item.technician_name}</td>
+                                <td>{getTechnicianSpecializationLabel(item.technician_specialization)}</td>
                                 <td>{item.contact_number || '-'}</td>
                                 <td>
                                     <button className="btn-action-icon edit" onClick={() => openEditModal('technician', item)}><i className="fas fa-edit"></i></button>
@@ -801,16 +819,30 @@ const DataManagement = ({ isActive = true }) => {
                     )}
 
                     {activeType === 'technician' && (
-                        <div className="form-group">
-                            <label>Contact Number</label>
-                            <input
-                                type="text"
-                                className="form-control"
-                                placeholder="Technician contact number"
-                                value={newItem.contact_number}
-                                onChange={e => setNewItem({...newItem, contact_number: e.target.value})}
-                            />
-                        </div>
+                        <>
+                            <div className="form-group">
+                                <label>Technician Type</label>
+                                <select
+                                    className="form-control"
+                                    value={newItem.technician_specialization}
+                                    onChange={e => setNewItem({...newItem, technician_specialization: e.target.value})}
+                                >
+                                    <option value="">Unassigned</option>
+                                    <option value="it">IT Equipment</option>
+                                    <option value="non_it">Furniture / Non-IT Equipment</option>
+                                </select>
+                            </div>
+                            <div className="form-group">
+                                <label>Contact Number</label>
+                                <input
+                                    type="text"
+                                    className="form-control"
+                                    placeholder="Technician contact number"
+                                    value={newItem.contact_number}
+                                    onChange={e => setNewItem({...newItem, contact_number: e.target.value})}
+                                />
+                            </div>
+                        </>
                     )}
 
                     <div className="modal-footer">

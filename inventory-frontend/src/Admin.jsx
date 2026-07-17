@@ -2,6 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
+const TECHNICIAN_SPECIALIZATION_LABELS = {
+  it: 'IT Equipment',
+  non_it: 'Furniture / Non-IT Equipment'
+};
+
+const technicianSpecializationLabel = (value) => TECHNICIAN_SPECIALIZATION_LABELS[value] || 'Unassigned';
+
 const Admin = () => {
   const API_URL = LARAVEL_API_URLS.users;
   const [users, setUsers] = useState([]);
@@ -21,6 +28,7 @@ const Admin = () => {
     email: '',
     position: '',
     contact_number: '',
+    technician_specialization: '',
     user_type_id: '2',
     status_id: '16'
   });
@@ -79,6 +87,7 @@ const Admin = () => {
       email: '',
       position: '',
       contact_number: '',
+      technician_specialization: '',
       user_type_id: '2',
       status_id: '16'
     });
@@ -100,6 +109,7 @@ const Admin = () => {
       email: user.email || '',
       position: user.position || '',
       contact_number: user.contact_number || '',
+      technician_specialization: user.technician_specialization || '',
       user_type_id: String(user.user_type_id || '2'),
       status_id: String(user.status_id || '16')
     });
@@ -177,6 +187,18 @@ const Admin = () => {
     return role ? role.role : 'Unknown';
   };
 
+  const selectedRoleName = roleName(formData.user_type_id);
+  const isTechnicianRole = selectedRoleName === 'Technician';
+
+  const handleRoleChange = (userTypeId) => {
+    const nextRole = roleName(userTypeId);
+    setFormData((prev) => ({
+      ...prev,
+      user_type_id: userTypeId,
+      technician_specialization: nextRole === 'Technician' ? prev.technician_specialization : ''
+    }));
+  };
+
   return (
     <div className="app-container admin-page">
       <div className="page-header-row">
@@ -221,6 +243,7 @@ const Admin = () => {
                 <th>Username</th>
                 <th>Full Name</th>
                 <th>Role</th>
+                <th>Technician Type</th>
                 <th>Status</th>
                 <th>Email</th>
                 <th>Contact</th>
@@ -234,6 +257,7 @@ const Admin = () => {
                     <td className="fw-bold text-dark">{u.username}</td>
                     <td>{`${u.first_name || ''} ${u.middle_name || ''} ${u.last_name || ''}`.replace(/\s+/g, ' ').trim()}</td>
                     <td>{u.user_type || roleName(u.user_type_id)}</td>
+                    <td>{(u.user_type || roleName(u.user_type_id)) === 'Technician' ? technicianSpecializationLabel(u.technician_specialization) : '-'}</td>
                     <td>{u.status_label || (Number(u.status_id) === 16 ? 'Active' : `Status ${u.status_id}`)}</td>
                     <td>{u.email || '-'}</td>
                     <td>{u.contact_number || '-'}</td>
@@ -251,7 +275,7 @@ const Admin = () => {
                 ))
               ) : (
                 <tr>
-                  <td colSpan="7" style={{ textAlign: 'center', padding: '20px', color: '#999' }}>
+                  <td colSpan="8" style={{ textAlign: 'center', padding: '20px', color: '#999' }}>
                     No matching users
                   </td>
                 </tr>
@@ -295,12 +319,27 @@ const Admin = () => {
                   </div>
                   <div className="form-group">
                     <label>Role <span className="text-red">*</span></label>
-                    <select className="form-control" value={formData.user_type_id} onChange={(e) => setFormData({ ...formData, user_type_id: e.target.value })} required>
+                    <select className="form-control" value={formData.user_type_id} onChange={(e) => handleRoleChange(e.target.value)} required>
                       {roles.map((r) => (
                         <option key={r.user_type_id} value={r.user_type_id}>{r.role}</option>
                       ))}
                     </select>
                   </div>
+                  {isTechnicianRole && (
+                    <div className="form-group">
+                      <label>Technician Type <span className="text-red">*</span></label>
+                      <select
+                        className="form-control"
+                        value={formData.technician_specialization}
+                        onChange={(e) => setFormData({ ...formData, technician_specialization: e.target.value })}
+                        required
+                      >
+                        <option value="">Select technician type</option>
+                        <option value="it">IT Equipment</option>
+                        <option value="non_it">Furniture / Non-IT Equipment</option>
+                      </select>
+                    </div>
+                  )}
                   <div className="form-group">
                     <label>Status</label>
                     <select className="form-control" value={formData.status_id} onChange={(e) => setFormData({ ...formData, status_id: e.target.value })}>

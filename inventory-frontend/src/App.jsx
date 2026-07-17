@@ -19,6 +19,7 @@ const AuditLogs = lazy(() => import('./AuditLogs'));
 const Messages = lazy(() => import('./Messages'));
 const Alerts = lazy(() => import('./Alerts'));
 const Maintenance = lazy(() => import('./Maintenance'));
+const TechnicianDashboard = lazy(() => import('./TechnicianDashboard'));
 const PropertyTags = lazy(() => import('./PropertyTags'));
 const ClerkDashboard = lazy(() => import('./ClerkDashboard'));
 const ClerkInventorySessions = lazy(() => import('./ClerkInventorySessions'));
@@ -42,6 +43,7 @@ const KEEP_MOUNTED_PAGES = new Set([
   'auditlogs',
   'settings',
   'propertytags',
+  'technicianDashboard',
   'inventorySessions',
   'clerkInventorySessions',
   'physicalCount',
@@ -352,9 +354,9 @@ function App() {
       || (!canManageUserRecords && currentPage === 'users')
       || (!canOpenAuditLogs && currentPage === 'auditlogs')
       || !canAccessStaffPage(userInfo.user_type, currentPage)) {
-      setCurrentPage('dashboard');
+      setCurrentPage(staffNavItems[0]?.page || 'dashboard');
     }
-  }, [authenticated, canManageData, canManageUserRecords, canOpenAuditLogs, currentPage, userInfo.user_type]);
+  }, [authenticated, canManageData, canManageUserRecords, canOpenAuditLogs, currentPage, staffNavItems, userInfo.user_type]);
 
   useEffect(() => {
     if (!authenticated) {
@@ -1027,6 +1029,13 @@ function App() {
                 ) : (
                   <Dashboard userType={userInfo.user_type} onNavigate={setCurrentPage} />
                 )}
+              </DeferredPage>
+            </div>
+          )}
+          {visitedPages.has('technicianDashboard') && userInfo.user_type === 'Technician' && (
+            <div style={{ display: currentPage === 'technicianDashboard' ? 'block' : 'none' }}>
+              <DeferredPage minHeight="420px">
+                <TechnicianDashboard onNavigate={setCurrentPage} />
               </DeferredPage>
             </div>
           )}

@@ -40,6 +40,7 @@ export const STAFF_NAV_ITEMS = {
     { page: 'settings', label: 'My Profile', icon: 'fas fa-user-circle' }
   ],
   Technician: [
+    { page: 'technicianDashboard', label: 'Dashboard', icon: 'fas fa-th-large' },
     { page: 'maintenance', label: 'Maintenance', icon: 'fas fa-tools' },
     { page: 'messages', label: 'Messages', icon: 'fas fa-comments' },
     { page: 'settings', label: 'My Profile', icon: 'fas fa-user-circle' }
