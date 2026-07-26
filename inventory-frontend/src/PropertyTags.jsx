@@ -77,102 +77,51 @@ const createQrUrl = (item, size = 220) => {
     : '';
 };
 
-const PropertyTagCard = ({ asset, mode = 'preview' }) => {
-  if (!asset) return null;
-
-  const compact = mode !== 'preview';
-  const qrUrl = createQrUrl(asset, compact ? 170 : 220);
-
-  return (
-    <article className={`property-tag-card ${compact ? 'compact' : 'preview'}`}>
-      <div className="property-tag-card-head">
-        <span>Government Property</span>
-        <strong>{CAMPUS_NAME}</strong>
-        <small>{CAMPUS_ADDRESS}</small>
-      </div>
-
-      <div className="property-tag-card-body">
-        <div className="property-tag-card-copy">
-          <h4>{getAssetDisplayName(asset)}</h4>
-          <p>{asset.description || getClassificationName(asset)}</p>
-
-          <dl className="property-tag-mini-details">
-            <div>
-              <dt>Prop. No.</dt>
-              <dd>{asset.property_number || '-'}</dd>
-            </div>
-            <div>
-              <dt>Serial No.</dt>
-              <dd>{asset.serial_number || asset.serial_no || '-'}</dd>
-            </div>
-            <div>
-              <dt>Acq. Date</dt>
-              <dd>{formatDateShort(asset.date_acquired)}</dd>
-            </div>
-            <div>
-              <dt>Value</dt>
-              <dd>{formatCurrencyPhp(asset.asset_value)}</dd>
-            </div>
-            <div className="wide">
-              <dt>Location</dt>
-              <dd>{getLocationLabel(asset)}</dd>
-            </div>
-          </dl>
-        </div>
-
-        <div className="property-tag-qr-block">
-          {qrUrl ? (
-            <img
-              src={qrUrl}
-              alt={`QR code for ${asset.property_number || getAssetDisplayName(asset)}`}
-              className="property-tag-qr-image"
-            />
-          ) : (
-            <div className="property-tag-qr-fallback">No QR code</div>
-          )}
-          <span>Scan to verify</span>
-        </div>
-      </div>
-
-      <div className="property-tag-card-foot">PCPE Inventory Management System</div>
-    </article>
-  );
-};
-
 const buildPrintDocument = (assets) => {
   const cardsMarkup = assets
     .map((asset) => {
       const qrUrl = createQrUrl(asset, 200);
 
       return `
-        <article class="print-tag-card">
-          <header class="print-tag-card-head">
-            <span>GOVERNMENT PROPERTY</span>
-            <strong>${escapeHtml(CAMPUS_NAME)}</strong>
-            <small>${escapeHtml(CAMPUS_ADDRESS)}</small>
-          </header>
-
-          <section class="print-tag-card-body">
-            <div class="print-tag-card-copy">
-              <h3>${escapeHtml(getAssetDisplayName(asset))}</h3>
-              <p>${escapeHtml(asset.description || getClassificationName(asset))}</p>
-
-              <dl class="print-tag-details">
-                <div><dt>Prop. No.</dt><dd>${escapeHtml(asset.property_number || '-')}</dd></div>
-                <div><dt>Serial No.</dt><dd>${escapeHtml(asset.serial_number || asset.serial_no || '-')}</dd></div>
-                <div><dt>Acq. Date</dt><dd>${escapeHtml(formatDateShort(asset.date_acquired))}</dd></div>
-                <div><dt>Unit Value</dt><dd>${escapeHtml(formatCurrencyPhp(asset.asset_value))}</dd></div>
-                <div class="wide"><dt>Location</dt><dd>${escapeHtml(getLocationLabel(asset))}</dd></div>
-              </dl>
+        <article class="print-property-tag">
+          <header class="print-property-tag-header">
+            <div>
+              <strong>B I S U</strong>
+              <span>${escapeHtml(CAMPUS_NAME.replace('BISU - ', ''))}, Bohol</span>
             </div>
-
-            <div class="print-tag-qr">
-              ${qrUrl ? `<img src="${qrUrl}" alt="QR code for ${escapeHtml(asset.property_number || getAssetDisplayName(asset))}" />` : '<div class="print-tag-qr-fallback">No QR code</div>'}
+            <div class="print-property-tag-qr">
+              ${qrUrl ? `<img src="${qrUrl}" alt="QR code for ${escapeHtml(asset.property_number || getAssetDisplayName(asset))}" />` : '<div class="print-property-tag-qr-fallback">No QR code</div>'}
               <span>Scan to verify</span>
             </div>
-          </section>
+          </header>
 
-          <footer class="print-tag-card-foot">PCPE Inventory Management System</footer>
+          <dl class="print-property-tag-grid">
+            <div class="print-property-tag-row line"><dt>Classification:</dt><dd>${escapeHtml(getClassificationName(asset))}</dd></div>
+            <div class="print-property-tag-row line"><dt>Property Number:</dt><dd>${escapeHtml(asset.property_number || '-')}</dd></div>
+            <div class="print-property-tag-row line"><dt>Serial Number:</dt><dd>${escapeHtml(asset.serial_number || asset.serial_no || '-')}</dd></div>
+            <div class="print-property-tag-row article">
+              <dt>Article and Description:</dt>
+              <dd>
+                <strong>${escapeHtml(getAssetDisplayName(asset))}</strong>
+                ${asset.description && asset.description !== getAssetDisplayName(asset) ? `<span>${escapeHtml(asset.description)}</span>` : ''}
+              </dd>
+            </div>
+            <div class="print-property-tag-row split">
+              <div><dt>Date Acquired:</dt><dd>${escapeHtml(formatDateShort(asset.date_acquired))}</dd></div>
+              <div><dt>AMOUNT:</dt><dd>${escapeHtml(formatCurrencyPhp(asset.asset_value))}</dd></div>
+            </div>
+            <div class="print-property-tag-row split assignment">
+              <div><dt>M.R. To:</dt><dd>${escapeHtml(getPropertyTagHolder(asset))}</dd></div>
+              <div><dt>Location:</dt><dd>${escapeHtml(getLocationLabel(asset))}</dd></div>
+            </div>
+            <div class="print-property-tag-row split">
+              <div><dt>Inventory Date:</dt><dd>${escapeHtml(getPropertyTagInventoryDate(asset))}</dd></div>
+              <div><dt>By:</dt><dd>${escapeHtml(getPropertyTagInventoryBy(asset))}</dd></div>
+            </div>
+            <div class="print-property-tag-row condition"><dt>Condition :</dt><dd>${escapeHtml(getPropertyTagCondition(asset))}</dd></div>
+          </dl>
+
+          <footer class="print-property-tag-footer">PLEASE DO NOT REMOVE</footer>
         </article>
       `;
     })
@@ -208,138 +157,199 @@ const buildPrintDocument = (assets) => {
         .print-sheet-grid {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 4.5mm;
+          gap: 5mm;
         }
 
-        .print-tag-card {
-          border: 2px dashed #b8bcc7;
-          border-radius: 8px;
-          padding: 3.2mm 3.8mm 2.8mm;
+        .print-property-tag {
+          overflow: hidden;
+          border: 0.55mm solid #1f4f8a;
+          border-radius: 1mm;
           break-inside: avoid;
-          min-height: 52mm;
+          font-family: Arial, "Segoe UI", sans-serif;
+          background: #ffffff;
         }
 
-        .print-tag-card-head {
+        .print-property-tag-header {
+          min-height: 25mm;
+          display: grid;
+          grid-template-columns: 57% 43%;
           text-align: center;
-          border-bottom: 1px solid #d7dce5;
-          padding-bottom: 1.3mm;
+          border-bottom: 0.55mm solid #1f4f8a;
+          padding: 0;
         }
 
-        .print-tag-card-head span,
-        .print-tag-card-head small {
-          display: block;
-        }
-
-        .print-tag-card-head span {
-          font-size: 2.35mm;
-          font-weight: 700;
-          letter-spacing: 0.13em;
-          text-transform: uppercase;
-          color: #475569;
-        }
-
-        .print-tag-card-head strong {
-          display: block;
-          margin-top: 0.6mm;
-          font-size: 3.75mm;
-          font-weight: 800;
-          color: #17345b;
-        }
-
-        .print-tag-card-head small {
-          margin-top: 0.4mm;
-          font-size: 2.2mm;
-          color: #64748b;
-        }
-
-        .print-tag-card-body {
-          display: grid;
-          grid-template-columns: minmax(0, 1fr) 18.5mm;
-          gap: 3.1mm;
-          align-items: start;
-          margin-top: 2.2mm;
-        }
-
-        .print-tag-card-copy h3 {
-          margin: 0;
-          font-size: 3.55mm;
-          line-height: 1.08;
-          color: #17345b;
-        }
-
-        .print-tag-card-copy p {
-          margin: 0.65mm 0 0;
-          min-height: 5.4mm;
-          font-size: 2.05mm;
-          line-height: 1.25;
-          color: #64748b;
-        }
-
-        .print-tag-details {
-          margin: 1.6mm 0 0;
-          display: grid;
-          grid-template-columns: 1fr;
-          gap: 0.65mm;
-        }
-
-        .print-tag-details div {
-          display: grid;
-          grid-template-columns: 13mm minmax(0, 1fr);
-          gap: 1.4mm;
-          align-items: baseline;
-        }
-
-        .print-tag-details .wide {
-          align-items: start;
-        }
-
-        .print-tag-details dt {
-          font-size: 2.15mm;
-          color: #64748b;
-        }
-
-        .print-tag-details dd {
-          margin: 0;
-          font-size: 2.55mm;
-          font-weight: 700;
-          color: #0f172a;
-          word-break: break-word;
-        }
-
-        .print-tag-qr {
+        .print-property-tag-header > div:first-child {
           display: flex;
+          min-width: 0;
           flex-direction: column;
           align-items: center;
-          gap: 0.85mm;
+          justify-content: center;
+          padding: 2.2mm 3mm 2mm;
         }
 
-        .print-tag-qr img,
-        .print-tag-qr-fallback {
-          width: 18.2mm;
-          height: 18.2mm;
-          border: 1px solid #c8d0dc;
-          background: #fff;
+        .print-property-tag-header strong {
+          display: block;
+          color: #1e73ad;
+          font-size: 5.2mm;
+          font-weight: 800;
+          letter-spacing: 2.1mm;
+          line-height: 1;
+        }
+
+        .print-property-tag-header span {
+          display: block;
+          margin-top: 1.6mm;
+          color: #1e73ad;
+          font-size: 3.15mm;
+          font-weight: 700;
+          line-height: 1.1;
+        }
+
+        .print-property-tag-qr {
+          display: flex;
+          min-width: 0;
+          align-items: center;
+          justify-content: center;
+          flex-direction: column;
+          border-left: 0.55mm solid #1f4f8a;
+          padding: 1.6mm 2mm;
+          text-align: center;
+        }
+
+        .print-property-tag-qr img,
+        .print-property-tag-qr-fallback {
+          width: 21mm;
+          height: 21mm;
+          border: 0.25mm solid #1f4f8a;
+          background: #ffffff;
           object-fit: contain;
+        }
+
+        .print-property-tag-qr-fallback {
           display: flex;
           align-items: center;
           justify-content: center;
-          text-align: center;
-          font-size: 2.1mm;
           color: #64748b;
+          font-size: 2mm;
         }
 
-        .print-tag-qr span {
-          font-size: 1.8mm;
+        .print-property-tag-qr span {
+          display: block;
+          margin-top: 0.5mm;
           color: #64748b;
+          font-size: 1.65mm;
+          font-weight: 500;
         }
 
-        .print-tag-card-foot {
-          margin-top: 1.9mm;
-          padding-top: 1.3mm;
-          border-top: 1px solid #e2e8f0;
+        .print-property-tag-grid {
+          margin: 0;
+          display: grid;
+        }
+
+        .print-property-tag-row {
+          display: grid;
+          min-height: 7mm;
+          border-bottom: 0.3mm solid #1f4f8a;
+        }
+
+        .print-property-tag-row dt {
+          margin: 0;
+          padding: 1.2mm 1.6mm;
+          color: #1e73ad;
+          font-size: 2.7mm;
+          font-weight: 700;
+          font-style: italic;
+          line-height: 1.12;
+        }
+
+        .print-property-tag-row dd {
+          margin: 0;
+          padding: 1.2mm 1.9mm;
+          color: #111827;
+          font-size: 2.7mm;
+          font-weight: 700;
+          line-height: 1.12;
+          overflow-wrap: anywhere;
+        }
+
+        .print-property-tag-row.line {
+          grid-template-columns: 56% 44%;
+          align-items: center;
+        }
+
+        .print-property-tag-row.line dt {
+          border-right: 0.3mm solid #1f4f8a;
+        }
+
+        .print-property-tag-row.article {
+          min-height: 24mm;
+          grid-template-columns: 1fr;
+          align-content: start;
+        }
+
+        .print-property-tag-row.article dt {
+          padding-bottom: 0.7mm;
+        }
+
+        .print-property-tag-row.article dd {
+          padding-top: 0;
+          font-size: 3mm;
+        }
+
+        .print-property-tag-row.article dd strong,
+        .print-property-tag-row.article dd span {
+          display: block;
+        }
+
+        .print-property-tag-row.article dd span {
+          margin-top: 0.8mm;
+          font-size: 2.45mm;
+          font-weight: 600;
+        }
+
+        .print-property-tag-row.split {
+          grid-template-columns: 1fr 1fr;
+          min-height: 7.8mm;
+        }
+
+        .print-property-tag-row.split > div {
+          display: flex;
+          min-width: 0;
+          align-items: baseline;
+        }
+
+        .print-property-tag-row.split > div + div {
+          border-left: 0.3mm solid #1f4f8a;
+        }
+
+        .print-property-tag-row.split dt {
+          flex: 0 0 auto;
+          white-space: nowrap;
+        }
+
+        .print-property-tag-row.split dd {
+          min-width: 0;
+          padding-left: 0;
+        }
+
+        .print-property-tag-row.condition {
+          grid-template-columns: auto minmax(0, 1fr);
+          align-items: baseline;
+          min-height: 7.8mm;
+        }
+
+        .print-property-tag-row.condition dd {
+          padding-left: 0;
+        }
+
+        .print-property-tag-footer {
+          padding: 2.2mm 3mm 2.4mm;
+          color: #1e73ad;
+          font-size: 4.4mm;
+          font-weight: 800;
+          letter-spacing: 0.45mm;
+          line-height: 1;
           text-align: center;
-          font-size: 1.95mm;
-          color: #64748b;
         }
 
         @media print {
@@ -690,12 +700,24 @@ const PropertyTags = () => {
               </label>
             </div>
 
-            <PropertyTagCard asset={previewAsset} />
-
             <div className="property-tags-details-card">
               <div className="property-tags-details-header">
-                <strong>B I S U</strong>
-                <span>{CAMPUS_NAME.replace('BISU - ', '')}, Bohol</span>
+                <div>
+                  <strong>B I S U</strong>
+                  <span>{CAMPUS_NAME.replace('BISU - ', '')}, Bohol</span>
+                </div>
+
+                <div className="property-tags-details-qr">
+                  {createQrUrl(previewAsset, 180) ? (
+                    <img
+                      src={createQrUrl(previewAsset, 180)}
+                      alt={`QR code for ${previewAsset.property_number || getAssetDisplayName(previewAsset)}`}
+                    />
+                  ) : (
+                    <div className="property-tags-details-qr-fallback">No QR code</div>
+                  )}
+                  <span>Scan to verify</span>
+                </div>
               </div>
 
               <dl className="property-tags-details-grid">

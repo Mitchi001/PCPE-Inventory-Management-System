@@ -10,6 +10,8 @@ import { getConditionLabel, getConditionTone, useInventoryCountRecords, useInven
 const ClerkInventoryScannedAssets = ({ userInfo, isActive = true }) => {
   const [search, setSearch] = useState('');
   const [conditionFilter, setConditionFilter] = useState('all');
+  const [ownershipFilter, setOwnershipFilter] = useState('team');
+  const [statusFilter, setStatusFilter] = useState('all');
   const { joinedSessionId, joinedSession } = useInventorySessionsData(userInfo, { enabled: isActive });
   const { records, loading, error } = useInventoryCountRecords({
     sessionId: joinedSessionId,
@@ -27,20 +29,36 @@ const ClerkInventoryScannedAssets = ({ userInfo, isActive = true }) => {
         record.property_number,
         record.scanned_location_name,
         record.remarks,
-        record.qr_code_string
+        record.qr_code_string,
+        record.scanned_by_name
       ].some((value) => String(value || '').toLowerCase().includes(query));
 
       const conditionLabel = String(getConditionLabel(record)).toLowerCase();
       const scanStatus = String(record.scan_status_label || '').toLowerCase();
+      const matchesOwnership = ownershipFilter === 'team'
+        || Number(record.scanned_by_user_id || 0) === Number(userInfo?.user_id || 0);
+      const matchesStatus = statusFilter === 'all'
+        ? true
+        : statusFilter === 'matched'
+          ? scanStatus.includes('matched')
+          : statusFilter === 'duplicate'
+            ? Number(record.is_duplicate || 0) === 1
+            : statusFilter === 'location'
+              ? Number(record.is_location_match) === 0
+              : statusFilter === 'condition'
+                ? Number(record.is_condition_match) === 0
+                : statusFilter === 'unregistered'
+                  ? record.asset_id === null || scanStatus.includes('unregistered')
+                  : true;
       const matchesCondition = conditionFilter === 'all'
         ? true
         : conditionFilter === 'mismatch'
           ? scanStatus.includes('mismatch') || Number(record.is_duplicate || 0) === 1
           : conditionLabel === conditionFilter;
 
-      return matchesSearch && matchesCondition;
+      return matchesSearch && matchesOwnership && matchesStatus && matchesCondition;
     });
-  }, [conditionFilter, records, search]);
+  }, [conditionFilter, ownershipFilter, records, search, statusFilter, userInfo?.user_id]);
 
   return (
     <div className="app-container inventory-role-page">
@@ -63,6 +81,20 @@ const ClerkInventoryScannedAssets = ({ userInfo, isActive = true }) => {
           />
         </div>
 
+        <select className="filter-select inventory-filter" value={ownershipFilter} onChange={(event) => setOwnershipFilter(event.target.value)}>
+          <option value="team">Team Scans</option>
+          <option value="mine">My Scans</option>
+        </select>
+
+        <select className="filter-select inventory-filter" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+          <option value="all">All Statuses</option>
+          <option value="matched">Matched</option>
+          <option value="duplicate">Duplicate</option>
+          <option value="location">Location Mismatch</option>
+          <option value="condition">Condition Mismatch</option>
+          <option value="unregistered">Unregistered QR</option>
+        </select>
+
         <select className="filter-select inventory-filter" value={conditionFilter} onChange={(event) => setConditionFilter(event.target.value)}>
           <option value="all">All Conditions</option>
           <option value="new">New</option>
@@ -84,6 +116,7 @@ const ClerkInventoryScannedAssets = ({ userInfo, isActive = true }) => {
                 <th>Scanned Location</th>
                 <th>Observed Condition</th>
                 <th>Scan Date/Time</th>
+                <th>Scanned By</th>
                 <th>Remarks</th>
                 <th>Status</th>
               </tr>
@@ -91,15 +124,15 @@ const ClerkInventoryScannedAssets = ({ userInfo, isActive = true }) => {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan="7" className="inventory-table-state">Loading scanned assets...</td>
+                  <td colSpan="8" className="inventory-table-state">Loading scanned assets...</td>
                 </tr>
               ) : error ? (
                 <tr>
-                  <td colSpan="7" className="inventory-table-state">{error}</td>
+                  <td colSpan="8" className="inventory-table-state">{error}</td>
                 </tr>
               ) : !joinedSessionId ? (
                 <tr>
-                  <td colSpan="7">
+                  <td colSpan="8">
                     <InventoryEmptyState
                       icon="fas fa-link"
                       title="Join a session first"
@@ -115,6 +148,7 @@ const ClerkInventoryScannedAssets = ({ userInfo, isActive = true }) => {
                     <td>{record.scanned_location_name || '-'}</td>
                     <td>{getConditionLabel(record)}</td>
                     <td>{formatDateTime(record.scanned_at)}</td>
+                    <td>{record.scanned_by_name || '-'}</td>
                     <td>{record.remarks || '-'}</td>
                     <td>
                       <InventoryStatusBadge
@@ -126,7 +160,7 @@ const ClerkInventoryScannedAssets = ({ userInfo, isActive = true }) => {
                 ))
               ) : (
                 <tr>
-                  <td colSpan="7" className="inventory-table-state">
+                  <td colSpan="8" className="inventory-table-state">
                     No scanned asset records match the current filters.
                   </td>
                 </tr>

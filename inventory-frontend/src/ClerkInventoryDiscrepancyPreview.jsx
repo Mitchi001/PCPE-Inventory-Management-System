@@ -14,7 +14,7 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true }) => {
     refreshMs: 15000
   });
 
-  const missingAssets = records.filter((record) => {
+  const unregisteredOrDuplicate = records.filter((record) => {
     const type = getDiscrepancyType(record);
     return type === 'Missing / Unregistered' || type === 'Duplicate Scan';
   });
@@ -24,12 +24,12 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true }) => {
   const cards = [
     {
       key: 'missing-assets',
-      title: 'Missing Assets',
-      value: missingAssets.length,
+      title: 'Unregistered / Duplicate',
+      value: unregisteredOrDuplicate.length,
       caption: 'Unregistered or duplicate scan records',
       icon: 'fas fa-box-open',
       tone: 'orange',
-      percent: missingAssets.length > 0 ? 58 : 20
+      percent: unregisteredOrDuplicate.length > 0 ? 58 : 20
     },
     {
       key: 'location-mismatches',
@@ -53,10 +53,10 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true }) => {
 
   const sections = [
     {
-      title: 'Missing Assets',
+      title: 'Unregistered / Duplicate',
       badgeLabel: 'View Only',
       badgeTone: 'yellow',
-      rows: missingAssets,
+      rows: unregisteredOrDuplicate,
       empty: 'No missing or duplicate scan findings in this session.'
     },
     {
@@ -101,17 +101,18 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true }) => {
                     <th>Property Number</th>
                     <th>Expected</th>
                     <th>Observed</th>
+                    <th>Scanned By</th>
                     <th>Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan="5" className="inventory-table-state">Loading discrepancy preview...</td>
+                      <td colSpan="6" className="inventory-table-state">Loading discrepancy preview...</td>
                     </tr>
                   ) : error ? (
                     <tr>
-                      <td colSpan="5" className="inventory-table-state">{error}</td>
+                      <td colSpan="6" className="inventory-table-state">{error}</td>
                     </tr>
                   ) : section.rows.length > 0 ? (
                     section.rows.map((record) => (
@@ -120,6 +121,7 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true }) => {
                         <td>{record.property_number || record.qr_code_string || '-'}</td>
                         <td>{section.title === 'Location Mismatches' ? (record.expected_location_name || '-') : (record.recorded_condition_label || record.property_number || '-')}</td>
                         <td>{section.title === 'Location Mismatches' ? (record.scanned_location_name || '-') : (getConditionLabel(record) || record.qr_code_string || '-')}</td>
+                        <td>{record.scanned_by_name || '-'}</td>
                         <td>
                           <InventoryStatusBadge
                             label={record.scan_status_label || 'Needs Review'}
@@ -130,7 +132,7 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true }) => {
                     ))
                   ) : (
                     <tr>
-                      <td colSpan="5" className="inventory-table-state">{section.empty}</td>
+                      <td colSpan="6" className="inventory-table-state">{section.empty}</td>
                     </tr>
                   )}
                 </tbody>

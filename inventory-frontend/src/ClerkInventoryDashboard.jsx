@@ -6,7 +6,15 @@ import {
   InventoryStatusBadge,
   InventorySummaryCards
 } from './inventoryPanels/InventoryPanelShared';
-import { buildInventoryNotifications, canUseInventoryWorkflow, getConditionLabel, useInventoryMonitor, useInventorySessionsData } from './inventoryPanels/inventoryRoleData';
+import {
+  buildInventoryNotifications,
+  canUseInventoryWorkflow,
+  formatSessionClerkPreview,
+  formatSessionScopePreview,
+  getConditionLabel,
+  useInventoryMonitor,
+  useInventorySessionsData
+} from './inventoryPanels/inventoryRoleData';
 
 const ClerkInventoryDashboard = ({ onNavigate, userInfo, isActive = true }) => {
   const inventoryEnabled = isActive && canUseInventoryWorkflow(userInfo);
@@ -29,13 +37,16 @@ const ClerkInventoryDashboard = ({ onNavigate, userInfo, isActive = true }) => {
   const completionSummary = targetAssets > 0
     ? `${completionPercent.toFixed(1)}% completed (${uniqueScannedAssets}/${targetAssets})`
     : 'Target asset total is not available for this scope yet.';
+  const contributors = Array.isArray(monitor.scan_contributors) ? monitor.scan_contributors : [];
 
   const cards = [
     {
       key: 'active-session',
-      title: 'Active Inventory Session',
-      value: joinedSession?.session_name || monitor.current_session?.session_name || 'None',
-      caption: joinedSession ? 'Joined session ready for scanning' : 'Join an active session to begin',
+      title: 'Current Session',
+      value: joinedSession ? 'Joined' : 'None',
+      caption: joinedSession
+        ? formatSessionScopePreview(joinedSession)
+        : 'Join an active session to begin',
       icon: 'fas fa-clipboard-check',
       tone: 'blue',
       percent: joinedSession ? 82 : 20
@@ -51,12 +62,21 @@ const ClerkInventoryDashboard = ({ onNavigate, userInfo, isActive = true }) => {
     },
     {
       key: 'remaining',
-      title: 'Remaining Assets to Scan',
+      title: 'Remaining Assets',
       value: joinedSession ? (targetAssets > 0 ? remainingAssets : '-') : 0,
       caption: joinedSession ? completionSummary : 'Join an active session to begin',
       icon: 'fas fa-hourglass-half',
       tone: 'orange',
       percent: joinedSession ? (targetAssets > 0 ? Math.max(20, 100 - completionPercent) : 35) : 20
+    },
+    {
+      key: 'my-scans',
+      title: 'My Scans',
+      value: Number(monitor.stats?.my_scans || 0),
+      caption: contributors.length > 0 ? `${contributors.length} clerk${contributors.length === 1 ? '' : 's'} contributing` : 'Your saved scans in this session',
+      icon: 'fas fa-user-check',
+      tone: 'blue',
+      percent: Number(monitor.stats?.my_scans || 0) > 0 ? 64 : 20
     },
     {
       key: 'discrepancies',
@@ -145,7 +165,7 @@ const ClerkInventoryDashboard = ({ onNavigate, userInfo, isActive = true }) => {
               <h3>Start Scanning</h3>
               <p>
                 {joinedSession
-                  ? `${joinedSession.session_name} is joined and ready for QR recording.`
+                  ? `${joinedSession.session_name} is joined. Assigned clerks: ${formatSessionClerkPreview(joinedSession)}.`
                   : 'Join a live session first, then open the mobile-friendly scan workspace.'}
               </p>
             </div>
@@ -161,15 +181,24 @@ const ClerkInventoryDashboard = ({ onNavigate, userInfo, isActive = true }) => {
 
           <div className="panel">
             <div className="panel-header-row">
-              <h3>Recent Notifications</h3>
-              <button type="button" className="btn-mini" onClick={() => onNavigate?.('notifications')}>
-                View All
-              </button>
+              <h3>Team Scan Contribution</h3>
+              <InventoryStatusBadge label={`${contributors.length} clerk${contributors.length === 1 ? '' : 's'}`} tone="blue" />
             </div>
-            <InventoryNotificationList
-              items={recentNotifications}
-              emptyText="No clerk notifications are available yet."
-            />
+            {contributors.length > 0 ? (
+              <div className="inventory-contributor-list">
+                {contributors.map((item) => (
+                  <div className="inventory-contributor-item" key={item.user_id || item.full_name}>
+                    <span>{item.full_name || 'Inventory Clerk'}</span>
+                    <strong>{Number(item.total_scans || 0)} scans</strong>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <InventoryNotificationList
+                items={recentNotifications}
+                emptyText="No scan contributions yet."
+              />
+            )}
           </div>
         </div>
       </div>

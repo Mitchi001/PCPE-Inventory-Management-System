@@ -3,6 +3,7 @@ import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi } from './api';
 
 const API_URL = LARAVEL_API_URLS.reports;
+const ALERTS_API_URL = LARAVEL_API_URLS.alerts;
 
 const formatNumber = (value) => Number(value || 0).toLocaleString();
 
@@ -198,8 +199,9 @@ const buildPhysicalCountExcel = ({ rows, meta, title, fundCluster, accountablePe
   `;
 };
 
-const Reports = () => {
-  const [activeTab, setActiveTab] = useState('summary');
+const Reports = ({ userType }) => {
+  const isTechnicianReport = userType === 'Technician';
+  const [activeTab, setActiveTab] = useState(isTechnicianReport ? 'maintenance_history' : 'summary');
   const [summaryData, setSummaryData] = useState(null);
   const [classificationData, setClassificationData] = useState([]);
   const [summaryError, setSummaryError] = useState('');
@@ -250,6 +252,13 @@ const Reports = () => {
   const [physicalAccountablePerson, setPhysicalAccountablePerson] = useState('');
   const [physicalLoading, setPhysicalLoading] = useState(false);
   const [physicalError, setPhysicalError] = useState('');
+  const [maintenanceRows, setMaintenanceRows] = useState([]);
+  const [maintenanceLoading, setMaintenanceLoading] = useState(false);
+  const [maintenanceError, setMaintenanceError] = useState('');
+  const [maintenanceSearch, setMaintenanceSearch] = useState('');
+  const [maintenanceDateFrom, setMaintenanceDateFrom] = useState('');
+  const [maintenanceDateTo, setMaintenanceDateTo] = useState('');
+  const [maintenanceLocation, setMaintenanceLocation] = useState('all');
 
   const fetchSummary = useCallback(() => {
     setSummaryLoading(true);
@@ -339,6 +348,24 @@ const Reports = () => {
       .finally(() => setPhysicalLoading(false));
   }, [physicalClassificationFilter, physicalFundFilter, physicalSearch, physicalYear]);
 
+  const fetchMaintenanceHistory = useCallback(() => {
+    setMaintenanceLoading(true);
+    axios
+      .get(ALERTS_API_URL, {
+        withCredentials: true,
+        params: { action: 'maintenance_logs', limit: 300 },
+      })
+      .then((res) => {
+        setMaintenanceError('');
+        setMaintenanceRows(Array.isArray(res.data?.maintenance_logs) ? res.data.maintenance_logs : []);
+      })
+      .catch((err) => {
+        setMaintenanceRows([]);
+        setMaintenanceError(err?.response?.data?.message || 'Failed to load maintenance history.');
+      })
+      .finally(() => setMaintenanceLoading(false));
+  }, []);
+
   const openDocumentModal = (row) => {
     if (!row?.accountability_document_id) return;
     setViewModalOpen(true);
@@ -379,11 +406,20 @@ const Reports = () => {
   };
 
   useEffect(() => {
+    if (isTechnicianReport) return undefined;
     const timer = window.setTimeout(() => {
       fetchSummary();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [fetchSummary]);
+  }, [fetchSummary, isTechnicianReport]);
+
+  useEffect(() => {
+    if (!isTechnicianReport) return undefined;
+    const timer = window.setTimeout(() => {
+      fetchMaintenanceHistory();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [fetchMaintenanceHistory, isTechnicianReport]);
 
   useEffect(() => {
     if (activeTab !== 'documents') return undefined;
@@ -442,6 +478,44 @@ const Reports = () => {
     () => propertyCards.slice((currentPropertyPage - 1) * propertyPageSize, (currentPropertyPage - 1) * propertyPageSize + propertyPageSize),
     [currentPropertyPage, propertyCards, propertyPageSize],
   );
+  const maintenanceHistoryRows = useMemo(() => {
+    const query = maintenanceSearch.trim().toLowerCase();
+    return maintenanceRows
+      .filter((row) => String(row.maintenance_status || '').trim().toLowerCase() === 'resolved')
+      .filter((row) => maintenanceLocation === 'all' || String(row.location_name || 'Unassigned Location') === maintenanceLocation)
+      .filter((row) => {
+        const maintainedDate = String(row.resolved_at || row.maintenance_date || '').slice(0, 10);
+        if (!maintainedDate) return false;
+        if (maintenanceDateFrom && maintainedDate < maintenanceDateFrom) return false;
+        if (maintenanceDateTo && maintainedDate > maintenanceDateTo) return false;
+        return true;
+      })
+      .filter((row) => {
+        if (!query) return true;
+        const text = [
+          row.asset_name,
+          row.property_number,
+          row.fault_type,
+          row.work_done,
+          row.technician_name,
+          row.requested_by_name,
+        ].join(' ').toLowerCase();
+        return text.includes(query);
+      })
+      .sort((a, b) => String(b.resolved_at || b.maintenance_date || '').localeCompare(String(a.resolved_at || a.maintenance_date || '')));
+  }, [maintenanceRows, maintenanceSearch, maintenanceDateFrom, maintenanceDateTo, maintenanceLocation]);
+  const maintenanceLocationOptions = useMemo(() => (
+    Array.from(new Set(
+      maintenanceRows
+        .filter((row) => String(row.maintenance_status || '').trim().toLowerCase() === 'resolved')
+        .map((row) => String(row.location_name || 'Unassigned Location').trim() || 'Unassigned Location'),
+    )).sort((a, b) => a.localeCompare(b))
+  ), [maintenanceRows]);
+  const maintenanceReportStats = useMemo(() => ({
+    completed: maintenanceHistoryRows.length,
+    totalCost: maintenanceHistoryRows.reduce((sum, row) => sum + Number(row.repair_cost || 0), 0),
+    assets: new Set(maintenanceHistoryRows.map((row) => Number(row.asset_id || 0)).filter(Boolean)).size,
+  }), [maintenanceHistoryRows]);
 
   const metrics = useMemo(() => {
     const s = summaryData || {};
@@ -498,6 +572,25 @@ const Reports = () => {
 
     if (activeTab === 'summary') {
       downloadCsv('system-summary-report.csv', ['Metric', 'Value'], metrics.map(([label, value]) => [label, value ?? 0]));
+      return;
+    }
+
+    if (activeTab === 'maintenance_history') {
+      downloadCsv(
+        'technician-maintenance-history.csv',
+        ['Asset', 'Property Number', 'Requested Date', 'Started Date', 'Resolved Date', 'Requested By', 'Issue', 'Work Done', 'Cost'],
+        maintenanceHistoryRows.map((row) => [
+          row.asset_name || '-',
+          row.property_number || '-',
+          formatDate(row.created_at),
+          formatDate(row.maintenance_date),
+          formatDate(row.resolved_at),
+          row.requested_by_name || '-',
+          row.fault_type || '-',
+          row.work_done || '-',
+          formatCurrencyPhp(row.repair_cost),
+        ]),
+      );
       return;
     }
 
@@ -603,6 +696,137 @@ const Reports = () => {
 
   const summaryTotalAssets = Number(summaryData?.total_assets_registered || 0);
   const dateRangeLabel = dateFrom || dateTo ? `${dateFrom || '...'} to ${dateTo || '...'}` : 'Date Range';
+
+  if (isTechnicianReport) {
+    return (
+      <div className="app-container report-page-v2">
+        <div className="page-header-row">
+          <div>
+            <h2 className="page-title"><i className="fas fa-chart-line"></i> Reports</h2>
+            <p className="report-subtitle">Previous maintenance work completed by your technician account</p>
+          </div>
+          <button className="btn btn-blue" onClick={() => handleExport('csv')}>
+            <i className="fas fa-file-export"></i> Export CSV
+          </button>
+        </div>
+
+        <div className="report-kpi-grid">
+          <div className="panel report-kpi-card"><p>Completed Work</p><h3>{formatNumber(maintenanceReportStats.completed)}</h3></div>
+          <div className="panel report-kpi-card"><p>Assets Maintained</p><h3>{formatNumber(maintenanceReportStats.assets)}</h3></div>
+          <div className="panel report-kpi-card"><p>Total Cost</p><h3>{formatCurrencyPhp(maintenanceReportStats.totalCost)}</h3></div>
+        </div>
+
+        <div className="panel report-doc-filter-panel report-maintenance-filter-panel">
+          <div className="search-input-icon report-doc-search">
+            <i className="fas fa-search"></i>
+            <input
+              type="text"
+              placeholder="Search asset, property no., issue, or work done..."
+              value={maintenanceSearch}
+              onChange={(e) => setMaintenanceSearch(e.target.value)}
+            />
+          </div>
+          <div className="report-maintenance-filter-group">
+            <label className="report-maintenance-location-filter">
+              <span>Location</span>
+              <select
+                className="filter-select"
+                value={maintenanceLocation}
+                onChange={(e) => setMaintenanceLocation(e.target.value)}
+              >
+                <option value="all">All Locations</option>
+                {maintenanceLocationOptions.map((location) => (
+                  <option key={location} value={location}>{location}</option>
+                ))}
+              </select>
+            </label>
+            <div className="report-maintenance-date-range">
+            <label>
+              <span>From</span>
+              <input
+                className="filter-select"
+                type="date"
+                value={maintenanceDateFrom}
+                onChange={(e) => setMaintenanceDateFrom(e.target.value)}
+              />
+            </label>
+            <label>
+              <span>To</span>
+              <input
+                className="filter-select"
+                type="date"
+                value={maintenanceDateTo}
+                onChange={(e) => setMaintenanceDateTo(e.target.value)}
+              />
+            </label>
+            </div>
+            {(maintenanceDateFrom || maintenanceDateTo || maintenanceLocation !== 'all') && (
+              <button
+                type="button"
+                className="btn-reset-light"
+                onClick={() => {
+                  setMaintenanceDateFrom('');
+                  setMaintenanceDateTo('');
+                  setMaintenanceLocation('all');
+                }}
+              >
+                Clear
+              </button>
+            )}
+            <button className="btn-reset-light" onClick={fetchMaintenanceHistory}>
+              <i className="fas fa-sync-alt"></i> Refresh
+            </button>
+          </div>
+        </div>
+
+        <div className="panel">
+          <div className="report-doc-head">
+            <h3>Previous Maintenance Report</h3>
+            <span>{maintenanceHistoryRows.length} record(s)</span>
+          </div>
+          {maintenanceError && <div className="report-error-inline">{maintenanceError}</div>}
+          <div className="table-wrapper">
+            <table className="custom-table report-doc-table">
+              <thead>
+                <tr>
+                  <th>Asset</th>
+                  <th>Property No.</th>
+                  <th>Requested Date</th>
+                  <th>Started Date</th>
+                  <th>Resolved Date</th>
+                  <th>Requested By</th>
+                  <th>Issue</th>
+                  <th>Work Done</th>
+                  <th>Cost</th>
+                </tr>
+              </thead>
+              <tbody>
+                {!maintenanceLoading && maintenanceHistoryRows.length > 0 ? maintenanceHistoryRows.map((row) => (
+                  <tr key={row.maintenance_log_id}>
+                    <td>{row.asset_name || '-'}</td>
+                    <td>{row.property_number || '-'}</td>
+                    <td>{formatDate(row.created_at)}</td>
+                    <td>{formatDate(row.maintenance_date)}</td>
+                    <td>{formatDate(row.resolved_at)}</td>
+                    <td>{row.requested_by_name || '-'}</td>
+                    <td>{row.fault_type || '-'}</td>
+                    <td>{row.work_done || '-'}</td>
+                    <td>{formatCurrencyPhp(row.repair_cost)}</td>
+                  </tr>
+                )) : (
+                  <tr>
+                    <td colSpan="8" className="text-center" style={{ padding: 24, color: '#93a0b4' }}>
+                      {maintenanceLoading ? 'Loading maintenance report...' : 'No previous maintenance records found.'}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="app-container report-page-v2">

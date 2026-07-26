@@ -445,7 +445,7 @@ const Dashboard = ({ userType, onNavigate }) => {
       <div className="custodian-panel custodian-records-panel">
         <div className="custodian-records-head">
           <h3>Recent Issuance Records</h3>
-          <button type="button" className="custodian-view-all" onClick={() => onNavigate?.('issuance')}>
+          <button type="button" className="custodian-view-all" onClick={() => onNavigate?.('issuance', { tab: 'issued' })}>
             View all <i className="fas fa-arrow-right"></i>
           </button>
         </div>

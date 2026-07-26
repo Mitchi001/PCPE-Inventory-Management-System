@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS } from './api';
-import { formatDate, InventoryStatusBadge } from './inventoryPanels/InventoryPanelShared';
+import { formatDate, InventoryEmptyState, InventoryStatusBadge } from './inventoryPanels/InventoryPanelShared';
 
 const defaultForm = {
   session_name: '',
   scope_type: 'office',
   scope_department_id: '',
   scope_office_ids: [],
-  assigned_clerk_user_id: '',
+  assigned_clerk_user_ids: [],
   remarks: '',
 };
 
@@ -40,6 +40,160 @@ const groupOfficesByDepartment = (offices) => {
     });
 };
 
+const statusFilters = [
+  { value: 'all', label: 'All Statuses' },
+  { value: 'planned', label: 'Planned' },
+  { value: 'ongoing', label: 'Ongoing' },
+  { value: 'completed', label: 'Completed' },
+];
+
+const scopeFilters = [
+  { value: 'all', label: 'All Scopes' },
+  { value: 'office', label: 'Office' },
+  { value: 'department', label: 'Department' },
+];
+
+const normalize = (value) => String(value || '').trim().toLowerCase();
+
+const getSessionStatusKey = (session) => {
+  const statusId = Number(session?.status_id || 0);
+  if (statusId === 13) return 'ongoing';
+  if (statusId === 14) return 'completed';
+  return 'planned';
+};
+
+const getProgressLabel = (session) => {
+  const targetAssets = Number(session?.target_assets || 0);
+  const uniqueScanned = Number(session?.unique_scanned_assets || 0);
+  const percent = Number(session?.completion_percent || 0);
+
+  if (targetAssets <= 0) {
+    return `${Number(session?.total_scanned || 0)} scans`;
+  }
+
+  return `${uniqueScanned}/${targetAssets} counted (${percent}%)`;
+};
+
+const buildStatusDetail = (session) => {
+  const status = session?.status_label || 'Planned';
+  const progress = getProgressLabel(session);
+  const pending = Number(session?.pending_validation || 0);
+
+  if (pending > 0) {
+    return `${status} - ${progress}, ${pending} pending review`;
+  }
+
+  return `${status} - ${progress}`;
+};
+
+const getSessionScopeDetails = (session) => {
+  const fallbackLabel = session?.scope_label || '-';
+  const scopeType = String(session?.scope_type || '').trim();
+  const labelPrefix = scopeType
+    ? `${scopeType.charAt(0).toUpperCase()}${scopeType.slice(1).toLowerCase()}`
+    : 'Scope';
+
+  if (normalize(scopeType) !== 'office') {
+    return {
+      prefix: labelPrefix,
+      visible: [String(session?.scope_value || fallbackLabel).replace(/^Department:\s*/i, '').replace(/^Office:\s*/i, '')],
+      hidden: [],
+      fallbackLabel,
+    };
+  }
+
+  let scopeMeta = null;
+  try {
+    scopeMeta = JSON.parse(String(session?.scope_meta || ''));
+  } catch {
+    scopeMeta = null;
+  }
+
+  const officeNames = Array.isArray(scopeMeta?.offices)
+    ? scopeMeta.offices.map((office) => office.office_name).filter(Boolean)
+    : [];
+
+  if (officeNames.length === 0) {
+    return {
+      prefix: labelPrefix,
+      visible: [String(session?.scope_value || fallbackLabel).replace(/^Office:\s*/i, '')],
+      hidden: [],
+      fallbackLabel,
+    };
+  }
+
+  return {
+    prefix: labelPrefix,
+    visible: officeNames.slice(0, 2),
+    hidden: officeNames.slice(2),
+    fallbackLabel,
+  };
+};
+
+const SessionScopeDisclosure = ({ session, expanded, onToggle }) => {
+  const scope = getSessionScopeDetails(session);
+  const hasHidden = scope.hidden.length > 0;
+  const offices = expanded ? [...scope.visible, ...scope.hidden] : scope.visible;
+
+  if (!hasHidden && offices.length <= 1) {
+    return <span>{scope.fallbackLabel}</span>;
+  }
+
+  return (
+    <span className="inventory-session-scope-disclosure">
+      <span>
+        {scope.prefix}: {offices.join(', ')}
+      </span>
+      {hasHidden ? (
+        <button type="button" onClick={onToggle}>
+          {expanded ? 'show less' : `+${scope.hidden.length} more`}
+        </button>
+      ) : null}
+    </span>
+  );
+};
+
+const getSessionClerkNames = (session) => {
+  const groupedNames = String(session?.assigned_clerk_names || '')
+    .split('||')
+    .map((name) => name.trim())
+    .filter(Boolean);
+
+  if (groupedNames.length > 0) {
+    return groupedNames;
+  }
+
+  return session?.assigned_clerk_name ? [session.assigned_clerk_name] : [];
+};
+
+const formatClerkPreview = (session) => {
+  const names = getSessionClerkNames(session);
+  if (names.length === 0) return '-';
+  if (names.length === 1) return names[0];
+  return `${names[0]}, +${names.length - 1} more`;
+};
+
+const SessionClerkDisclosure = ({ session, expanded, onToggle }) => {
+  const names = getSessionClerkNames(session);
+  const hasHidden = names.length > 1;
+  const visibleNames = expanded ? names : names.slice(0, 1);
+
+  if (names.length === 0) {
+    return <span>-</span>;
+  }
+
+  return (
+    <span className="inventory-session-scope-disclosure">
+      <span>{visibleNames.join(', ')}</span>
+      {hasHidden ? (
+        <button type="button" onClick={onToggle}>
+          {expanded ? 'show less' : `+${names.length - 1} more`}
+        </button>
+      ) : null}
+    </span>
+  );
+};
+
 export const InventorySessions = () => {
   const [sessions, setSessions] = useState([]);
   const [currentSession, setCurrentSession] = useState(null);
@@ -53,6 +207,11 @@ export const InventorySessions = () => {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [selectedSessionId, setSelectedSessionId] = useState(0);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [scopeFilter, setScopeFilter] = useState('all');
+  const [expandedScopeDetails, setExpandedScopeDetails] = useState(false);
+  const [expandedClerkDetails, setExpandedClerkDetails] = useState(false);
 
   const officeGroups = groupOfficesByDepartment(offices);
   const selectedDepartment =
@@ -62,6 +221,48 @@ export const InventorySessions = () => {
     () => sessions.find((item) => Number(item.inventory_count_session_id) === Number(selectedSessionId)) || null,
     [selectedSessionId, sessions]
   );
+  const sessionSummary = useMemo(() => {
+    const summary = sessions.reduce(
+      (acc, session) => {
+        acc.total += 1;
+        acc[getSessionStatusKey(session)] += 1;
+        acc.scanned += Number(session.unique_scanned_assets || 0);
+        acc.target += Number(session.target_assets || 0);
+        acc.discrepancies += Number(session.discrepancy_count || 0);
+        acc.pending += Number(session.pending_validation || 0);
+        return acc;
+      },
+      { total: 0, planned: 0, ongoing: 0, completed: 0, scanned: 0, target: 0, discrepancies: 0, pending: 0 },
+    );
+
+    summary.completion = summary.target > 0 ? Math.round(Math.min(100, (summary.scanned / summary.target) * 100)) : 0;
+    summary.remaining = Math.max(0, summary.target - summary.scanned);
+    return summary;
+  }, [sessions]);
+  const filteredSessions = useMemo(() => {
+    const query = normalize(searchTerm);
+
+    return sessions.filter((session) => {
+      const matchesSearch = !query || [
+        session.session_name,
+        session.scope_label,
+        session.assigned_clerk_names,
+        session.assigned_clerk_name,
+        session.status_label,
+      ].some((value) => normalize(value).includes(query));
+      const matchesStatus = statusFilter === 'all' || getSessionStatusKey(session) === statusFilter;
+      const matchesScope = scopeFilter === 'all' || normalize(session.scope_type) === scopeFilter;
+
+      return matchesSearch && matchesStatus && matchesScope;
+    });
+  }, [scopeFilter, searchTerm, sessions, statusFilter]);
+  const selectedScopeEstimate = useMemo(() => {
+    if (form.scope_type === 'department') {
+      return Number(selectedDepartment?.asset_count || 0);
+    }
+
+    return selectedOffices.reduce((total, office) => total + Number(office.asset_count || 0), 0);
+  }, [form.scope_type, selectedDepartment, selectedOffices]);
 
   const fetchSessions = useCallback(async () => {
     setLoading(true);
@@ -99,6 +300,11 @@ export const InventorySessions = () => {
       setSelectedSessionId(0);
     }
   }, [selectedSessionId, sessions]);
+
+  useEffect(() => {
+    setExpandedScopeDetails(false);
+    setExpandedClerkDetails(false);
+  }, [selectedSessionId]);
 
   useEffect(() => {
     if (!showCreateForm) {
@@ -146,6 +352,11 @@ export const InventorySessions = () => {
       return;
     }
 
+    if (form.assigned_clerk_user_ids.length === 0) {
+      setError('Please assign at least one Clerk Inventory user.');
+      return;
+    }
+
     await submitAction(
       {
         action: 'create',
@@ -153,7 +364,7 @@ export const InventorySessions = () => {
         scope_type: form.scope_type,
         scope_department_id: form.scope_type === 'department' ? Number(form.scope_department_id) : null,
         scope_office_ids: form.scope_type === 'office' ? form.scope_office_ids.map((value) => Number(value)) : [],
-        assigned_clerk_user_id: form.assigned_clerk_user_id ? Number(form.assigned_clerk_user_id) : null,
+        assigned_clerk_user_ids: form.assigned_clerk_user_ids.map((value) => Number(value)),
         remarks: form.remarks,
       },
       'Inventory session created successfully.',
@@ -199,8 +410,65 @@ export const InventorySessions = () => {
     setError('');
   };
 
+  const toggleClerkSelection = (userId) => {
+    const nextUserId = String(userId);
+
+    setForm((prev) => {
+      const alreadySelected = prev.assigned_clerk_user_ids.includes(nextUserId);
+      return {
+        ...prev,
+        assigned_clerk_user_ids: alreadySelected
+          ? prev.assigned_clerk_user_ids.filter((value) => value !== nextUserId)
+          : [...prev.assigned_clerk_user_ids, nextUserId],
+      };
+    });
+    setError('');
+  };
+
   const handleViewSession = (sessionId) => {
     setSelectedSessionId((prev) => (Number(prev) === Number(sessionId) ? 0 : Number(sessionId)));
+  };
+
+  const handleExportSessions = () => {
+    const rows = filteredSessions.map((session) => ({
+      Session: session.session_name || '',
+      Scope: session.scope_label || '',
+      Status: session.status_label || '',
+      Progress: getProgressLabel(session),
+      Clerks: getSessionClerkNames(session).join('; '),
+      Scanned: Number(session.total_scanned || 0),
+      Discrepancies: Number(session.discrepancy_count || 0),
+      PendingReview: Number(session.pending_validation || 0),
+      Started: formatDate(session.started_at),
+      Ended: formatDate(session.ended_at),
+    }));
+    const headers = Object.keys(rows[0] || {
+      Session: '',
+      Scope: '',
+      Status: '',
+      Progress: '',
+      Clerks: '',
+      Scanned: '',
+      Discrepancies: '',
+      PendingReview: '',
+      Started: '',
+      Ended: '',
+    });
+    const csv = [
+      headers.join(','),
+      ...rows.map((row) =>
+        headers
+          .map((header) => `"${String(row[header] ?? '').replace(/"/g, '""')}"`)
+          .join(','),
+      ),
+    ].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `inventory-sessions-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -234,6 +502,15 @@ export const InventorySessions = () => {
             <div className="inventory-sessions-actions">
               <button
                 type="button"
+                className="btn-mini"
+                onClick={handleExportSessions}
+                disabled={loading || filteredSessions.length === 0}
+                title="Export visible sessions"
+              >
+                <i className="fas fa-file-export"></i> Export CSV
+              </button>
+              <button
+                type="button"
                 className={`btn-mini ${showCreateForm ? '' : 'btn-mini-green'}`}
                 onClick={() => setShowCreateForm((prev) => !prev)}
                 disabled={saving}
@@ -241,20 +518,60 @@ export const InventorySessions = () => {
                 <i className={`fas ${showCreateForm ? 'fa-times' : 'fa-plus-circle'}`}></i> {showCreateForm ? 'Hide Form' : 'Create Session'}
               </button>
               <button type="button" className="btn-mini" onClick={fetchSessions} disabled={loading}>
-                Refresh
+                <i className="fas fa-sync-alt"></i> Refresh
               </button>
             </div>
           </div>
 
-          {currentSession ? (
-            <div className="admin-monitor-list inventory-sessions-active">
-              <div className="admin-monitor-item"><span>Active Session</span><strong>{currentSession.session_name}</strong></div>
-              <div className="admin-monitor-item"><span>Scope</span><strong>{currentSession.scope_label || '-'}</strong></div>
-              <div className="admin-monitor-item"><span>Clerk</span><strong>{currentSession.assigned_clerk_name || '-'}</strong></div>
+          <div className="inventory-sessions-summary-grid">
+            <div className="inventory-sessions-summary-card">
+              <span>Total Sessions</span>
+              <strong>{sessionSummary.total}</strong>
             </div>
-          ) : (
-            <p className="faculty-empty inventory-sessions-empty">No active inventory session.</p>
-          )}
+            <div className="inventory-sessions-summary-card">
+              <span>Planned</span>
+              <strong>{sessionSummary.planned}</strong>
+            </div>
+            <div className="inventory-sessions-summary-card">
+              <span>Ongoing</span>
+              <strong>{sessionSummary.ongoing}</strong>
+            </div>
+            <div className="inventory-sessions-summary-card">
+              <span>Completed</span>
+              <strong>{sessionSummary.completed}</strong>
+            </div>
+            <div className="inventory-sessions-summary-card wide">
+              <span>Counted Assets</span>
+              <strong>{sessionSummary.target > 0 ? `${sessionSummary.scanned}/${sessionSummary.target}` : sessionSummary.scanned}</strong>
+              <div className="inventory-progress-track" aria-label={`${sessionSummary.completion}% counted`}>
+                <span style={{ width: `${sessionSummary.completion}%` }}></span>
+              </div>
+            </div>
+          </div>
+
+          <div className="admin-monitor-list inventory-sessions-active">
+            <div className="admin-monitor-item"><span>Current Progress</span><strong>{currentSession ? getProgressLabel(currentSession) : 'No active session'}</strong></div>
+            <div className="admin-monitor-item"><span>Remaining Assets</span><strong>{currentSession ? Number(currentSession.remaining_assets || 0) : sessionSummary.remaining}</strong></div>
+            <div className="admin-monitor-item"><span>Pending Review</span><strong>{currentSession ? Number(currentSession.pending_validation || 0) : sessionSummary.pending}</strong></div>
+          </div>
+
+          <div className="inventory-sessions-toolbar">
+            <label className="inventory-sessions-search">
+              <i className="fas fa-search"></i>
+              <input
+                type="search"
+                value={searchTerm}
+                onChange={(event) => setSearchTerm(event.target.value)}
+                placeholder="Search session, scope, or clerk"
+              />
+            </label>
+            <select className="form-control" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+              {statusFilters.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+            </select>
+            <select className="form-control" value={scopeFilter} onChange={(event) => setScopeFilter(event.target.value)}>
+              {scopeFilters.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+            </select>
+          </div>
 
           <div className="inventory-sessions-table-wrap">
             <table className="custom-table">
@@ -263,25 +580,43 @@ export const InventorySessions = () => {
                   <th>Session</th>
                   <th>Scope</th>
                   <th>Status</th>
-                  <th>Clerk</th>
+                  <th>Progress</th>
+                  <th>Clerks</th>
                   <th>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan="5" style={{ textAlign: 'center', padding: '20px' }}>Loading sessions...</td>
+                    <td colSpan="6" style={{ textAlign: 'center', padding: '20px' }}>Loading sessions...</td>
                   </tr>
-                ) : sessions.length > 0 ? (
-                  sessions.map((session) => (
+                ) : filteredSessions.length > 0 ? (
+                  filteredSessions.map((session) => (
                     <tr
                       key={session.inventory_count_session_id}
                       className={Number(selectedSessionId) === Number(session.inventory_count_session_id) ? 'inventory-session-row is-selected' : 'inventory-session-row'}
                     >
-                      <td>{session.session_name}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="inventory-session-link"
+                          onClick={() => handleViewSession(session.inventory_count_session_id)}
+                        >
+                          {session.session_name}
+                        </button>
+                        <span className="inventory-session-row-meta">{buildStatusDetail(session)}</span>
+                      </td>
                       <td>{session.scope_label || '-'}</td>
                       <td><InventoryStatusBadge label={session.status_label || '-'} /></td>
-                      <td>{session.assigned_clerk_name || '-'}</td>
+                      <td>
+                        <div className="inventory-session-progress-cell">
+                          <strong>{getProgressLabel(session)}</strong>
+                          <div className="inventory-progress-track">
+                            <span style={{ width: `${Number(session.completion_percent || 0)}%` }}></span>
+                          </div>
+                        </div>
+                      </td>
+                      <td>{formatClerkPreview(session)}</td>
                       <td>
                         <div className="action-buttons">
                           {Number(session.status_id) !== 13 && Number(session.status_id) !== 14 && (
@@ -292,6 +627,7 @@ export const InventorySessions = () => {
                               onClick={() => handleSessionAction('start', session.inventory_count_session_id)}
                             >
                               <i className="fas fa-play"></i>
+                              <span className="sr-only">Start</span>
                             </button>
                           )}
                           {Number(session.status_id) === 13 && (
@@ -302,25 +638,31 @@ export const InventorySessions = () => {
                               onClick={() => handleSessionAction('close', session.inventory_count_session_id)}
                             >
                               <i className="fas fa-stop"></i>
+                              <span className="sr-only">Close</span>
                             </button>
                           )}
-                          {Number(session.status_id) === 14 && (
-                            <button
-                              type="button"
-                              className={`btn-icon btn-edit ${Number(selectedSessionId) === Number(session.inventory_count_session_id) ? 'active' : ''}`}
-                              title={Number(selectedSessionId) === Number(session.inventory_count_session_id) ? 'Hide session preview' : 'View session'}
-                              onClick={() => handleViewSession(session.inventory_count_session_id)}
-                            >
-                              <i className="fas fa-eye"></i>
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            className={`btn-icon btn-edit ${Number(selectedSessionId) === Number(session.inventory_count_session_id) ? 'active' : ''}`}
+                            title={Number(selectedSessionId) === Number(session.inventory_count_session_id) ? 'Hide session details' : 'View session details'}
+                            onClick={() => handleViewSession(session.inventory_count_session_id)}
+                          >
+                            <i className="fas fa-eye"></i>
+                            <span className="sr-only">View</span>
+                          </button>
                         </div>
                       </td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="5" style={{ textAlign: 'center', padding: '20px' }}>No sessions yet.</td>
+                    <td colSpan="6">
+                      <InventoryEmptyState
+                        icon="fas fa-clipboard-list"
+                        title={sessions.length > 0 ? 'No sessions match the filters' : 'No sessions yet'}
+                        description={sessions.length > 0 ? 'Try a different search, status, or scope filter.' : 'Create the first physical count session to assign a clerk and define the inventory scope.'}
+                      />
+                    </td>
                   </tr>
                 )}
               </tbody>
@@ -332,8 +674,8 @@ export const InventorySessions = () => {
           <aside className="panel inventory-review-summary-panel inventory-session-preview-panel">
             <div className="inventory-session-preview-head">
               <div>
-                <span className="inventory-preview-eyebrow">Session Preview</span>
-                <h3>Viewing Completed Session</h3>
+                <span className="inventory-preview-eyebrow">Session Details</span>
+                <h3>{selectedSession.status_label || 'Inventory Session'}</h3>
               </div>
               <button
                 type="button"
@@ -348,16 +690,38 @@ export const InventorySessions = () => {
             <div className="inventory-session-preview-card">
               <InventoryStatusBadge label={selectedSession.status_label || 'Completed'} />
               <h2 className="inventory-review-title">{selectedSession.session_name}</h2>
-              <p className="inventory-review-subtitle">{selectedSession.scope_label || 'Campus-wide review scope'}</p>
+              <p className="inventory-review-subtitle">
+                <SessionScopeDisclosure
+                  session={selectedSession}
+                  expanded={expandedScopeDetails}
+                  onToggle={() => setExpandedScopeDetails((prev) => !prev)}
+                />
+              </p>
 
               <div className="inventory-review-metrics">
-                <span>Clerk: <strong>{selectedSession.assigned_clerk_name || '-'}</strong></span>
+                <span>
+                  Clerks: <strong>
+                    <SessionClerkDisclosure
+                      session={selectedSession}
+                      expanded={expandedClerkDetails}
+                      onToggle={() => setExpandedClerkDetails((prev) => !prev)}
+                    />
+                  </strong>
+                </span>
                 <span>Review Role: <strong>Property Custodian</strong></span>
               </div>
 
               <div className="inventory-session-preview-stats">
                 <div className="inventory-session-preview-stat">
-                  <span>Total Scanned</span>
+                  <span>Progress</span>
+                  <strong>{Number(selectedSession.completion_percent || 0)}%</strong>
+                </div>
+                <div className="inventory-session-preview-stat">
+                  <span>Counted Assets</span>
+                  <strong>{Number(selectedSession.unique_scanned_assets || 0)}/{Number(selectedSession.target_assets || 0)}</strong>
+                </div>
+                <div className="inventory-session-preview-stat">
+                  <span>Total Scans</span>
                   <strong>{Number(selectedSession.total_scanned || 0)}</strong>
                 </div>
                 <div className="inventory-session-preview-stat">
@@ -365,23 +729,79 @@ export const InventorySessions = () => {
                   <strong>{Number(selectedSession.discrepancy_count || 0)}</strong>
                 </div>
               </div>
+
+              <div className="inventory-progress-track inventory-session-preview-progress">
+                <span style={{ width: `${Number(selectedSession.completion_percent || 0)}%` }}></span>
+              </div>
             </div>
 
             <div className="inventory-session-preview-section">
               <h3>Session Details</h3>
               <dl className="inventory-detail-list inventory-session-preview-detail-list">
                 <div><dt>Status</dt><dd>{selectedSession.status_label || '-'}</dd></div>
-                <div><dt>Scope</dt><dd>{selectedSession.scope_label || '-'}</dd></div>
-                <div><dt>Clerk</dt><dd>{selectedSession.assigned_clerk_name || '-'}</dd></div>
+                <div>
+                  <dt>Scope</dt>
+                  <dd>
+                    <SessionScopeDisclosure
+                      session={selectedSession}
+                      expanded={expandedScopeDetails}
+                      onToggle={() => setExpandedScopeDetails((prev) => !prev)}
+                    />
+                  </dd>
+                </div>
+                <div>
+                  <dt>Clerks</dt>
+                  <dd>
+                    <SessionClerkDisclosure
+                      session={selectedSession}
+                      expanded={expandedClerkDetails}
+                      onToggle={() => setExpandedClerkDetails((prev) => !prev)}
+                    />
+                  </dd>
+                </div>
+                <div><dt>Remaining Assets</dt><dd>{Number(selectedSession.remaining_assets || 0)}</dd></div>
+                <div><dt>Pending Review</dt><dd>{Number(selectedSession.pending_validation || 0)}</dd></div>
+                <div><dt>Duplicate Scans</dt><dd>{Number(selectedSession.duplicates || 0)}</dd></div>
                 <div><dt>Start Date</dt><dd>{formatDate(selectedSession.started_at)}</dd></div>
                 <div><dt>End Date</dt><dd>{formatDate(selectedSession.ended_at)}</dd></div>
                 <div><dt>Review Role</dt><dd>Property Custodian</dd></div>
               </dl>
             </div>
 
+            <div className="inventory-session-preview-section">
+              <h3>Workflow</h3>
+              <div className="inventory-session-timeline">
+                <div className="inventory-session-timeline-item is-done">
+                  <span></span>
+                  <div><strong>Created</strong><small>Session prepared for physical count.</small></div>
+                </div>
+                <div className={`inventory-session-timeline-item ${Number(selectedSession.status_id) >= 13 ? 'is-done' : ''}`}>
+                  <span></span>
+                  <div><strong>Started</strong><small>{selectedSession.started_at ? formatDate(selectedSession.started_at) : 'Waiting for custodian start.'}</small></div>
+                </div>
+                <div className={`inventory-session-timeline-item ${Number(selectedSession.status_id) >= 14 ? 'is-done' : ''}`}>
+                  <span></span>
+                  <div><strong>Closed</strong><small>{selectedSession.ended_at ? formatDate(selectedSession.ended_at) : 'Close after clerk count and review.'}</small></div>
+                </div>
+              </div>
+            </div>
+
             <div className="inventory-session-preview-section inventory-session-preview-remarks">
               <h3>Remarks</h3>
               <p>{selectedSession.remarks || 'No session remarks available.'}</p>
+            </div>
+
+            <div className="inventory-session-preview-actions">
+              {Number(selectedSession.status_id) !== 13 && Number(selectedSession.status_id) !== 14 ? (
+                <button type="button" className="btn btn-green" onClick={() => handleSessionAction('start', selectedSession.inventory_count_session_id)} disabled={saving}>
+                  <i className="fas fa-play"></i> Start Session
+                </button>
+              ) : null}
+              {Number(selectedSession.status_id) === 13 ? (
+                <button type="button" className="btn btn-red" onClick={() => handleSessionAction('close', selectedSession.inventory_count_session_id)} disabled={saving}>
+                  <i className="fas fa-stop"></i> Close Session
+                </button>
+              ) : null}
             </div>
           </aside>
         ) : null}
@@ -452,7 +872,7 @@ export const InventorySessions = () => {
                     </select>
                     <small style={{ display: 'block', marginTop: '8px', color: '#64748b' }}>
                       {selectedDepartment
-                        ? `This session will cover all offices under ${selectedDepartment.department_name}.`
+                        ? `This session will cover all offices under ${selectedDepartment.department_name}, about ${selectedScopeEstimate} asset${selectedScopeEstimate === 1 ? '' : 's'}.`
                         : 'Selecting a department includes its offices automatically.'}
                     </small>
                   </>
@@ -500,7 +920,7 @@ export const InventorySessions = () => {
                 {form.scope_type === 'office' && (
                   <small style={{ display: 'block', marginTop: '8px', color: '#64748b' }}>
                     {selectedOffices.length > 0
-                      ? `${selectedOffices.length} office${selectedOffices.length > 1 ? 's' : ''} selected.`
+                      ? `${selectedOffices.length} office${selectedOffices.length > 1 ? 's' : ''} selected with about ${selectedScopeEstimate} asset${selectedScopeEstimate === 1 ? '' : 's'} in scope.`
                       : 'Select one or more offices, including independent offices if needed.'}
                   </small>
                 )}
@@ -508,18 +928,45 @@ export const InventorySessions = () => {
 
               <div className="inventory-sessions-form-staff">
                 <div className="form-group">
-                  <label>Assigned Clerk</label>
-                  <select
-                    className="form-control"
-                    value={form.assigned_clerk_user_id}
-                    onChange={(event) => setForm((prev) => ({ ...prev, assigned_clerk_user_id: event.target.value }))}
-                  >
-                    <option value="">Select Clerk Inventory</option>
-                    {clerks.map((user) => (
-                      <option key={user.user_id} value={user.user_id}>{user.full_name}</option>
-                    ))}
-                  </select>
+                  <label>Assigned Clerks</label>
+                  <div className="inventory-clerk-picker">
+                    {clerks.length > 0 ? clerks.map((user) => {
+                      const userId = String(user.user_id);
+                      const checked = form.assigned_clerk_user_ids.includes(userId);
+
+                      return (
+                        <label key={user.user_id} className="inventory-scope-option">
+                          <input
+                            className="inventory-scope-checkbox"
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleClerkSelection(user.user_id)}
+                          />
+                          <span className="inventory-scope-option-text">{user.full_name}</span>
+                        </label>
+                      );
+                    }) : (
+                      <div style={{ color: '#64748b' }}>No Clerk Inventory users are available yet.</div>
+                    )}
+                  </div>
+                  <small style={{ display: 'block', marginTop: '8px', color: '#64748b' }}>
+                    {form.assigned_clerk_user_ids.length > 0
+                      ? `${form.assigned_clerk_user_ids.length} clerk${form.assigned_clerk_user_ids.length === 1 ? '' : 's'} assigned.`
+                      : 'Select one or more clerks who can join and scan this session.'}
+                  </small>
                 </div>
+              </div>
+
+              <div className="inventory-session-create-preview">
+                <span>Estimated Assets</span>
+                <strong>{selectedScopeEstimate}</strong>
+                <small>
+                  {form.scope_type === 'department' && selectedDepartment
+                    ? selectedDepartment.department_name
+                    : selectedOffices.length > 0
+                      ? `${selectedOffices.length} selected office${selectedOffices.length === 1 ? '' : 's'}`
+                      : 'Select a scope to preview coverage.'}
+                </small>
               </div>
 
               <div className="form-group inventory-sessions-form-remarks">

@@ -43,6 +43,74 @@ export const getConditionLabel = (record = {}) =>
   || record.recorded_condition_label
   || '-';
 
+export const normalizeInventoryText = (value) => String(value || '').trim().toLowerCase();
+
+export const getSessionScopeParts = (session = {}) => {
+  const fallbackLabel = session.scope_label || '-';
+  const scopeType = String(session.scope_type || '').trim();
+  const prefix = scopeType
+    ? `${scopeType.charAt(0).toUpperCase()}${scopeType.slice(1).toLowerCase()}`
+    : 'Scope';
+
+  if (normalizeInventoryText(scopeType) !== 'office') {
+    return {
+      prefix,
+      names: [String(session.scope_value || fallbackLabel).replace(/^Department:\s*/i, '').replace(/^Office:\s*/i, '')],
+      fallbackLabel
+    };
+  }
+
+  let scopeMeta = null;
+  try {
+    scopeMeta = JSON.parse(String(session.scope_meta || ''));
+  } catch {
+    scopeMeta = null;
+  }
+
+  const names = Array.isArray(scopeMeta?.offices)
+    ? scopeMeta.offices.map((office) => office.office_name).filter(Boolean)
+    : [];
+
+  return {
+    prefix,
+    names: names.length > 0
+      ? names
+      : [String(session.scope_value || fallbackLabel).replace(/^Office:\s*/i, '')],
+    fallbackLabel
+  };
+};
+
+export const formatSessionScopePreview = (session = {}, visibleCount = 2) => {
+  const scope = getSessionScopeParts(session);
+  const visible = scope.names.slice(0, visibleCount);
+  const hiddenCount = Math.max(0, scope.names.length - visible.length);
+
+  if (scope.names.length <= 1) {
+    return scope.fallbackLabel;
+  }
+
+  return `${scope.prefix}: ${visible.join(', ')}${hiddenCount > 0 ? `, +${hiddenCount} more` : ''}`;
+};
+
+export const getSessionClerkNames = (session = {}) => {
+  const groupedNames = String(session.assigned_clerk_names || '')
+    .split('||')
+    .map((name) => name.trim())
+    .filter(Boolean);
+
+  if (groupedNames.length > 0) return groupedNames;
+  return session.assigned_clerk_name ? [session.assigned_clerk_name] : [];
+};
+
+export const formatSessionClerkPreview = (session = {}, visibleCount = 1) => {
+  const names = getSessionClerkNames(session);
+  if (names.length === 0) return '-';
+
+  const visible = names.slice(0, visibleCount);
+  const hiddenCount = Math.max(0, names.length - visible.length);
+  return `${visible.join(', ')}${hiddenCount > 0 ? `, +${hiddenCount} more` : ''}`;
+};
+
 export const getDiscrepancyType = (record = {}) => {
   if (!record || record.asset_id === null || String(record.scan_status_label || '').toLowerCase().includes('unregistered')) {
     return 'Missing / Unregistered';
@@ -304,6 +372,7 @@ export const useInventoryMonitor = ({ userInfo = null, enabled = true, refreshMs
       pending_validation: 0,
       disposal_candidates: 0
     },
+    scan_contributors: [],
     latest_scans: [],
     discrepancies: []
   });
@@ -336,6 +405,7 @@ export const useInventoryMonitor = ({ userInfo = null, enabled = true, refreshMs
           pending_validation: 0,
           disposal_candidates: 0
         },
+        scan_contributors: Array.isArray(response.data?.scan_contributors) ? response.data.scan_contributors : [],
         latest_scans: Array.isArray(response.data?.latest_scans) ? response.data.latest_scans : [],
         discrepancies: Array.isArray(response.data?.discrepancies) ? response.data.discrepancies : []
       });
@@ -354,6 +424,7 @@ export const useInventoryMonitor = ({ userInfo = null, enabled = true, refreshMs
           pending_validation: 0,
           disposal_candidates: 0
         },
+        scan_contributors: [],
         latest_scans: [],
         discrepancies: []
       });

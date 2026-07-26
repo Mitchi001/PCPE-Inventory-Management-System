@@ -6,7 +6,7 @@ import {
   InventoryToast,
   usePanelToast
 } from './inventoryPanels/InventoryPanelShared';
-import { useInventorySessionsData } from './inventoryPanels/inventoryRoleData';
+import { formatSessionClerkPreview, formatSessionScopePreview, useInventorySessionsData } from './inventoryPanels/inventoryRoleData';
 
 const ClerkInventorySessions = ({ onNavigate, userInfo, isActive = true }) => {
   const {
@@ -95,7 +95,9 @@ const ClerkInventorySessions = ({ onNavigate, userInfo, isActive = true }) => {
           </div>
           <div className="inventory-detail-list" style={{ marginTop: '12px' }}>
             <div><dt>Session</dt><dd>{currentSession.session_name}</dd></div>
-            <div><dt>Scope</dt><dd>{currentSession.scope_label || '-'}</dd></div>
+            <div><dt>Scope</dt><dd>{formatSessionScopePreview(currentSession)}</dd></div>
+            <div><dt>Clerks</dt><dd>{formatSessionClerkPreview(currentSession)}</dd></div>
+            <div><dt>Progress</dt><dd>{Number(currentSession.unique_scanned_assets || 0)}/{Number(currentSession.target_assets || 0)} counted</dd></div>
             <div><dt>Started</dt><dd>{formatDate(currentSession.started_at)}</dd></div>
             <div><dt>Discrepancies</dt><dd>{Number(currentSession.discrepancy_count || 0)}</dd></div>
           </div>
@@ -135,10 +137,11 @@ const ClerkInventorySessions = ({ onNavigate, userInfo, isActive = true }) => {
 
                   <dl className="inventory-detail-list">
                     <div><dt>Year</dt><dd>{String(session.session_name || '').match(/\d{4}/)?.[0] || '-'}</dd></div>
-                    <div><dt>Scope</dt><dd>{session.scope_label || '-'}</dd></div>
+                    <div><dt>Scope</dt><dd>{formatSessionScopePreview(session)}</dd></div>
+                    <div><dt>Clerks</dt><dd>{formatSessionClerkPreview(session)}</dd></div>
                     <div><dt>Start Date</dt><dd>{formatDate(session.started_at)}</dd></div>
                     <div><dt>Status</dt><dd>{session.status_label || '-'}</dd></div>
-                    <div><dt>Total Scanned</dt><dd>{Number(session.total_scanned || 0)}</dd></div>
+                    <div><dt>Progress</dt><dd>{Number(session.unique_scanned_assets || 0)}/{Number(session.target_assets || 0)} counted</dd></div>
                     <div><dt>Discrepancies</dt><dd>{Number(session.discrepancy_count || 0)}</dd></div>
                   </dl>
 

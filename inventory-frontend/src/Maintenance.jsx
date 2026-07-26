@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
+import { Scanner, useDevices } from '@yudiel/react-qr-scanner';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
 const API_URL = LARAVEL_API_URLS.alerts;
@@ -29,6 +30,12 @@ const toDateKey = (value) => {
   return `${yyyy}-${mm}-${dd}`;
 };
 
+const notifyMaintenanceChanged = (updatedLog = null) => {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('maintenance:changed', { detail: updatedLog }));
+  }
+};
+
 const getLocalDateInputValue = () => {
   const now = new Date();
   const yyyy = now.getFullYear();
@@ -42,6 +49,7 @@ const inferType = (rawType = '') => {
   if (value.includes('transfer')) return 'transfer';
   if (value.includes('return')) return 'return';
   if (value.includes('prevent')) return 'preventive';
+  if (value.includes('check')) return 'checkup';
   if (value.includes('inspect')) return 'inspection';
   if (value.includes('upgrade')) return 'upgrade';
   return 'repair';
@@ -61,6 +69,7 @@ const prettyType = {
   repair: 'Repair',
   return: 'Return',
   transfer: 'Transfer',
+  checkup: 'Checkup',
   preventive: 'Preventive',
   inspection: 'Inspection',
   upgrade: 'Upgrade'
@@ -81,13 +90,15 @@ const technicianSpecializationLabel = (value) => {
   return 'Unassigned';
 };
 
-const Maintenance = ({ userType }) => {
+const Maintenance = ({ userType, scanLaunchKey = 0, scannerOnly = false, onScannerClose }) => {
   const canManage = userType === 'Admin' || userType === 'Property Custodian';
   const canRequest = userType === 'End User';
   const canLogTechnicianMaintenance = userType === 'Technician';
   const canCreateMaintenance = canRequest || canLogTechnicianMaintenance;
-  const canWorkAssignedMaintenance = canManage || userType === 'Technician';
+  const canWorkAssignedMaintenance = userType === 'Technician';
+  const canViewScheduledWork = canManage || canWorkAssignedMaintenance;
   const canUseCalendarChecklist = userType === 'Technician';
+  const devices = useDevices();
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -102,19 +113,39 @@ const Maintenance = ({ userType }) => {
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState('calendar');
   const [selectedCalendarLocation, setSelectedCalendarLocation] = useState('all');
+  const [selectedCalendarClassification, setSelectedCalendarClassification] = useState('all');
+  const [scheduledWorkLocation, setScheduledWorkLocation] = useState('all');
+  const [scheduledWorkStatus, setScheduledWorkStatus] = useState('all');
   const [calendarMonth, setCalendarMonth] = useState(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
 
   const [showRequestModal, setShowRequestModal] = useState(false);
+  const [showScannerModal, setShowScannerModal] = useState(false);
+  const [scannerReady, setScannerReady] = useState(false);
+  const [cameraError, setCameraError] = useState('');
+  const [scanValue, setScanValue] = useState('');
+  const [scanMessage, setScanMessage] = useState('');
+  const [lastScannedValue, setLastScannedValue] = useState('');
+  const [selectedDeviceId, setSelectedDeviceId] = useState('');
+  const [requestStartedFromScan, setRequestStartedFromScan] = useState(false);
+  const [requestModalSource, setRequestModalSource] = useState('manual');
+  const [scannedAssetTab, setScannedAssetTab] = useState('details');
+  const [scannedRequestLog, setScannedRequestLog] = useState(null);
   const [requestErrors, setRequestErrors] = useState({});
   const [expandedLogs, setExpandedLogs] = useState({});
   const [requestForm, setRequestForm] = useState({
     asset_id: '',
     maintenance_type: 'Repair',
-    issue_description: ''
+    maintenance_date: getLocalDateInputValue(),
+    issue_description: '',
+    remarks: ''
   });
+
+  const isSecureCameraContext = typeof window === 'undefined'
+    ? true
+    : window.isSecureContext || ['localhost', '127.0.0.1'].includes(window.location.hostname);
 
   const [scheduleTarget, setScheduleTarget] = useState(null);
   const [scheduleErrors, setScheduleErrors] = useState({});
@@ -135,6 +166,9 @@ const Maintenance = ({ userType }) => {
     follow_up_maintenance_date: '',
     remarks: ''
   });
+  const [assetDetailTarget, setAssetDetailTarget] = useState(null);
+  const [maintenanceDetailTarget, setMaintenanceDetailTarget] = useState(null);
+  const [maintenanceHistoryTarget, setMaintenanceHistoryTarget] = useState(null);
 
   const fetchMaintenance = async ({ silent = false, useCache = false } = {}) => {
     if (!silent) setLoading(true);
@@ -161,6 +195,46 @@ const Maintenance = ({ userType }) => {
     return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    const handleMaintenanceChanged = (event) => {
+      const updatedLog = event?.detail;
+      if (updatedLog?.maintenance_log_id) {
+        setLogs((current) => {
+          const exists = current.some((log) => Number(log.maintenance_log_id || 0) === Number(updatedLog.maintenance_log_id || 0));
+          if (!exists) return [updatedLog, ...current];
+          return current.map((log) => (
+            Number(log.maintenance_log_id || 0) === Number(updatedLog.maintenance_log_id || 0)
+              ? { ...log, ...updatedLog }
+              : log
+          ));
+        });
+      }
+      fetchMaintenance({ silent: true });
+    };
+    window.addEventListener('maintenance:changed', handleMaintenanceChanged);
+    return () => window.removeEventListener('maintenance:changed', handleMaintenanceChanged);
+  }, []);
+
+  useEffect(() => {
+    if (!message || messageType !== 'success') return undefined;
+
+    const timer = setTimeout(() => {
+      setMessage('');
+      setMessageType('');
+    }, 4000);
+
+    return () => clearTimeout(timer);
+  }, [message, messageType]);
+
+  useEffect(() => {
+    if (!devices.length || selectedDeviceId) return;
+
+    const rearCamera = devices.find((device) => /back|rear|environment/i.test(device.label || ''));
+    if (rearCamera?.deviceId) {
+      setSelectedDeviceId(rearCamera.deviceId);
+    }
+  }, [devices, selectedDeviceId]);
+
   const normalized = useMemo(
     () =>
       logs.map((log) => {
@@ -183,6 +257,38 @@ const Maintenance = ({ userType }) => {
     });
   }, [normalized, typeFilter, statusFilter, search]);
 
+  const isUserRequestedLog = (log) => Number(log?.requested_by_user_id || 0) > 0;
+  const requestLogs = useMemo(
+    () => filteredLogs.filter((log) => isUserRequestedLog(log)),
+    [filteredLogs]
+  );
+
+  const blockedScheduleAssetIds = useMemo(() => {
+    return normalized.reduce((acc, log) => {
+      if (!['ongoing', 'scheduled'].includes(log._status)) return acc;
+      const assetId = Number(log.asset_id || 0);
+      if (assetId) acc.add(assetId);
+      return acc;
+    }, new Set());
+  }, [normalized]);
+
+  const schedulableAssets = useMemo(
+    () => assets.filter((asset) => !blockedScheduleAssetIds.has(Number(asset.asset_id || 0))),
+    [assets, blockedScheduleAssetIds]
+  );
+
+  useEffect(() => {
+    if (requestStartedFromScan || !requestForm.asset_id) return;
+    if (!blockedScheduleAssetIds.has(Number(requestForm.asset_id || 0))) return;
+    setRequestForm((prev) => ({ ...prev, asset_id: '' }));
+  }, [blockedScheduleAssetIds, requestForm.asset_id, requestStartedFromScan]);
+
+  const selectedRequestAsset = useMemo(
+    () => assets.find((asset) => String(asset.asset_id) === String(requestForm.asset_id)) || null,
+    [assets, requestForm.asset_id]
+  );
+  const hideScannedStartFields = canLogTechnicianMaintenance && requestStartedFromScan && !!selectedRequestAsset;
+
   const kpi = useMemo(() => {
     const totalLogs = normalized.length;
     const ongoing = normalized.filter((l) => l._status === 'ongoing').length;
@@ -192,7 +298,16 @@ const Maintenance = ({ userType }) => {
     return { totalLogs, ongoing, scheduled, resolved, totalCost };
   }, [normalized]);
 
-  const todayKey = useMemo(() => toDateKey(new Date()), []);
+  const [todayKey, setTodayKey] = useState(() => toDateKey(new Date()));
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const nextTodayKey = toDateKey(new Date());
+      setTodayKey((current) => (current === nextTodayKey ? current : nextTodayKey));
+    }, 60000);
+    return () => clearInterval(timer);
+  }, []);
+
   const calendarLabel = calendarMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   const calendarDates = useMemo(() => {
     const year = calendarMonth.getFullYear();
@@ -220,6 +335,17 @@ const Maintenance = ({ userType }) => {
     asset?.location_name || asset?.office_name || 'Unassigned Location'
   );
 
+  const getAssetClassificationKey = (asset) => {
+    const classificationId = asset?.classification_id || asset?.category_id;
+    if (classificationId) return `classification:${classificationId}`;
+    const classificationName = String(asset?.classification_name || asset?.category_name || '').trim();
+    return classificationName ? `name:${classificationName.toLowerCase()}` : 'unclassified';
+  };
+
+  const getAssetClassificationLabel = (asset) => (
+    asset?.classification_name || asset?.category_name || 'Unclassified'
+  );
+
   const calendarLocationOptions = useMemo(() => {
     const map = new Map();
     assets.forEach((asset) => {
@@ -242,48 +368,158 @@ const Maintenance = ({ userType }) => {
     if (!stillExists) setSelectedCalendarLocation('all');
   }, [calendarLocationOptions, selectedCalendarLocation]);
 
-  const calendarAssets = useMemo(() => {
+  const locationFilteredCalendarAssets = useMemo(() => {
     return assets.filter((asset) => (
       selectedCalendarLocation === 'all' || getAssetLocationKey(asset) === selectedCalendarLocation
     ));
   }, [assets, selectedCalendarLocation]);
 
+  const calendarClassificationOptions = useMemo(() => {
+    const map = new Map();
+    locationFilteredCalendarAssets.forEach((asset) => {
+      const key = getAssetClassificationKey(asset);
+      if (!map.has(key)) {
+        map.set(key, {
+          key,
+          label: getAssetClassificationLabel(asset),
+          count: 0
+        });
+      }
+      map.get(key).count += 1;
+    });
+    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
+  }, [locationFilteredCalendarAssets]);
+
+  useEffect(() => {
+    if (selectedCalendarClassification === 'all') return;
+    const stillExists = calendarClassificationOptions.some((classification) => classification.key === selectedCalendarClassification);
+    if (!stillExists) setSelectedCalendarClassification('all');
+  }, [calendarClassificationOptions, selectedCalendarClassification]);
+
+  const calendarAssets = useMemo(() => {
+    return locationFilteredCalendarAssets.filter((asset) => (
+      selectedCalendarClassification === 'all' || getAssetClassificationKey(asset) === selectedCalendarClassification
+    ));
+  }, [locationFilteredCalendarAssets, selectedCalendarClassification]);
+
+  const assetLookup = useMemo(() => {
+    return assets.reduce((acc, asset) => {
+      acc[Number(asset.asset_id)] = asset;
+      return acc;
+    }, {});
+  }, [assets]);
+
+  const pendingRequestByAssetId = useMemo(() => {
+    return normalized.reduce((acc, log) => {
+      const assetId = Number(log.asset_id || 0);
+      if (!assetId || log._status !== 'requested') return acc;
+      if (!isUserRequestedLog(log)) return acc;
+      if (!acc[assetId]) acc[assetId] = log;
+      return acc;
+    }, {});
+  }, [normalized]);
+
   const maintenanceByAssetDate = useMemo(() => {
     return normalized.reduce((acc, log) => {
       const assetId = Number(log.asset_id || 0);
-      const dateKey = toDateKey(log.maintenance_date);
+      const dateKey = log._status === 'ongoing'
+        ? todayKey
+        : (log._status === 'resolved' ? (toDateKey(log.resolved_at) || toDateKey(log.maintenance_date)) : toDateKey(log.maintenance_date));
       if (!assetId || !dateKey) return acc;
       const key = `${assetId}:${dateKey}`;
       if (!acc[key]) acc[key] = [];
       acc[key].push(log);
       return acc;
     }, {});
+  }, [normalized, todayKey]);
+
+  const ongoingByAssetId = useMemo(() => {
+    return normalized.reduce((acc, log) => {
+      const assetId = Number(log.asset_id || 0);
+      if (!assetId || log._status !== 'ongoing') return acc;
+      if (!acc[assetId]) acc[assetId] = log;
+      return acc;
+    }, {});
   }, [normalized]);
 
-  const submitRequest = async () => {
+  const ongoingTodayByAssetId = useMemo(() => {
+    return normalized.reduce((acc, log) => {
+      const assetId = Number(log.asset_id || 0);
+      if (!assetId || log._status !== 'ongoing') return acc;
+      if (toDateKey(log.maintenance_date) !== todayKey && toDateKey(log.downtime_started_at) !== todayKey) return acc;
+      if (!acc[assetId]) acc[assetId] = log;
+      return acc;
+    }, {});
+  }, [normalized, todayKey]);
+
+  const calendarWorkLogs = useMemo(() => {
+    const year = calendarMonth.getFullYear();
+    const month = calendarMonth.getMonth();
+
+    return normalized
+      .filter((log) => ['scheduled', 'ongoing'].includes(log._status))
+      .filter((log) => {
+        const dateKey = toDateKey(log.maintenance_date);
+        if (!dateKey) return false;
+        const date = new Date(`${dateKey}T00:00:00`);
+        if (date.getFullYear() !== year || date.getMonth() !== month) return false;
+        if (selectedCalendarLocation === 'all') return true;
+        const asset = assetLookup[Number(log.asset_id || 0)];
+        return asset && getAssetLocationKey(asset) === selectedCalendarLocation;
+      })
+      .sort((a, b) => String(a.maintenance_date || '').localeCompare(String(b.maintenance_date || '')));
+  }, [assetLookup, calendarMonth, normalized, selectedCalendarLocation]);
+
+  const scheduledWorkLogs = useMemo(
+    () => normalized
+      .filter((log) => ['scheduled', 'ongoing'].includes(log._status))
+      .filter((log) => scheduledWorkStatus === 'all' || log._status === scheduledWorkStatus)
+      .filter((log) => {
+        if (scheduledWorkLocation === 'all') return true;
+        const asset = assetLookup[Number(log.asset_id || 0)];
+        return asset && getAssetLocationKey(asset) === scheduledWorkLocation;
+      })
+      .sort((a, b) => String(a.maintenance_date || '').localeCompare(String(b.maintenance_date || ''))),
+    [assetLookup, normalized, scheduledWorkLocation, scheduledWorkStatus]
+  );
+
+  const submitRequest = async (typeOverride = '') => {
     if (!canCreateMaintenance) return;
     setRequestErrors({});
     setSaving(true);
     try {
+      const maintenanceType = typeOverride || requestForm.maintenance_type;
       const payload = {
         action: 'add_maintenance_log',
         asset_id: Number(requestForm.asset_id),
-        maintenance_type: requestForm.maintenance_type,
-        fault_type: requestForm.issue_description,
-        maintenance_status: canLogTechnicianMaintenance ? 'ongoing' : 'requested',
-        repair_cost: 0
+        maintenance_type: maintenanceType,
+        maintenance_date: requestForm.maintenance_date,
+        fault_type: hideScannedStartFields
+          ? `${maintenanceType} started from asset QR scan`
+          : requestForm.issue_description,
+        maintenance_status: canLogTechnicianMaintenance
+          ? (requestStartedFromScan ? 'ongoing' : 'scheduled')
+          : 'requested',
+        repair_cost: 0,
+        remarks: requestForm.remarks
       };
       const res = await axios.post(API_URL, payload, { withCredentials: true });
       invalidateApiCache(API_URL);
       setMessageType('success');
-      setMessage(res.data?.message || (canLogTechnicianMaintenance ? 'Maintenance work logged.' : 'Maintenance request submitted.'));
+      setMessage(res.data?.message || (canLogTechnicianMaintenance ? (requestStartedFromScan ? 'Maintenance work started.' : 'Maintenance scheduled.') : 'Maintenance request submitted.'));
       setShowRequestModal(false);
+      setRequestStartedFromScan(false);
+      setRequestModalSource('manual');
+      setScannedRequestLog(null);
       setRequestForm({
         asset_id: '',
         maintenance_type: 'Repair',
-        issue_description: ''
+        maintenance_date: getLocalDateInputValue(),
+        issue_description: '',
+        remarks: ''
       });
       await fetchMaintenance({ silent: true });
+      finishScannerShortcut();
     } catch (err) {
       const apiErrors = err?.response?.data?.errors;
       if (apiErrors && typeof apiErrors === 'object') setRequestErrors(apiErrors);
@@ -292,6 +528,156 @@ const Maintenance = ({ userType }) => {
     } finally {
       setSaving(false);
     }
+  };
+
+  const matchScannedAsset = (rawValue) => {
+    const value = String(rawValue || '').trim().toLowerCase();
+    if (!value) return null;
+
+    return assets.find((asset) => {
+      const assetId = String(asset.asset_id || '').trim().toLowerCase();
+      const propertyNumber = String(asset.property_number || '').trim().toLowerCase();
+      const qrCode = String(asset.qr_code_string || '').trim().toLowerCase();
+      const bisuPropertyNumber = propertyNumber ? `bisu-${propertyNumber}` : '';
+
+      return [assetId, propertyNumber, qrCode, bisuPropertyNumber].filter(Boolean).includes(value);
+    }) || null;
+  };
+
+  const openLogForScannedAsset = (asset, detectedValue, activeRequestLog = null, source = 'scan') => {
+    setRequestErrors({});
+    setRequestForm((prev) => ({
+      ...prev,
+      asset_id: String(asset.asset_id),
+      maintenance_type: activeRequestLog?.maintenance_type || 'Checkup',
+      maintenance_date: getLocalDateInputValue(),
+      issue_description: '',
+      remarks: ''
+    }));
+    setRequestStartedFromScan(true);
+    setRequestModalSource(source);
+    setScannedAssetTab('work');
+    setScannedRequestLog(activeRequestLog);
+    setScannerReady(false);
+    setShowScannerModal(false);
+    setScanValue(detectedValue || '');
+    setScanMessage('');
+    setShowRequestModal(true);
+  };
+
+  const handleScanValue = async (rawValue) => {
+    const normalizedValue = String(rawValue || '').trim();
+    if (!normalizedValue) {
+      setScanMessage('Enter or scan an asset QR code first.');
+      return false;
+    }
+
+    setScanMessage('');
+    try {
+      const res = await axios.post(
+        API_URL,
+        {
+          action: 'preview_maintenance_asset_scan',
+          qr_code_string: normalizedValue
+        },
+        { withCredentials: true }
+      );
+
+      const scannedAssetId = Number(res.data?.asset?.asset_id || 0);
+      const asset = assets.find((item) => Number(item.asset_id) === scannedAssetId)
+        || matchScannedAsset(normalizedValue)
+        || res.data?.asset;
+
+      if (!asset) {
+        setScanMessage('No matching asset found for this QR code or property number.');
+        return false;
+      }
+
+      const ongoingLog = normalized.find((log) => (
+        Number(log.asset_id || 0) === Number(asset.asset_id || 0)
+        && log._status === 'ongoing'
+      ));
+
+      if (ongoingLog) {
+        setScannerReady(false);
+        setShowScannerModal(false);
+        setScanValue(normalizedValue);
+        setScanMessage('');
+        openResolveModal(ongoingLog);
+        return true;
+      }
+
+      const openRequestLog = normalized.find((log) => (
+        Number(log.asset_id || 0) === Number(asset.asset_id || 0)
+        && ['requested', 'scheduled'].includes(log._status)
+      ));
+
+      if (openRequestLog) {
+        openLogForScannedAsset(asset, normalizedValue, openRequestLog);
+        return true;
+      }
+
+      openLogForScannedAsset(asset, normalizedValue);
+      return true;
+    } catch (err) {
+      setScanMessage(err?.response?.data?.message || 'Unable to verify this asset scan.');
+      return false;
+    }
+  };
+
+  const handleDetectedScan = async (detectedCodes) => {
+    if (!Array.isArray(detectedCodes) || detectedCodes.length === 0) return;
+
+    const detectedValue = String(detectedCodes[0]?.rawValue || '').trim();
+    if (!detectedValue || detectedValue === lastScannedValue) return;
+
+    setLastScannedValue(detectedValue);
+    setScanValue(detectedValue);
+    await handleScanValue(detectedValue);
+  };
+
+  const handleManualScanValue = async () => {
+    await handleScanValue(scanValue);
+  };
+
+  const finishScannerShortcut = () => {
+    if (scannerOnly) onScannerClose?.();
+  };
+
+  const closeScanner = () => {
+    setScannerReady(false);
+    setShowScannerModal(false);
+    finishScannerShortcut();
+  };
+
+  const openScanner = () => {
+    setScanMessage('');
+    setCameraError('');
+    setLastScannedValue('');
+    setShowScannerModal(true);
+
+    if (!isSecureCameraContext) {
+      setScannerReady(false);
+      setCameraError('Camera access requires HTTPS or localhost. You can still enter the QR value manually.');
+      return;
+    }
+
+    setScannerReady(true);
+  };
+
+  useEffect(() => {
+    if (!scanLaunchKey || !canLogTechnicianMaintenance) return;
+    setActiveTab('calendar');
+    openScanner();
+  }, [scanLaunchKey, canLogTechnicianMaintenance]);
+
+  const closeRequestModal = () => {
+    if (saving) return;
+    setShowRequestModal(false);
+    setRequestStartedFromScan(false);
+    setRequestModalSource('manual');
+    setScannedRequestLog(null);
+    finishScannerShortcut();
   };
 
   const openScheduleModal = (log) => {
@@ -308,7 +694,7 @@ const Maintenance = ({ userType }) => {
   };
 
   const saveSchedule = async () => {
-    if (!canManage || !scheduleTarget) return;
+    if ((!canManage && !canWorkAssignedMaintenance) || !scheduleTarget) return;
     setScheduleErrors({});
     setSaving(true);
     try {
@@ -317,7 +703,7 @@ const Maintenance = ({ userType }) => {
         {
           action: 'schedule_maintenance_request',
           maintenance_log_id: Number(scheduleTarget.maintenance_log_id),
-          technician_user_id: Number(scheduleForm.technician_user_id),
+          technician_user_id: canManage ? Number(scheduleForm.technician_user_id) : null,
           technician_name: scheduleForm.technician_name,
           technician_contact: scheduleForm.technician_contact,
           scheduled_date: scheduleForm.scheduled_date,
@@ -329,6 +715,7 @@ const Maintenance = ({ userType }) => {
       setMessageType('success');
       setMessage(res.data?.message || 'Maintenance request scheduled.');
       setScheduleTarget(null);
+      setMaintenanceDetailTarget(null);
       await fetchMaintenance({ silent: true });
     } catch (err) {
       const apiErrors = err?.response?.data?.errors;
@@ -341,7 +728,8 @@ const Maintenance = ({ userType }) => {
   };
 
   const startScheduled = async (log) => {
-    if (!canWorkAssignedMaintenance) return;
+    if (!canWorkAssignedMaintenance) return false;
+    const startedDate = getLocalDateInputValue();
     try {
       const res = await axios.post(
         API_URL,
@@ -355,10 +743,24 @@ const Maintenance = ({ userType }) => {
       invalidateApiCache(API_URL);
       setMessageType('success');
       setMessage(res.data?.message || 'Maintenance started.');
+      const updatedLog = {
+        ...log,
+        maintenance_status: 'ongoing',
+        maintenance_date: startedDate,
+        resolved_at: null,
+      };
+      setLogs((current) => current.map((item) => (
+        Number(item.maintenance_log_id || 0) === Number(log.maintenance_log_id || 0)
+          ? { ...item, ...updatedLog }
+          : item
+      )));
+      notifyMaintenanceChanged(updatedLog);
       await fetchMaintenance({ silent: true });
+      return true;
     } catch (err) {
       setMessageType('error');
       setMessage(err?.response?.data?.message || 'Failed to start maintenance.');
+      return false;
     }
   };
 
@@ -417,8 +819,18 @@ const Maintenance = ({ userType }) => {
       );
       setMessageType('success');
       setMessage(res.data?.message || 'Maintenance marked as resolved.');
+      notifyMaintenanceChanged({
+        ...resolveTarget,
+        maintenance_status: 'resolved',
+        resolved_at: resolveForm.date_resolved || getLocalDateInputValue(),
+        repair_cost: Number(resolveForm.repair_cost || 0),
+        work_done: resolveForm.work_done,
+        follow_up_maintenance_date: resolveForm.follow_up_maintenance_date,
+        remarks: resolveForm.remarks,
+      });
       setResolveTarget(null);
       await fetchMaintenance({ silent: true });
+      finishScannerShortcut();
     } catch (err) {
       const apiErrors = err?.response?.data?.errors;
       if (apiErrors && typeof apiErrors === 'object') setResolveErrors(apiErrors);
@@ -461,7 +873,51 @@ const Maintenance = ({ userType }) => {
 
   const completeFromCalendar = (log) => {
     if (!canUseCalendarChecklist || log?._status !== 'ongoing') return;
-    setActiveTab('requests');
+    openResolveModal(log);
+  };
+
+  const showCalendarMaintenanceDetails = (log) => {
+    if (!log) return;
+    setMaintenanceDetailTarget(log);
+  };
+
+  const resolveFromDetails = (log) => {
+    setMaintenanceDetailTarget(null);
+    completeFromCalendar(log);
+  };
+
+  const startFromDetails = async (log) => {
+    setMaintenanceDetailTarget(null);
+    await startScheduled(log);
+  };
+
+  const scheduleScannedRequest = (log) => {
+    if (!log) return;
+    setShowRequestModal(false);
+    setRequestStartedFromScan(false);
+    setRequestModalSource('manual');
+    setScannedRequestLog(null);
+    openScheduleModal(log);
+  };
+
+  const startScannedRequest = async (log) => {
+    if (!log) return;
+    const started = await startScheduled(log);
+    if (started) {
+      setShowRequestModal(false);
+      setRequestStartedFromScan(false);
+      setRequestModalSource('manual');
+      setScannedRequestLog(null);
+      finishScannerShortcut();
+    }
+  };
+
+  const resolveScannedWork = (log) => {
+    if (!log) return;
+    setShowRequestModal(false);
+    setRequestStartedFromScan(false);
+    setRequestModalSource('manual');
+    setScannedRequestLog(null);
     openResolveModal(log);
   };
 
@@ -482,9 +938,12 @@ const Maintenance = ({ userType }) => {
     return !requiredTechnicianSpecialization || specialization === '' || specialization === requiredTechnicianSpecialization;
   });
   const technicianOptions = matchingTechnicians.length > 0 ? matchingTechnicians : technicians;
+  const maintenanceFilterTypes = canLogTechnicianMaintenance
+    ? ['all', 'repair', 'checkup']
+    : ['all', 'repair', 'checkup', 'return', 'transfer'];
 
   return (
-    <div className="app-container maint-track-page">
+    <div className={`app-container maint-track-page ${scannerOnly ? 'maint-shortcut-host' : ''}`}>
       <div className="maint-track-head">
         <div>
           <h1><i className="fas fa-tools"></i> Maintenance Tracking</h1>
@@ -515,6 +974,11 @@ const Maintenance = ({ userType }) => {
         <button type="button" className={activeTab === 'requests' ? 'active' : ''} onClick={() => setActiveTab('requests')}>
           <i className="fas fa-clipboard-list"></i> Requests
         </button>
+        {canViewScheduledWork && (
+          <button type="button" className={activeTab === 'scheduledWork' ? 'active' : ''} onClick={() => setActiveTab('scheduledWork')}>
+            <i className="fas fa-calendar-check"></i> Scheduled Work
+          </button>
+        )}
       </section>
 
       {activeTab === 'calendar' && (
@@ -524,14 +988,17 @@ const Maintenance = ({ userType }) => {
               <h3>Maintenance Calendar</h3>
               <p>{canUseCalendarChecklist ? 'Select a location, then check off assigned ongoing work for each asset.' : 'Select a location to review maintained and pending assets by date.'}</p>
             </div>
-            <div className="maint-calendar-nav">
-              <button type="button" onClick={() => moveCalendarMonth(-1)} aria-label="Previous month">
-                <i className="fas fa-chevron-left"></i>
-              </button>
-              <strong>{calendarLabel}</strong>
-              <button type="button" onClick={() => moveCalendarMonth(1)} aria-label="Next month">
-                <i className="fas fa-chevron-right"></i>
-              </button>
+            <div className="maint-calendar-head-actions">
+              {canLogTechnicianMaintenance && (
+                <>
+                  <button type="button" className="btn btn-blue maint-log-btn" onClick={openScanner}>
+                    <i className="fas fa-qrcode"></i> Scan Asset QR
+                  </button>
+                  <button type="button" className="btn btn-navy maint-log-btn" onClick={() => setShowRequestModal(true)}>
+                    <i className="far fa-calendar-plus"></i> Schedule Maintenance
+                  </button>
+                </>
+              )}
             </div>
           </div>
           <div className="maint-calendar-controls">
@@ -549,6 +1016,32 @@ const Maintenance = ({ userType }) => {
                 ))}
               </select>
             </label>
+            <label>
+              <span>Classification</span>
+              <select
+                value={selectedCalendarClassification}
+                onChange={(e) => setSelectedCalendarClassification(e.target.value)}
+              >
+                <option value="all">All Classifications</option>
+                {calendarClassificationOptions.map((classification) => (
+                  <option key={classification.key} value={classification.key}>
+                    {classification.label} ({classification.count})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="maint-calendar-month-filter">
+              <span>Month</span>
+              <div className="maint-calendar-nav">
+                <button type="button" onClick={() => moveCalendarMonth(-1)} aria-label="Previous month">
+                  <i className="fas fa-chevron-left"></i>
+                </button>
+                <strong>{calendarLabel}</strong>
+                <button type="button" onClick={() => moveCalendarMonth(1)} aria-label="Next month">
+                  <i className="fas fa-chevron-right"></i>
+                </button>
+              </div>
+            </div>
             <div className="maint-calendar-legend">
               <span><i className="resolved"></i> Maintained</span>
               <span><i className="ongoing"></i> Ongoing</span>
@@ -568,57 +1061,410 @@ const Maintenance = ({ userType }) => {
                   <small>{day.weekday}</small>
                 </div>
               ))}
-              {calendarAssets.map((asset) => (
+              {calendarAssets.map((asset) => {
+                const ongoingWork = ongoingTodayByAssetId[Number(asset.asset_id || 0)] || null;
+                const pendingRequest = pendingRequestByAssetId[Number(asset.asset_id || 0)] || null;
+                const assetActiveLog = ongoingWork || pendingRequest;
+
+                return (
                 <Fragment key={asset.asset_id}>
                   <div key={`asset-${asset.asset_id}`} className="maint-asset-calendar-asset">
-                    <strong>{asset.asset_name || 'Unnamed Asset'}</strong>
-                    <small>{asset.property_number || `Asset #${asset.asset_id}`} - {getAssetLocationLabel(asset)}</small>
+                    <button type="button" className="maint-asset-name-button" onClick={() => openLogForScannedAsset(asset, '', assetActiveLog, 'calendar')}>
+                      <strong>{asset.asset_name || 'Unnamed Asset'}</strong>
+                      <small>{asset.property_number || `Asset #${asset.asset_id}`} - {getAssetLocationLabel(asset)}</small>
+                    </button>
+                    {ongoingWork && (
+                      <span
+                        className="maint-asset-ongoing-dot"
+                        title={`Ongoing maintenance: ${ongoingWork.fault_type || 'Work in progress.'}`}
+                        aria-hidden="true"
+                      ></span>
+                    )}
+                    {pendingRequest && (
+                      <span
+                        className="maint-asset-request-dot"
+                        title={`Requested maintenance: ${pendingRequest.fault_type || 'No issue description provided.'}`}
+                        aria-hidden="true"
+                      ></span>
+                    )}
                   </div>
                   {calendarDates.map((day) => {
                     const dayLogs = maintenanceByAssetDate[`${Number(asset.asset_id)}:${day.key}`] || [];
+                    const fallbackOngoingLog = day.key === todayKey ? ongoingByAssetId[Number(asset.asset_id || 0)] : null;
                     const log = dayLogs.find((item) => item._status === 'ongoing')
+                      || fallbackOngoingLog
                       || dayLogs.find((item) => item._status === 'resolved')
                       || dayLogs.find((item) => item._status === 'scheduled')
                       || dayLogs.find((item) => item._status === 'requested')
                       || dayLogs[0];
                     const status = log?._status || 'empty';
                     const isToday = day.key === todayKey;
-                    const canCheck = !!log && canUseCalendarChecklist && status === 'ongoing';
+                    const hasDetails = !!log && status !== 'empty';
                     const title = log
                       ? `${asset.asset_name || 'Asset'} - ${prettyStatus[status] || status}`
                       : `${asset.asset_name || 'Asset'} - no maintenance`;
                     return (
-                      <label
+                      <div
                         key={`${asset.asset_id}-${day.key}`}
-                        className={`maint-asset-calendar-check ${status} ${isToday ? 'today' : ''}`}
+                        className={`maint-asset-calendar-check ${status} ${hasDetails ? 'clickable' : ''} ${isToday ? 'today' : ''}`}
                         title={title}
+                        onClick={() => {
+                          if (hasDetails && !saving) showCalendarMaintenanceDetails(log);
+                        }}
+                        role={hasDetails ? 'button' : undefined}
+                        tabIndex={hasDetails ? 0 : undefined}
+                        onKeyDown={(event) => {
+                          if (!hasDetails || saving) return;
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            showCalendarMaintenanceDetails(log);
+                          }
+                        }}
                       >
                         <input
                           type="checkbox"
+                          className={`maint-calendar-status-marker ${status}`}
                           checked={status === 'resolved'}
-                          disabled={!canCheck || saving}
-                          onChange={(e) => {
-                            if (e.target.checked && log) completeFromCalendar(log);
-                          }}
+                          disabled
+                          readOnly
                         />
-                      </label>
+                      </div>
                     );
                   })}
                 </Fragment>
-              ))}
+                );
+              })}
             </div>
             {calendarAssets.length === 0 && (
-              <p className="faculty-empty">No assets found for this location.</p>
+              <p className="faculty-empty">No assets found for this location and classification.</p>
             )}
           </div>
         </section>
       )}
 
-      {activeTab === 'requests' && (
+      {assetDetailTarget && (
+        <div className="maint-modal-overlay" onClick={() => setAssetDetailTarget(null)}>
+          <section className="maint-form-panel maint-form-modal maint-detail-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="maint-form-head">
+              <h3>Asset Details</h3>
+              <button type="button" className="maint-form-close" onClick={() => setAssetDetailTarget(null)}>
+                <i className="fas fa-times"></i>
+              </button>
+            </div>
+            <div className="maint-detail-summary">
+              <h4>{assetDetailTarget.asset_name || 'Unnamed Asset'}</h4>
+              <p>{assetDetailTarget.property_number || `Asset #${assetDetailTarget.asset_id}`}</p>
+            </div>
+            <div className="maint-detail-grid">
+              <div><span>Location</span><strong>{getAssetLocationLabel(assetDetailTarget)}</strong></div>
+              <div><span>Office</span><strong>{assetDetailTarget.office_name || '-'}</strong></div>
+              <div><span>End User</span><strong>{assetDetailTarget.current_holder_name || '-'}</strong></div>
+              <div><span>Serial Number</span><strong>{assetDetailTarget.serial_number || assetDetailTarget.serial_no || '-'}</strong></div>
+              <div><span>QR Code</span><strong>{assetDetailTarget.qr_code_string || '-'}</strong></div>
+              <div><span>Accountability Ref.</span><strong>{assetDetailTarget.current_reference_number || '-'}</strong></div>
+              <div><span>Asset ID</span><strong>{assetDetailTarget.asset_id || '-'}</strong></div>
+            </div>
+            <div className="maint-form-actions">
+              <button type="button" className="btn btn-navy maint-save-btn" onClick={() => setAssetDetailTarget(null)}>Done</button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {maintenanceDetailTarget && (() => {
+        const detailAsset = assetLookup[Number(maintenanceDetailTarget.asset_id || 0)] || {};
+        const detailStatus = maintenanceDetailTarget._status || inferStatus(maintenanceDetailTarget);
+        const detailType = maintenanceDetailTarget._type || inferType(maintenanceDetailTarget.maintenance_type);
+        const assetName = maintenanceDetailTarget.asset_name || detailAsset.asset_name || 'Unnamed Asset';
+        const propertyNumber = maintenanceDetailTarget.property_number || detailAsset.property_number || `Asset #${maintenanceDetailTarget.asset_id}`;
+        const requestedDate = formatDateSafe(maintenanceDetailTarget.created_at);
+        const scheduledDate = detailStatus === 'requested'
+          ? 'Not scheduled yet'
+          : formatDateSafe(maintenanceDetailTarget.maintenance_date);
+        const isRequestDetails = detailStatus === 'requested';
+        const detailTitle = detailStatus === 'requested' ? 'Request Details' : 'Maintenance Details';
+        const notesLabel = detailStatus === 'requested' ? 'Issue / Request Notes' : 'Issue / Schedule Notes';
+        const serialNumber = detailAsset.serial_number || detailAsset.serial_no || '';
+        return (
+          <div className="maint-modal-overlay" onClick={() => setMaintenanceDetailTarget(null)}>
+            <section className="maint-form-panel maint-form-modal maint-detail-modal" onClick={(e) => e.stopPropagation()}>
+              <div className="maint-form-head">
+                <h3>{detailTitle}</h3>
+                <button type="button" className="maint-form-close" onClick={() => setMaintenanceDetailTarget(null)}>
+                  <i className="fas fa-times"></i>
+                </button>
+              </div>
+              <div className="maint-detail-summary">
+                <div className="maint-log-tags">
+                  <span className={`maint-chip type ${detailType}`}>{prettyType[detailType] || maintenanceDetailTarget.maintenance_type || 'Maintenance'}</span>
+                  <span className={`maint-chip status ${detailStatus}`}>{prettyStatus[detailStatus] || detailStatus}</span>
+                </div>
+                <h4>{assetName}</h4>
+                <p>{propertyNumber} - {getAssetLocationLabel(detailAsset)}</p>
+              </div>
+              <div className="maint-detail-grid">
+                <div><span>Requested Date</span><strong>{requestedDate}</strong></div>
+                <div><span>End User</span><strong>{detailAsset.current_holder_name || '-'}</strong></div>
+                {serialNumber && <div><span>Serial Number</span><strong>{serialNumber}</strong></div>}
+                <div className="wide"><span>{notesLabel}</span><strong>{maintenanceDetailTarget.fault_type || '-'}</strong></div>
+                <div><span>Requested By</span><strong>{maintenanceDetailTarget.requested_by_name || '-'}</strong></div>
+                {!isRequestDetails && (
+                  <>
+                    <div><span>Scheduled Date</span><strong>{scheduledDate}</strong></div>
+                    <div><span>Resolved Date</span><strong>{formatDateSafe(maintenanceDetailTarget.resolved_at)}</strong></div>
+                    <div><span>Cost</span><strong>{formatMoney(maintenanceDetailTarget.repair_cost)}</strong></div>
+                    <div className="wide"><span>Work Done</span><strong>{maintenanceDetailTarget.work_done || '-'}</strong></div>
+                    <div><span>Technician</span><strong>{maintenanceDetailTarget.technician_name || '-'}</strong></div>
+                    <div><span>Contact</span><strong>{maintenanceDetailTarget.technician_contact || '-'}</strong></div>
+                    <div><span>Follow Up</span><strong>{formatDateSafe(maintenanceDetailTarget.follow_up_maintenance_date)}</strong></div>
+                    <div className="wide"><span>Remarks</span><strong>{maintenanceDetailTarget.remarks || '-'}</strong></div>
+                  </>
+                )}
+              </div>
+              <div className="maint-form-actions">
+                <button type="button" className="btn-reset-light" onClick={() => setMaintenanceDetailTarget(null)}>Back</button>
+                <button type="button" className="btn-reset-light" onClick={() => setMaintenanceHistoryTarget(maintenanceDetailTarget)}>
+                  <i className="fas fa-history"></i> History
+                </button>
+                {detailStatus === 'requested' && canWorkAssignedMaintenance && (
+                  <button type="button" className="btn-mini btn-mini-amber" onClick={() => openScheduleModal(maintenanceDetailTarget)}>
+                    Schedule
+                  </button>
+                )}
+                {['requested', 'scheduled'].includes(detailStatus) && canWorkAssignedMaintenance && (
+                  <button type="button" className="btn btn-navy maint-save-btn" onClick={() => startFromDetails(maintenanceDetailTarget)}>
+                    Start Work
+                  </button>
+                )}
+                {detailStatus === 'ongoing' && canUseCalendarChecklist && (
+                  <button type="button" className="btn btn-navy maint-save-btn" onClick={() => resolveFromDetails(maintenanceDetailTarget)}>
+                    Resolve
+                  </button>
+                )}
+              </div>
+            </section>
+          </div>
+        );
+      })()}
+
+      {maintenanceHistoryTarget && (() => {
+        const historyAsset = assetLookup[Number(maintenanceHistoryTarget.asset_id || 0)] || {};
+        const assetName = maintenanceHistoryTarget.asset_name || historyAsset.asset_name || 'Unnamed Asset';
+        const propertyNumber = maintenanceHistoryTarget.property_number || historyAsset.property_number || `Asset #${maintenanceHistoryTarget.asset_id}`;
+        const historyRows = normalized
+          .filter((log) => (
+            Number(log.asset_id || 0) === Number(maintenanceHistoryTarget.asset_id || 0)
+            && Number(log.maintenance_log_id || 0) !== Number(maintenanceHistoryTarget.maintenance_log_id || 0)
+            && log._status === 'resolved'
+          ))
+          .sort((a, b) => String(b.resolved_at || b.maintenance_date || '').localeCompare(String(a.resolved_at || a.maintenance_date || '')));
+
+        return (
+          <div className="maint-modal-overlay" onClick={() => setMaintenanceHistoryTarget(null)}>
+            <section className="maint-form-panel maint-form-modal maint-history-modal" onClick={(e) => e.stopPropagation()}>
+              <div className="maint-form-head">
+                <h3>Previous Maintenance Details</h3>
+                <button type="button" className="maint-form-close" onClick={() => setMaintenanceHistoryTarget(null)}>
+                  <i className="fas fa-times"></i>
+                </button>
+              </div>
+              <div className="maint-detail-summary">
+                <h4>{assetName}</h4>
+                <p>{propertyNumber} - {getAssetLocationLabel(historyAsset)}</p>
+              </div>
+              {historyRows.length > 0 ? (
+                <div className="maint-history-list">
+                  {historyRows.map((row) => {
+                    const rowType = row._type || inferType(row.maintenance_type);
+                    return (
+                      <article className="maint-history-item" key={row.maintenance_log_id}>
+                        <div className="maint-history-item-head">
+                          <div className="maint-log-tags">
+                            <span className={`maint-chip type ${rowType}`}>{prettyType[rowType] || row.maintenance_type || 'Maintenance'}</span>
+                            <span className="maint-chip status resolved">Resolved</span>
+                          </div>
+                          <strong>{formatMoney(row.repair_cost)}</strong>
+                        </div>
+                        <div className="maint-history-grid">
+                          <div><span>Requested Date</span><strong>{formatDateSafe(row.created_at)}</strong></div>
+                          <div><span>Maintenance Date</span><strong>{formatDateSafe(row.maintenance_date)}</strong></div>
+                          <div><span>Resolved Date</span><strong>{formatDateSafe(row.resolved_at)}</strong></div>
+                          <div><span>Technician</span><strong>{row.technician_name || '-'}</strong></div>
+                          <div><span>Requested By</span><strong>{row.requested_by_name || '-'}</strong></div>
+                          <div><span>Contact</span><strong>{row.technician_contact || '-'}</strong></div>
+                          <div className="wide"><span>Work Done</span><strong>{row.work_done || '-'}</strong></div>
+                          <div className="wide"><span>Remarks</span><strong>{row.remarks || '-'}</strong></div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="faculty-empty maint-history-empty">No previous maintenance history for this asset.</p>
+              )}
+              <div className="maint-form-actions">
+                <button type="button" className="btn btn-navy maint-save-btn" onClick={() => setMaintenanceHistoryTarget(null)}>Back</button>
+              </div>
+            </section>
+          </div>
+        );
+      })()}
+
+      {activeTab === 'scheduledWork' && canViewScheduledWork && (
+        <section className="maint-list-panel">
+          <div className="maint-calendar-work-head">
+            <h4>Scheduled Work</h4>
+            <span>{scheduledWorkLogs.length} active</span>
+          </div>
+          <div className="maint-scheduled-work-controls">
+            <label>
+              <span>Location</span>
+              <select
+                value={scheduledWorkLocation}
+                onChange={(e) => setScheduledWorkLocation(e.target.value)}
+              >
+                <option value="all">All Locations</option>
+                {calendarLocationOptions.map((location) => (
+                  <option key={location.key} value={location.key}>
+                    {location.label} ({location.count})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span>Status</span>
+              <select
+                value={scheduledWorkStatus}
+                onChange={(e) => setScheduledWorkStatus(e.target.value)}
+              >
+                <option value="all">All Statuses</option>
+                <option value="requested">Requested</option>
+                <option value="scheduled">Scheduled</option>
+                <option value="ongoing">Ongoing</option>
+              </select>
+            </label>
+          </div>
+          {scheduledWorkLogs.length > 0 ? (
+            <div className="maint-calendar-work-list">
+              {scheduledWorkLogs.map((log) => {
+                const isExpanded = !!expandedLogs[log.maintenance_log_id];
+                return (
+                  <article key={log.maintenance_log_id} className="maint-calendar-work-item">
+                    <div>
+                      <span className={`maint-chip status ${log._status}`}>{prettyStatus[log._status] || log._status}</span>
+                      <h5>{log.asset_name || 'Unnamed Asset'}</h5>
+                      <p>{log.property_number || `Asset #${log.asset_id}`} - {formatDateSafe(log.maintenance_date)}</p>
+                      <small>{log.fault_type || 'No issue description provided.'}</small>
+                      {isExpanded && (
+                        <div className="maint-log-details">
+                          <div className="maint-detail-item">
+                            <p className="maint-detail-label"><i className="far fa-file-alt"></i> Description / Issue</p>
+                            <p className="maint-detail-value">{log.fault_type || '-'}</p>
+                          </div>
+                          <div className="maint-detail-item">
+                            <p className="maint-detail-label">Remarks</p>
+                            <p className="maint-detail-value"><em>"{log.remarks || '-'}"</em></p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                    <div className="maint-calendar-work-actions">
+                      {['requested', 'scheduled'].includes(log._status) && canWorkAssignedMaintenance && (
+                        <>
+                          {log._status === 'requested' && (
+                            <button type="button" className="btn-mini" onClick={() => openScheduleModal(log)}>
+                              Schedule
+                            </button>
+                          )}
+                          <button type="button" className="btn-mini btn-mini-amber" onClick={() => startScheduled(log)}>
+                            Start
+                          </button>
+                        </>
+                      )}
+                      {log._status === 'ongoing' && canWorkAssignedMaintenance && (
+                        <button type="button" className="btn-mini btn-mini-green" onClick={() => openResolveModal(log)}>
+                          Resolve
+                        </button>
+                      )}
+                      <button type="button" className="btn-mini" onClick={() => toggleExpanded(log.maintenance_log_id)}>
+                        {isExpanded ? 'Hide' : 'Details'}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="faculty-empty">No technician-scheduled or ongoing work for this calendar view.</p>
+          )}
+        </section>
+      )}
+
+      {showScannerModal && (
+        <div className="maint-modal-overlay" onClick={closeScanner}>
+          <section className="maint-form-panel maint-form-modal maint-scanner-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="maint-form-head">
+              <h3>Scan Asset QR</h3>
+              <button type="button" className="maint-form-close" onClick={closeScanner}>
+                <i className="fas fa-times"></i>
+              </button>
+            </div>
+            <div className="maint-scanner-body">
+              <div className="maint-scanner-camera">
+                {scannerReady ? (
+                  <Scanner
+                    onScan={handleDetectedScan}
+                    onError={(error) => setCameraError(error?.message || 'Unable to open camera scanner.')}
+                    constraints={selectedDeviceId ? { deviceId: { exact: selectedDeviceId } } : { facingMode: 'environment' }}
+                    paused={!scannerReady || saving}
+                  />
+                ) : (
+                  <div className="maint-scanner-placeholder">
+                    <i className="fas fa-qrcode"></i>
+                    <strong>Camera scanner is idle</strong>
+                    <span>Open the camera or enter the QR value manually.</span>
+                  </div>
+                )}
+              </div>
+              {cameraError ? (
+                <div className="maint-scan-message error">
+                  <i className="fas fa-exclamation-triangle"></i>
+                  <span>{cameraError}</span>
+                </div>
+              ) : null}
+              {scanMessage ? (
+                <div className="maint-scan-message error">
+                  <i className="fas fa-info-circle"></i>
+                  <span>{scanMessage}</span>
+                </div>
+              ) : null}
+              <div className="maint-manual-scan-row">
+                <input
+                  type="text"
+                  value={scanValue}
+                  onChange={(e) => setScanValue(e.target.value)}
+                  placeholder="QR code or property number"
+                />
+                <button type="button" className="btn btn-gray" onClick={handleManualScanValue}>
+                  <i className="fas fa-search"></i> Use Code
+                </button>
+              </div>
+            </div>
+            <div className="maint-form-actions">
+              <button type="button" className="btn-reset-light" onClick={closeScanner}>Cancel</button>
+              <button type="button" className="btn btn-navy maint-save-btn" onClick={() => setScannerReady((current) => !current)} disabled={!isSecureCameraContext}>
+                <i className={`fas ${scannerReady ? 'fa-stop' : 'fa-camera'}`}></i> {scannerReady ? 'Stop Camera' : 'Open Camera'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {(activeTab === 'requests' || showRequestModal || scheduleTarget || resolveTarget) && (
         <>
           <section className="maint-track-toolbar">
             <div className="maint-type-tabs">
-              {['all', 'repair', 'return', 'transfer'].map((type) => (
+              {maintenanceFilterTypes.map((type) => (
                 <button
                   key={type}
                   type="button"
@@ -644,70 +1490,209 @@ const Maintenance = ({ userType }) => {
               <option value="resolved">Resolved</option>
               <option value="declined">Declined</option>
             </select>
-            {canCreateMaintenance && (
+            {canRequest && (
               <button type="button" className="btn btn-navy maint-log-btn" onClick={() => setShowRequestModal(true)}>
-                <i className="fas fa-plus"></i> {canLogTechnicianMaintenance ? 'Log Maintenance' : 'Request Maintenance'}
+                <i className="fas fa-plus"></i> Request Maintenance
               </button>
             )}
           </section>
 
       {showRequestModal && (
-        <div className="maint-modal-overlay" onClick={() => !saving && setShowRequestModal(false)}>
-          <section className="maint-form-panel maint-form-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="maint-modal-overlay" onClick={closeRequestModal}>
+          <section className={`maint-form-panel maint-form-modal ${hideScannedStartFields ? 'maint-scan-work-modal' : ''}`} onClick={(e) => e.stopPropagation()}>
             <div className="maint-form-head">
-              <h3>{canLogTechnicianMaintenance ? 'Log Maintenance Work' : 'Request Maintenance'}</h3>
-              <button type="button" className="maint-form-close" onClick={() => setShowRequestModal(false)} disabled={saving}>
+              {!hideScannedStartFields && (
+                <div>
+                  <h3>{canLogTechnicianMaintenance ? 'Schedule Maintenance' : 'Request Maintenance'}</h3>
+                </div>
+              )}
+              <button type="button" className="maint-form-close" onClick={closeRequestModal} disabled={saving}>
                 <i className="fas fa-times"></i>
               </button>
             </div>
             <div className="maint-form-grid maint-form-style2">
-              <label className="maint-full">
-                <span>Maintenance Type <em>*</em></span>
-                <div className="maint-modal-type-tabs">
-                  {['Repair'].map((type) => (
-                    <button
-                      key={type}
-                      type="button"
-                      className={requestForm.maintenance_type === type ? 'active' : ''}
-                      onClick={() => setRequestForm((prev) => ({ ...prev, maintenance_type: type }))}
-                      disabled={saving}
-                    >
-                      {type}
-                    </button>
-                  ))}
+              {!hideScannedStartFields && (
+                <label className="maint-full">
+                  <span>Maintenance Type <em>*</em></span>
+                  <div className="maint-modal-type-tabs">
+                    {['Repair', 'Checkup'].map((type) => (
+                      <button
+                        key={type}
+                        type="button"
+                        className={requestForm.maintenance_type === type ? 'active' : ''}
+                        onClick={() => setRequestForm((prev) => ({ ...prev, maintenance_type: type }))}
+                        disabled={saving}
+                      >
+                        {type}
+                      </button>
+                    ))}
+                  </div>
+                </label>
+              )}
+              {!hideScannedStartFields && (
+                <label className="maint-full">
+                  <span>Asset <em>*</em></span>
+                  <select
+                    value={requestForm.asset_id}
+                    onChange={(e) => setRequestForm((prev) => ({ ...prev, asset_id: e.target.value }))}
+                    disabled={saving}
+                  >
+                    <option value="">-- Select asset --</option>
+                    {schedulableAssets.length === 0 && (
+                      <option value="" disabled>No available assets to schedule</option>
+                    )}
+                    {schedulableAssets.map((asset) => (
+                      <option key={asset.asset_id} value={asset.asset_id}>
+                        {(asset.property_number || `Asset #${asset.asset_id}`)} - {asset.asset_name || 'Unnamed Asset'}
+                      </option>
+                    ))}
+                  </select>
+                  {requestErrors.asset_id ? <small className="maint-field-error">{requestErrors.asset_id}</small> : null}
+                </label>
+              )}
+              {canLogTechnicianMaintenance && !hideScannedStartFields && (
+                <label className="maint-full">
+                  <span>Scheduled Date <em>*</em></span>
+                  <input
+                    type="date"
+                    value={requestForm.maintenance_date}
+                    onChange={(e) => setRequestForm((prev) => ({ ...prev, maintenance_date: e.target.value }))}
+                    disabled={saving}
+                  />
+                  {requestErrors.maintenance_date ? <small className="maint-field-error">{requestErrors.maintenance_date}</small> : null}
+                </label>
+              )}
+              {selectedRequestAsset && (
+                <div className="maint-full maint-scanned-asset-preview">
+                  <div className="maint-scanned-asset-head">
+                    <span>Selected Asset</span>
+                    <strong className={`maint-scanned-status-pill ${scannedRequestLog?._status || 'none'}`}>
+                      {scannedRequestLog ? (prettyStatus[scannedRequestLog._status] || scannedRequestLog._status) : 'No active request'}
+                    </strong>
+                  </div>
+                  <strong>{selectedRequestAsset.asset_name || 'Unnamed Asset'}</strong>
+                  <small>
+                    {selectedRequestAsset.description || selectedRequestAsset.property_number || `Asset #${selectedRequestAsset.asset_id}`}
+                  </small>
+                  {hideScannedStartFields && (() => {
+                    const scannedHistoryRows = normalized
+                      .filter((log) => Number(log.asset_id || 0) === Number(selectedRequestAsset.asset_id || 0) && log._status === 'resolved')
+                      .sort((a, b) => String(b.resolved_at || b.maintenance_date || '').localeCompare(String(a.resolved_at || a.maintenance_date || '')));
+                    const requestStatus = scannedRequestLog?._status || inferStatus(scannedRequestLog);
+                    const requestType = scannedRequestLog?._type || inferType(scannedRequestLog?.maintenance_type);
+                    return (
+                      <>
+                        {scannedRequestLog && (
+                          <div className={`maint-scanned-request-status ${requestStatus}`}>
+                            <div className="maint-scanned-request-status-head">
+                              <span>{requestStatus === 'ongoing' ? 'Ongoing Work' : 'Request Status'}</span>
+                              <strong>{prettyStatus[requestStatus] || requestStatus}</strong>
+                            </div>
+                            <div className="maint-scanned-request-grid">
+                              <div><span>Type</span><strong>{prettyType[requestType] || scannedRequestLog.maintenance_type || 'Maintenance'}</strong></div>
+                              <div><span>Requested Date</span><strong>{formatDateSafe(scannedRequestLog.created_at)}</strong></div>
+                              <div><span>Requested By</span><strong>{scannedRequestLog.requested_by_name || '-'}</strong></div>
+                              <div><span>{requestStatus === 'ongoing' ? 'Started Date' : 'Scheduled Date'}</span><strong>{requestStatus === 'requested' ? 'Not scheduled yet' : formatDateSafe(scannedRequestLog.maintenance_date)}</strong></div>
+                              <div><span>Technician</span><strong>{scannedRequestLog.technician_name || '-'}</strong></div>
+                              <div className="wide"><span>Issue / Request Notes</span><strong>{scannedRequestLog.fault_type || '-'}</strong></div>
+                            </div>
+                          </div>
+                        )}
+                        <div className="maint-scanned-detail-grid">
+                          <div><span>Location</span><strong>{getAssetLocationLabel(selectedRequestAsset)}</strong></div>
+                          <div><span>Office</span><strong>{selectedRequestAsset.office_name || '-'}</strong></div>
+                          <div><span>End User</span><strong>{selectedRequestAsset.current_holder_name || '-'}</strong></div>
+                          <div><span>Serial Number</span><strong>{selectedRequestAsset.serial_number || selectedRequestAsset.serial_no || '-'}</strong></div>
+                          <div><span>QR Code</span><strong>{selectedRequestAsset.qr_code_string || '-'}</strong></div>
+                          <div><span>Accountability Ref.</span><strong>{selectedRequestAsset.current_reference_number || '-'}</strong></div>
+                        </div>
+                        <div className="maint-scanned-history">
+                          <div className="maint-scanned-history-head">
+                            <span>Maintenance Records</span>
+                            <small>{scannedHistoryRows.length} record(s)</small>
+                          </div>
+                          {scannedHistoryRows.slice(0, 3).map((log) => (
+                            <div className="maint-scanned-history-row" key={log.maintenance_log_id}>
+                              <div>
+                                <strong>{formatDateSafe(log.resolved_at || log.maintenance_date)}</strong>
+                                <small>Requested {formatDateSafe(log.created_at)} by {log.requested_by_name || '-'}</small>
+                              </div>
+                              <div>
+                                <strong>{log.technician_name || '-'}</strong>
+                                <small>{log.work_done || log.fault_type || '-'}</small>
+                              </div>
+                            </div>
+                          ))}
+                          {scannedHistoryRows.length === 0 && (
+                            <p>No previous maintenance records for this asset.</p>
+                          )}
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
-              </label>
-              <label className="maint-full">
-                <span>Asset <em>*</em></span>
-                <select
-                  value={requestForm.asset_id}
-                  onChange={(e) => setRequestForm((prev) => ({ ...prev, asset_id: e.target.value }))}
-                  disabled={saving}
-                >
-                  <option value="">-- Select asset --</option>
-                  {assets.map((asset) => (
-                    <option key={asset.asset_id} value={asset.asset_id}>
-                      {(asset.property_number || `Asset #${asset.asset_id}`)} - {asset.asset_name || 'Unnamed Asset'}
-                    </option>
-                  ))}
-                </select>
-                {requestErrors.asset_id ? <small className="maint-field-error">{requestErrors.asset_id}</small> : null}
-              </label>
-              <label className="maint-full">
-                <span>{canLogTechnicianMaintenance ? 'Work / Issue Description' : 'Description / Issue'} <em>*</em></span>
-                <textarea
-                  rows="4"
-                  placeholder={canLogTechnicianMaintenance ? 'Describe the maintenance work or issue...' : 'Describe the issue...'}
-                  value={requestForm.issue_description}
-                  onChange={(e) => setRequestForm((prev) => ({ ...prev, issue_description: e.target.value }))}
-                  disabled={saving}
-                />
-                {requestErrors.fault_type ? <small className="maint-field-error">{requestErrors.fault_type}</small> : null}
-              </label>
+              )}
+              {!hideScannedStartFields && (
+                <label className="maint-full">
+                  <span>{canLogTechnicianMaintenance && !requestStartedFromScan ? 'Schedule Notes / Issue' : (canLogTechnicianMaintenance ? 'Work / Issue Description' : 'Description / Issue')} <em>*</em></span>
+                  <textarea
+                    rows="4"
+                    placeholder={canLogTechnicianMaintenance && !requestStartedFromScan ? 'Describe why this maintenance is being scheduled...' : (canLogTechnicianMaintenance ? 'Describe the maintenance work or issue...' : 'Describe the issue...')}
+                    value={requestForm.issue_description}
+                    onChange={(e) => setRequestForm((prev) => ({ ...prev, issue_description: e.target.value }))}
+                    disabled={saving}
+                  />
+                  {requestErrors.fault_type ? <small className="maint-field-error">{requestErrors.fault_type}</small> : null}
+                </label>
+              )}
+              {!hideScannedStartFields && (
+                <label className="maint-full">
+                  <span>Remarks</span>
+                  <textarea
+                    rows="3"
+                    placeholder="Add optional remarks..."
+                    value={requestForm.remarks}
+                    onChange={(e) => setRequestForm((prev) => ({ ...prev, remarks: e.target.value }))}
+                    disabled={saving}
+                  />
+                  {requestErrors.remarks ? <small className="maint-field-error">{requestErrors.remarks}</small> : null}
+                </label>
+              )}
             </div>
             <div className="maint-form-actions">
-              <button type="button" className="btn-reset-light" onClick={() => setShowRequestModal(false)} disabled={saving}>Cancel</button>
-              <button type="button" className="btn btn-navy maint-save-btn" onClick={submitRequest} disabled={saving}>{saving ? 'Saving...' : (canLogTechnicianMaintenance ? 'Start Maintenance' : 'Save Request')}</button>
+              <button type="button" className="btn-reset-light" onClick={closeRequestModal} disabled={saving}>Cancel</button>
+              {canLogTechnicianMaintenance && requestStartedFromScan ? (
+                scannedRequestLog ? (
+                  <>
+                    {scannedRequestLog._status === 'ongoing' && (
+                      <button type="button" className="btn btn-navy maint-save-btn" onClick={() => resolveScannedWork(scannedRequestLog)} disabled={saving}>
+                        Resolve
+                      </button>
+                    )}
+                    {scannedRequestLog._status === 'requested' && (
+                      <button type="button" className="btn-mini btn-mini-amber" onClick={() => scheduleScannedRequest(scannedRequestLog)} disabled={saving}>
+                        Schedule
+                      </button>
+                    )}
+                    {['requested', 'scheduled'].includes(scannedRequestLog._status) && (
+                      <button type="button" className="btn btn-navy maint-save-btn" onClick={() => startScannedRequest(scannedRequestLog)} disabled={saving}>
+                        Start Work
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <button type="button" className="btn-mini btn-mini-amber" onClick={() => submitRequest('Repair')} disabled={saving}>
+                      {saving ? 'Saving...' : 'Repair'}
+                    </button>
+                    <button type="button" className="btn btn-navy maint-save-btn" onClick={() => submitRequest('Checkup')} disabled={saving}>
+                      {saving ? 'Saving...' : 'Checkup'}
+                    </button>
+                  </>
+                )
+              ) : (
+                <button type="button" className="btn btn-navy maint-save-btn" onClick={() => submitRequest()} disabled={saving}>{saving ? 'Saving...' : (canLogTechnicianMaintenance ? 'Schedule Maintenance' : 'Save Request')}</button>
+              )}
             </div>
           </section>
         </div>
@@ -723,38 +1708,42 @@ const Maintenance = ({ userType }) => {
               </button>
             </div>
             <div className="maint-form-grid maint-form-style2">
-              <label className="maint-full">
-                <span>Technician Name <em>*</em></span>
-                <select
-                  value={scheduleForm.technician_user_id}
-                  onChange={(e) => handleTechnicianSelect(e.target.value)}
-                  disabled={saving}
-                >
-                  <option value="">-- Select technician --</option>
-                  {technicianOptions.map((tech) => (
-                    <option key={tech.user_id} value={tech.user_id}>
-                      {(tech.full_name || `User #${tech.user_id}`)} - {technicianSpecializationLabel(tech.technician_specialization)}
-                    </option>
-                  ))}
-                </select>
-                {requiredTechnicianSpecialization ? (
-                  <small>
-                    Required: {technicianSpecializationLabel(requiredTechnicianSpecialization)}
-                  </small>
-                ) : null}
-                {scheduleErrors.technician_user_id ? <small className="maint-field-error">{scheduleErrors.technician_user_id}</small> : null}
-                {scheduleErrors.technician_name ? <small className="maint-field-error">{scheduleErrors.technician_name}</small> : null}
-              </label>
-              <label>
-                <span>Contact Number</span>
-                <input
-                  type="text"
-                  value={scheduleForm.technician_contact}
-                  onChange={(e) => setScheduleForm((prev) => ({ ...prev, technician_contact: e.target.value }))}
-                  disabled={saving}
-                />
-                {scheduleErrors.technician_contact ? <small className="maint-field-error">{scheduleErrors.technician_contact}</small> : null}
-              </label>
+              {canManage && (
+                <>
+                  <label className="maint-full">
+                    <span>Technician Name <em>*</em></span>
+                    <select
+                      value={scheduleForm.technician_user_id}
+                      onChange={(e) => handleTechnicianSelect(e.target.value)}
+                      disabled={saving}
+                    >
+                      <option value="">-- Select technician --</option>
+                      {technicianOptions.map((tech) => (
+                        <option key={tech.user_id} value={tech.user_id}>
+                          {(tech.full_name || `User #${tech.user_id}`)} - {technicianSpecializationLabel(tech.technician_specialization)}
+                        </option>
+                      ))}
+                    </select>
+                    {requiredTechnicianSpecialization ? (
+                      <small>
+                        Required: {technicianSpecializationLabel(requiredTechnicianSpecialization)}
+                      </small>
+                    ) : null}
+                    {scheduleErrors.technician_user_id ? <small className="maint-field-error">{scheduleErrors.technician_user_id}</small> : null}
+                    {scheduleErrors.technician_name ? <small className="maint-field-error">{scheduleErrors.technician_name}</small> : null}
+                  </label>
+                  <label>
+                    <span>Contact Number</span>
+                    <input
+                      type="text"
+                      value={scheduleForm.technician_contact}
+                      onChange={(e) => setScheduleForm((prev) => ({ ...prev, technician_contact: e.target.value }))}
+                      disabled={saving}
+                    />
+                    {scheduleErrors.technician_contact ? <small className="maint-field-error">{scheduleErrors.technician_contact}</small> : null}
+                  </label>
+                </>
+              )}
               <label>
                 <span>Scheduled Date <em>*</em></span>
                 <input
@@ -778,7 +1767,7 @@ const Maintenance = ({ userType }) => {
             </div>
             <div className="maint-form-actions">
               <button type="button" className="btn-reset-light" onClick={() => setScheduleTarget(null)} disabled={saving}>Cancel</button>
-              <button type="button" className="btn btn-navy maint-save-btn" onClick={saveSchedule} disabled={saving}>{saving ? 'Saving...' : 'Save'}</button>
+              <button type="button" className="btn btn-navy maint-save-btn" onClick={saveSchedule} disabled={saving}>{saving ? 'Saving...' : 'Schedule'}</button>
             </div>
           </section>
         </div>
@@ -788,7 +1777,7 @@ const Maintenance = ({ userType }) => {
         <div className="maint-modal-overlay" onClick={() => !saving && setResolveTarget(null)}>
           <section className="maint-form-panel maint-form-modal" onClick={(e) => e.stopPropagation()}>
             <div className="maint-form-head">
-              <h3>Resolve Maintenance</h3>
+              <h3>Complete Work</h3>
               <button type="button" className="maint-form-close" onClick={() => setResolveTarget(null)} disabled={saving}>
                 <i className="fas fa-times"></i>
               </button>
@@ -810,8 +1799,7 @@ const Maintenance = ({ userType }) => {
                 <input
                   type="date"
                   value={resolveForm.date_resolved}
-                  onChange={(e) => setResolveForm((prev) => ({ ...prev, date_resolved: e.target.value }))}
-                  disabled={saving}
+                  disabled
                 />
                 {resolveErrors.date_resolved ? <small className="maint-field-error">{resolveErrors.date_resolved}</small> : null}
               </label>
@@ -839,8 +1827,11 @@ const Maintenance = ({ userType }) => {
               </label>
             </div>
             <div className="maint-form-actions">
-              <button type="button" className="btn-reset-light" onClick={() => setResolveTarget(null)} disabled={saving}>Cancel</button>
-              <button type="button" className="btn btn-navy maint-save-btn" onClick={saveResolve} disabled={saving}>{saving ? 'Saving...' : 'Mark as Resolved'}</button>
+              <button type="button" className="btn-reset-light" onClick={() => {
+                setResolveTarget(null);
+                finishScannerShortcut();
+              }} disabled={saving}>Back</button>
+              <button type="button" className="btn btn-navy maint-save-btn" onClick={saveResolve} disabled={saving}>{saving ? 'Saving...' : 'Done'}</button>
             </div>
           </section>
         </div>
@@ -849,18 +1840,27 @@ const Maintenance = ({ userType }) => {
       <section className="maint-list-panel">
         {loading ? (
           <p className="faculty-empty">Loading maintenance logs...</p>
-        ) : filteredLogs.length > 0 ? (
+        ) : requestLogs.length > 0 ? (
           <div className="maint-log-list">
-            {filteredLogs.map((log) => {
+            {requestLogs.map((log) => {
               const status = log._status;
               const type = log._type;
-              const actionLabel = status === 'requested' && canManage ? 'Accept' : status === 'scheduled' ? 'Start' : status === 'ongoing' ? 'Resolve' : '';
               const scheduledDisplay = (status === 'scheduled' || status === 'ongoing' || status === 'resolved') ? formatDateSafe(log.maintenance_date) : '-';
-              const isExpanded = !!expandedLogs[log.maintenance_log_id];
-              const canDeclineLog = canManage && ['requested', 'scheduled'].includes(status);
-              const canDeleteLog = canManage && ['requested', 'declined'].includes(status);
+              const isExpanded = false;
               return (
-                <article key={log.maintenance_log_id} className="maint-log-item">
+                <article
+                  key={log.maintenance_log_id}
+                  className="maint-log-item clickable"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => showCalendarMaintenanceDetails(log)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      showCalendarMaintenanceDetails(log);
+                    }
+                  }}
+                >
                   <div className={`maint-log-icon ${type}`}>
                     <i className="fas fa-wrench"></i>
                   </div>
@@ -903,30 +1903,33 @@ const Maintenance = ({ userType }) => {
                       </div>
                     )}
                   </div>
-                  <div className="maint-log-actions">
-                    {canWorkAssignedMaintenance && actionLabel && (
-                      <button
-                        type="button"
-                        className={`btn-mini ${status === 'ongoing' ? 'btn-mini-green' : 'btn-mini-amber'}`}
-                        onClick={() => {
-                          if (status === 'requested') openScheduleModal(log);
-                          if (status === 'scheduled') startScheduled(log);
-                          if (status === 'ongoing') openResolveModal(log);
-                        }}
-                      >
-                        {actionLabel}
-                      </button>
+                  <div className="maint-log-actions" onClick={(e) => e.stopPropagation()}>
+                    {['requested', 'scheduled'].includes(status) && canWorkAssignedMaintenance && (
+                      <>
+                        {status === 'requested' && (
+                          <button
+                            type="button"
+                            className="btn-mini btn-mini-amber"
+                            onClick={() => openScheduleModal(log)}
+                          >
+                            Schedule
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn-mini btn-mini-navy"
+                          onClick={() => startScheduled(log)}
+                        >
+                          Start
+                        </button>
+                      </>
                     )}
-                    {canDeclineLog && (
-                      <button type="button" className="btn-mini" onClick={() => declineRequested(log)}>
-                        Decline
+                    {status === 'ongoing' && canWorkAssignedMaintenance && (
+                      <button type="button" className="btn-mini btn-mini-green" onClick={() => openResolveModal(log)}>
+                        Resolve
                       </button>
                     )}
                     {status === 'resolved' && <span className="maint-cost-pill">{formatMoney(log.repair_cost)}</span>}
-                    {canDeleteLog && <button type="button" className="btn-mini" onClick={() => deleteLog(log.maintenance_log_id)}>Delete</button>}
-                    <button type="button" className="btn-mini" onClick={() => toggleExpanded(log.maintenance_log_id)}>
-                      {isExpanded ? 'Hide' : 'Details'}
-                    </button>
                   </div>
                 </article>
               );

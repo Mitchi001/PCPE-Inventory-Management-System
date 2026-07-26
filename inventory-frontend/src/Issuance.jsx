@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
-const Issuance = () => {
+const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
   const [activeTab, setActiveTab] = useState('issued'); // 'issued' or 'available'
   const [data, setData] = useState({ issued: [], available: [], users: [], offices: [], condition_rates: [], classifications: [] });
   const [search, setSearch] = useState('');
   const [classificationFilter, setClassificationFilter] = useState('');
+  const [fundFilter, setFundFilter] = useState('');
   const [officeFilter, setOfficeFilter] = useState('');
   
   // Modal States
@@ -67,6 +68,11 @@ const Issuance = () => {
   }, [API_URL]);
 
   useEffect(() => { void fetchData(); }, [fetchData]);
+  useEffect(() => {
+    if (initialTab === 'issued' || initialTab === 'available') {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab, initialTabKey]);
   useEffect(() => {
     if (activeTab !== 'available') {
       setSelectedAssetIds([]);
@@ -152,12 +158,15 @@ const Issuance = () => {
     if (!list) return [];
 
     return list.filter(item => {
-      const matchSearch = (item.asset_name || '').toLowerCase().includes(search.toLowerCase()) || 
-                          (item.property_number || '').toLowerCase().includes(search.toLowerCase());
+      const matchSearch = (item.asset_name || '').toLowerCase().includes(search.toLowerCase()) ||
+                          (item.property_number || '').toLowerCase().includes(search.toLowerCase()) ||
+                          (item.description || item.asset_description || '').toLowerCase().includes(search.toLowerCase()) ||
+                          getFundLabel(item.fund_source).toLowerCase().includes(search.toLowerCase());
       const matchClassification = classificationFilter ? String(item.classification_id || item.category_id) === String(classificationFilter) : true; 
+      const matchFund = fundFilter ? String(item.fund_source || '').toUpperCase() === String(fundFilter).toUpperCase() : true;
       const matchOffice = officeFilter ? String(item.office_id || '') === String(officeFilter) : true;
       
-      return matchSearch && matchClassification && matchOffice;
+      return matchSearch && matchClassification && matchFund && matchOffice;
     });
   };
 
@@ -173,6 +182,12 @@ const Issuance = () => {
   const getClassificationName = (item) =>
     item.classification_name || item.category_name || classificationById[String(item.classification_id || item.category_id)] || '-';
   const getConditionLabel = (conditionId) => conditionById[String(conditionId)] || '-';
+  const getFundLabel = (fundSource) => {
+    const normalizedFund = String(fundSource || '').toUpperCase();
+    if (normalizedFund === 'GF') return 'General Fund (GF)';
+    if (normalizedFund === 'STF') return 'Special Trust Fund (STF)';
+    return fundSource || '-';
+  };
   const selectedAvailableAssets = (data.available || []).filter((item) =>
     selectedAssetIds.includes(Number(item.asset_id))
   );
@@ -331,6 +346,16 @@ const Issuance = () => {
 
           <select
             className="filter-select"
+            value={fundFilter}
+            onChange={(e) => setFundFilter(e.target.value)}
+          >
+            <option value="">All Funds</option>
+            <option value="GF">General Fund (GF)</option>
+            <option value="STF">Special Trust Fund (STF)</option>
+          </select>
+
+          <select
+            className="filter-select"
             value={officeFilter}
             onChange={(e) => setOfficeFilter(e.target.value)}
           >
@@ -342,7 +367,7 @@ const Issuance = () => {
 
           <button 
             className="btn-reset-light"
-            onClick={() => {setSearch(''); setClassificationFilter(''); setOfficeFilter(''); setSelectedAssetIds([]);}}
+            onClick={() => {setSearch(''); setClassificationFilter(''); setFundFilter(''); setOfficeFilter(''); setSelectedAssetIds([]);}}
           >
             <i className="fas fa-sync-alt"></i> Reset
           </button>
@@ -371,6 +396,7 @@ const Issuance = () => {
                 <th>Article</th>
                 <th>Description</th>
                 <th>Classification</th>
+                <th>Fund</th>
                 <th>Date Issued</th>
                 <th>Actions</th>
               </tr>
@@ -385,8 +411,10 @@ const Issuance = () => {
                 </th>
                 <th>Property #</th>
                 <th>Article</th>
+                <th>Description</th>
                 <th>Office</th>
                 <th>Classification</th>
+                <th>Fund</th>
                 <th>Condition</th>
                 <th>Action</th>
               </tr>
@@ -406,6 +434,7 @@ const Issuance = () => {
                 )}
                 <td className="fw-bold text-dark">{item.property_number}</td>
                 {activeTab === 'available' && <td>{item.asset_name}</td>}
+                {activeTab === 'available' && <td className="issuance-description-cell">{item.description || item.asset_description || '-'}</td>}
                 
                 {/* ISSUED COLUMNS */}
                 {activeTab === 'issued' && (
@@ -414,6 +443,7 @@ const Issuance = () => {
                     <td>{item.asset_name}</td>
                     <td>{item.description || item.asset_description || '-'}</td>
                     <td>{getClassificationName(item)}</td>
+                    <td>{getFundLabel(item.fund_source)}</td>
                     <td>{item.date_issued ? new Date(item.date_issued).toLocaleDateString() : '-'}</td>
                     <td>
                       <div className="action-buttons">
@@ -433,6 +463,7 @@ const Issuance = () => {
                   <>
                     <td>{item.office_name || '-'}</td>
                     <td>{getClassificationName(item)}</td>
+                    <td>{getFundLabel(item.fund_source)}</td>
                     <td><span className="badge badge-new">New</span></td>
                     <td>
                       <button 
@@ -455,7 +486,7 @@ const Issuance = () => {
               </tr>
             )) : (
               <tr>
-                <td colSpan={activeTab === 'issued' ? 7 : 6} className="text-center" style={{padding:'40px', color:'#999'}}>
+                <td colSpan={activeTab === 'issued' ? 8 : 9} className="text-center" style={{padding:'40px', color:'#999'}}>
                   No matching records found.
                 </td>
               </tr>

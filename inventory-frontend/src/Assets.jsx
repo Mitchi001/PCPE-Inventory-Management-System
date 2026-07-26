@@ -51,6 +51,10 @@ const createEmptyFormData = (defaultUnitMeasure = null) => ({
   property_prefix: '',
   delivery_id: '',
   delivery_code: '',
+  asset_image: '',
+  asset_image_url: '',
+  asset_image_file: null,
+  asset_image_preview: '',
   office_id: '',
   location_id: '',
   condition: 'New'
@@ -203,7 +207,33 @@ const Assets = () => {
       has_serial_number: false,
       asset_value: '',
       unit_of_measure_id: defaultUnitMeasure?.unit_of_measure_id ? String(defaultUnitMeasure.unit_of_measure_id) : '',
-      unit_of_measure: defaultUnitMeasure?.unit_name || 'unit'
+      unit_of_measure: defaultUnitMeasure?.unit_name || 'unit',
+      asset_image: '',
+      asset_image_url: '',
+      asset_image_file: null,
+      asset_image_preview: ''
+    }));
+  };
+
+  const handleAssetImageChange = (file) => {
+    if (!file) {
+      setFormData((prev) => ({
+        ...prev,
+        asset_image_file: null,
+        asset_image_preview: ''
+      }));
+      return;
+    }
+
+    if (!file.type.startsWith('image/')) {
+      showToast('Please select a valid image file.', 'error');
+      return;
+    }
+
+    setFormData((prev) => ({
+      ...prev,
+      asset_image_file: file,
+      asset_image_preview: URL.createObjectURL(file)
     }));
   };
 
@@ -276,6 +306,10 @@ const Assets = () => {
         supplier_id: item.supplier_id ? String(item.supplier_id) : '',
         office_id: item.office_id ? String(item.office_id) : '',
         location_id: item.location_id ? String(item.location_id) : '',
+        asset_image: item.asset_image || '',
+        asset_image_url: item.asset_image_url || '',
+        asset_image_file: null,
+        asset_image_preview: '',
         asset_value: item.asset_value ?? '',
         unit_of_measure_id: resolvedUnitMeasure?.unit_of_measure_id ? String(resolvedUnitMeasure.unit_of_measure_id) : '',
         unit_of_measure: resolvedUnitMeasure?.unit_name || item.unit_of_measure || 'unit',
@@ -327,6 +361,8 @@ const Assets = () => {
     asset_value: formData.asset_value,
     unit_of_measure_id: formData.unit_of_measure_id,
     unit_of_measure: formData.unit_of_measure || getUnitMeasureName(formData.unit_of_measure_id),
+    asset_image_file: formData.asset_image_file,
+    asset_image_preview: formData.asset_image_preview,
     has_serial_number: Boolean(formData.has_serial_number),
     serial_numbers: []
   });
@@ -408,11 +444,19 @@ const Assets = () => {
     e.preventDefault();
     try {
       if (formData.asset_id) {
-        await axios.post(API_URL, {
+        const payload = new FormData();
+        Object.entries({
           action: 'save',
           ...formData,
           asset_name: formData.article_name || formData.asset_name
+        }).forEach(([key, value]) => {
+          if (['asset_image', 'asset_image_file', 'asset_image_preview', 'asset_image_url'].includes(key)) return;
+          payload.append(key, value ?? '');
         });
+        if (formData.asset_image_file) {
+          payload.append('asset_image', formData.asset_image_file);
+        }
+        await axios.post(API_URL, payload, { headers: { 'Content-Type': 'multipart/form-data' } });
         showToast('Asset updated', 'success');
       } else {
         let itemsToSubmit = [...deliveryItems];
@@ -449,6 +493,8 @@ const Assets = () => {
             asset_value: formData.asset_value,
             unit_of_measure_id: formData.unit_of_measure_id,
             unit_of_measure: formData.unit_of_measure || getUnitMeasureName(formData.unit_of_measure_id),
+            asset_image_file: formData.asset_image_file,
+            asset_image_preview: formData.asset_image_preview,
             has_serial_number: false,
             serial_numbers: []
           });
@@ -465,7 +511,8 @@ const Assets = () => {
         let totalCreated = 0;
         for (let i = 0; i < itemsToSubmit.length; i += 1) {
           const line = itemsToSubmit[i];
-          const payload = {
+          const payload = new FormData();
+          const payloadValues = {
             action: 'receive_batch',
             article_id: line.article_id,
             asset_name: line.article_name,
@@ -486,9 +533,20 @@ const Assets = () => {
             po_number: formData.po_number,
             invoice_number: formData.invoice_number
           };
-          if (deliveryId) payload.delivery_id = deliveryId;
-          else if (i === 0 && formData.delivery_code) payload.delivery_code = formData.delivery_code;
-          const res = await axios.post(API_URL, payload);
+          if (deliveryId) payloadValues.delivery_id = deliveryId;
+          else if (i === 0 && formData.delivery_code) payloadValues.delivery_code = formData.delivery_code;
+
+          Object.entries(payloadValues).forEach(([key, value]) => {
+            if (key === 'serial_numbers') {
+              (value || []).forEach((serial) => payload.append('serial_numbers[]', serial));
+              return;
+            }
+            payload.append(key, value ?? '');
+          });
+          if (line.asset_image_file) {
+            payload.append('asset_image', line.asset_image_file);
+          }
+          const res = await axios.post(API_URL, payload, { headers: { 'Content-Type': 'multipart/form-data' } });
           if (!deliveryId && res?.data?.delivery_id) deliveryId = Number(res.data.delivery_id);
           totalCreated += Number(res?.data?.created_count || 0);
         }
@@ -676,7 +734,7 @@ const Assets = () => {
                       <label>Department</label>
                       <input className="form-control" value={selectedDepartmentLabel} readOnly />
                     </div>
-                    <div className="form-group">
+                    <div className="form-group asset-batch-location-field">
                       <label>Location</label>
                       <select className="form-control" value={formData.location_id || ''} onChange={(e) => handleLocationChange(e.target.value)}>
                         <option value="">{effectiveOfficeId ? '-- Select Location --' : '-- Select Campus Location --'}</option>
@@ -725,6 +783,21 @@ const Assets = () => {
                           <option key={row.unit_of_measure_id} value={row.unit_of_measure_id}>{row.unit_name}</option>
                         ))}
                       </select>
+                    </div>
+                    <div className="form-group asset-batch-picture-field">
+                      <label>Item Picture</label>
+                      <span className="asset-image-help">JPG, PNG, GIF, or WebP up to 5 MB</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="form-control"
+                        onChange={(e) => handleAssetImageChange(e.target.files?.[0])}
+                      />
+                      {(formData.asset_image_preview || formData.asset_image_url) && (
+                        <div className="asset-image-preview">
+                          <img src={formData.asset_image_preview || formData.asset_image_url} alt="Selected asset" />
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -894,6 +967,21 @@ const Assets = () => {
                       <label>Property Prefix</label>
                       <input className="form-control" value={formData.property_prefix || ''} onChange={(e) => setFormData((prev) => ({ ...prev, property_prefix: e.target.value }))} />
                     </div>
+                    <div className="form-group asset-batch-picture-field">
+                      <label>Item Picture</label>
+                      <span className="asset-image-help">JPG, PNG, GIF, or WebP up to 5 MB</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="form-control"
+                        onChange={(e) => handleAssetImageChange(e.target.files?.[0])}
+                      />
+                      {formData.asset_image_preview && (
+                        <div className="asset-image-preview asset-image-preview-compact">
+                          <img src={formData.asset_image_preview} alt="Selected asset" />
+                        </div>
+                      )}
+                    </div>
                     <div className="asset-batch-action-group">
                       <span className="asset-batch-action-spacer" aria-hidden="true">Action</span>
                       <button type="button" className="btn btn-blue" onClick={handleAddItem}>{deliveryItems.length === 0 ? 'Add Item' : 'Add Another Item'}</button>
@@ -905,13 +993,18 @@ const Assets = () => {
                     <div className="table-wrapper asset-batch-items-table" style={{ marginBottom: '10px' }}>
                       <table className="custom-table">
                         <thead>
-                          <tr><th>Article</th><th>Description</th><th>Classification</th><th>Fund</th><th>Quantity</th><th>UoM</th><th>Serial Numbers</th><th>Asset Value</th><th>Action</th></tr>
+                          <tr><th>Article</th><th>Description</th><th>Picture</th><th>Classification</th><th>Fund</th><th>Quantity</th><th>UoM</th><th>Serial Numbers</th><th>Asset Value</th><th>Action</th></tr>
                         </thead>
                         <tbody>
                           {deliveryItems.map((line, idx) => (
                             <tr key={`${line.article_id}-${idx}`}>
                               <td>{line.article_name}</td>
                               <td>{line.description || '-'}</td>
+                              <td>
+                                {line.asset_image_preview ? (
+                                  <img className="asset-table-thumb" src={line.asset_image_preview} alt={`${line.article_name} preview`} />
+                                ) : '-'}
+                              </td>
                               <td>{getClassificationName(line.classification_id)}</td>
                               <td>{getFundLabel(line.fund_source)}</td>
                               <td>{line.quantity}</td>
@@ -976,74 +1069,80 @@ const Assets = () => {
         <div className="modal-overlay" onClick={closeViewModal}>
           <div className="modal-card asset-view-modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h3>View Asset</h3>
+              <div className="asset-view-title-block">
+                <h3>{getAssetDisplayName(viewAsset)}</h3>
+                <div className="asset-view-title-meta">
+                  <span>{viewAsset.property_number || '-'}</span>
+                  <span className={`badge ${getStatusMeta(viewAsset.status_id).className}`}>{getStatusMeta(viewAsset.status_id).label}</span>
+                  <span className={`asset-condition-pill condition-${String(viewAsset.condition_label || 'new').trim().toLowerCase().replace(/\s+/g, '-')}`}>{viewAsset.condition_label || 'New'}</span>
+                </div>
+              </div>
               <button onClick={closeViewModal} className="close-btn">&times;</button>
             </div>
             <div className="modal-body">
-              <div className="asset-view-grid">
-                <div className="asset-view-item">
-                  <span className="asset-view-label">Property Number</span>
-                  <strong>{viewAsset.property_number || '-'}</strong>
-                </div>
-                <div className="asset-view-item">
-                  <span className="asset-view-label">Article</span>
-                  <strong>{getAssetDisplayName(viewAsset)}</strong>
-                </div>
-                <div className="asset-view-item">
-                  <span className="asset-view-label">Classification</span>
-                  <strong>{viewAsset.classification_name || getClassificationName(viewAsset.classification_id) || '-'}</strong>
-                </div>
-                <div className="asset-view-item">
-                  <span className="asset-view-label">Fund</span>
-                  <strong>{getFundLabel(viewAsset.fund_source)}</strong>
-                </div>
-                <div className="asset-view-item">
-                  <span className="asset-view-label">Asset Value</span>
-                  <strong>{formatAssetValue(viewAsset.asset_value)}</strong>
-                </div>
-                <div className="asset-view-item">
-                  <span className="asset-view-label">Unit of Measure</span>
-                  <strong>{viewAsset.unit_of_measure || 'unit'}</strong>
-                </div>
-                <div className="asset-view-item">
-                  <span className="asset-view-label">Date Acquired</span>
-                  <strong>{viewAsset.date_acquired || '-'}</strong>
-                </div>
-                <div className="asset-view-item">
-                  <span className="asset-view-label">Supplier</span>
-                  <strong>{viewAsset.supplier_name || '-'}</strong>
-                </div>
-                <div className="asset-view-item">
-                  <span className="asset-view-label">Office</span>
-                  <strong>{viewAsset.office_name || '-'}</strong>
-                </div>
-                <div className="asset-view-item">
-                  <span className="asset-view-label">Location</span>
-                  <strong>{viewAsset.location_name || '-'}</strong>
-                </div>
-                <div className="asset-view-item">
-                  <span className="asset-view-label">Department</span>
-                  <strong>{viewAsset.department_name || (viewAsset.office_id ? 'Independent Office' : '-')}</strong>
-                </div>
-                <div className="asset-view-item">
-                  <span className="asset-view-label">Serial Number</span>
-                  <strong>{viewAsset.serial_number || viewAsset.serial_no || '-'}</strong>
-                </div>
-                <div className="asset-view-item">
-                  <span className="asset-view-label">Status</span>
-                  <strong><span className={`badge ${getStatusMeta(viewAsset.status_id).className}`}>{getStatusMeta(viewAsset.status_id).label}</span></strong>
-                </div>
-                <div className="asset-view-item">
-                  <span className="asset-view-label">Condition</span>
-                  <strong>{viewAsset.condition_label || 'New'}</strong>
-                </div>
-                <div className="asset-view-item asset-view-item-wide">
-                  <span className="asset-view-label">Description</span>
-                  <div className="asset-view-copy">{viewAsset.description || '-'}</div>
-                </div>
-                <div className="asset-view-item asset-view-item-wide">
-                  <span className="asset-view-label">QR Code String</span>
-                  <div className="asset-view-copy">{viewAsset.qr_code_string || `BISU-${viewAsset.property_number || ''}`}</div>
+              <div className="asset-view-layout">
+                <aside className="asset-view-photo-panel">
+                  {viewAsset.asset_image_url ? (
+                    <img className="asset-view-image" src={viewAsset.asset_image_url} alt={`${getAssetDisplayName(viewAsset)} asset`} />
+                  ) : (
+                    <div className="asset-view-image-placeholder">
+                      <i className="fas fa-image"></i>
+                      <span>No item picture</span>
+                      <small>Add one from Edit Asset</small>
+                    </div>
+                  )}
+                  <div className="asset-view-photo-identity">
+                    <div>
+                      <span>Description</span>
+                      <strong>{viewAsset.description || '-'}</strong>
+                    </div>
+                    <div>
+                      <span>Serial Number</span>
+                      <strong>{viewAsset.serial_number || viewAsset.serial_no || '-'}</strong>
+                    </div>
+                    <div>
+                      <span>Classification</span>
+                      <strong>{viewAsset.classification_name || getClassificationName(viewAsset.classification_id) || '-'}</strong>
+                    </div>
+                  </div>
+                </aside>
+
+                <div className="asset-view-grid">
+                  <div className="asset-view-section-title">Acquisition</div>
+                  <div className="asset-view-item">
+                    <span className="asset-view-label">Fund</span>
+                    <strong>{getFundLabel(viewAsset.fund_source)}</strong>
+                  </div>
+                  <div className="asset-view-item">
+                    <span className="asset-view-label">Asset Value</span>
+                    <strong>{formatAssetValue(viewAsset.asset_value)}</strong>
+                  </div>
+                  <div className="asset-view-item">
+                    <span className="asset-view-label">Unit of Measure</span>
+                    <strong>{viewAsset.unit_of_measure || 'unit'}</strong>
+                  </div>
+                  <div className="asset-view-item">
+                    <span className="asset-view-label">Date Acquired</span>
+                    <strong>{viewAsset.date_acquired || '-'}</strong>
+                  </div>
+                  <div className="asset-view-item">
+                    <span className="asset-view-label">Supplier</span>
+                    <strong>{viewAsset.supplier_name || '-'}</strong>
+                  </div>
+
+                  <div className="asset-view-section-title">Assignment</div>
+                  <div className="asset-view-item">
+                    <span className="asset-view-label">Office</span>
+                    <strong>{viewAsset.office_name || '-'}</strong>
+                  </div>
+                  <div className="asset-view-item">
+                    <span className="asset-view-label">Location</span>
+                    <strong>{viewAsset.location_name || '-'}</strong>
+                  </div>
+                  <div className="asset-view-item">
+                    <span className="asset-view-label">Department</span>
+                    <strong>{viewAsset.department_name || (viewAsset.office_id ? 'Independent Office' : '-')}</strong>
+                  </div>
                 </div>
               </div>
             </div>

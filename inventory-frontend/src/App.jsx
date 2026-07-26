@@ -44,6 +44,7 @@ const KEEP_MOUNTED_PAGES = new Set([
   'settings',
   'propertytags',
   'technicianDashboard',
+  'maintenanceScan',
   'inventorySessions',
   'clerkInventorySessions',
   'physicalCount',
@@ -72,6 +73,7 @@ const formatNotificationDate = (value) => {
 
 const getEndUserRequestType = (maintenanceType = '') => {
   const normalized = String(maintenanceType || '').trim().toLowerCase();
+  if (normalized.includes('check') || normalized.includes('inspect')) return 'Checkup';
   if (normalized.includes('transfer')) return 'Transfer';
   if (normalized.includes('return')) return 'Return';
   return 'Repair';
@@ -134,6 +136,9 @@ function App() {
   const [notificationItems, setNotificationItems] = useState([]);
   const [seenNotificationIds, setSeenNotificationIds] = useState([]);
   const [unreadMessageCount, setUnreadMessageCount] = useState(0);
+  const [maintenanceScanLaunchKey, setMaintenanceScanLaunchKey] = useState(0);
+  const [maintenanceScanShortcutOpen, setMaintenanceScanShortcutOpen] = useState(false);
+  const [issuanceTabTarget, setIssuanceTabTarget] = useState({ tab: 'issued', key: 0 });
 
   const API_URL = LARAVEL_API_URLS.settings;
   const AUTH_API_URL = LARAVEL_API_URLS.auth;
@@ -151,6 +156,21 @@ function App() {
   const notificationStorageKey = userInfo?.user_id ? getNotificationSeenStorageKey(userInfo.user_id) : '';
   const unreadNotificationCount = notificationItems.filter((item) => !seenNotificationIds.includes(item.id)).length;
   const isNavItemActive = (item) => item.page === currentPage || (Array.isArray(item.children) && item.children.some((child) => isNavItemActive(child)));
+  const handleNavSelection = (page) => {
+    if (page === 'maintenanceScan') {
+      setMaintenanceScanShortcutOpen(true);
+      setMaintenanceScanLaunchKey(Date.now());
+      setMobileSidebarOpen(false);
+      return;
+    }
+    setCurrentPage(page);
+  };
+  const handleDashboardNavigate = (page, options = {}) => {
+    if (page === 'issuance' && options.tab) {
+      setIssuanceTabTarget({ tab: options.tab, key: Date.now() });
+    }
+    setCurrentPage(page);
+  };
   const isNavGroupOpen = (item) => {
     if (!Array.isArray(item.children)) return false;
     if (typeof navGroupState[item.page] === 'boolean') {
@@ -565,13 +585,19 @@ function App() {
         const pendingRequestItems = maintenanceLogs
           .filter((log) => ['requested', 'scheduled', 'ongoing'].includes(String(log.maintenance_status || '').trim().toLowerCase()))
           .slice(0, 5)
-          .map((log) => ({
-            id: `staff-request-${log.maintenance_log_id}`,
-            title: `${getEndUserRequestType(log.maintenance_type)} Request Update`,
-            body: `${log.asset_name || `Asset #${log.asset_id}`} currently has a ${String(log.maintenance_status || 'pending').toLowerCase()} maintenance request.`,
-            date: log.created_at || log.maintenance_date,
-            tone: 'warning'
-          }));
+          .map((log) => {
+            const requestType = getEndUserRequestType(log.maintenance_type);
+            const statusText = String(log.maintenance_status || 'pending').trim().toLowerCase();
+            const assetLabel = log.asset_name || `Asset #${log.asset_id}`;
+
+            return {
+              id: `staff-request-${log.maintenance_log_id}`,
+              title: `${requestType} Request Update`,
+              body: `${assetLabel} currently has ${statusText} ${requestType.toLowerCase()} maintenance.`,
+              date: log.created_at || log.maintenance_date,
+              tone: 'warning'
+            };
+          });
 
         const criticalAssetItems = riskAssets
           .slice(0, 5)
@@ -981,7 +1007,7 @@ function App() {
                         <li key={child.page}>
                           <button
                             className={currentPage === child.page ? 'active' : ''}
-                            onClick={() => setCurrentPage(child.page)}
+                            onClick={() => handleNavSelection(child.page)}
                             title={child.label}
                           >
                             <i className={child.icon}></i>
@@ -995,8 +1021,8 @@ function App() {
               ) : (
                 <li key={item.page}>
                   <button
-                    className={currentPage === item.page ? 'active' : ''}
-                    onClick={() => setCurrentPage(item.page)}
+                    className={(item.page === 'maintenanceScan' ? maintenanceScanShortcutOpen : currentPage === item.page) ? 'active' : ''}
+                    onClick={() => handleNavSelection(item.page)}
                     title={item.label}
                   >
                     <i className={item.icon}></i>
@@ -1027,7 +1053,7 @@ function App() {
                 {isClerkInventory ? (
                   <ClerkDashboard onNavigate={setCurrentPage} userInfo={userInfo} isActive={currentPage === 'dashboard'} />
                 ) : (
-                  <Dashboard userType={userInfo.user_type} onNavigate={setCurrentPage} />
+                  <Dashboard userType={userInfo.user_type} onNavigate={handleDashboardNavigate} />
                 )}
               </DeferredPage>
             </div>
@@ -1041,7 +1067,7 @@ function App() {
           )}
           {visitedPages.has('issuance') && (
             <div style={{ display: currentPage === 'issuance' ? 'block' : 'none' }}>
-              <DeferredPage><Issuance /></DeferredPage>
+              <DeferredPage><Issuance initialTab={issuanceTabTarget.tab} initialTabKey={issuanceTabTarget.key} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('assets') && (
@@ -1109,7 +1135,19 @@ function App() {
               <DeferredPage><DisposalVerification userInfo={userInfo} isActive={currentPage === 'disposalVerification'} /></DeferredPage>
             </div>
           )}
-          {currentPage === 'maintenance' && <DeferredPage><Maintenance userType={userInfo.user_type} /></DeferredPage>}
+          {currentPage === 'maintenance' && (
+            <DeferredPage><Maintenance userType={userInfo.user_type} /></DeferredPage>
+          )}
+          {maintenanceScanShortcutOpen && currentPage !== 'maintenanceScan' && (
+            <DeferredPage>
+              <Maintenance
+                userType={userInfo.user_type}
+                scanLaunchKey={maintenanceScanLaunchKey}
+                scannerOnly
+                onScannerClose={() => setMaintenanceScanShortcutOpen(false)}
+              />
+            </DeferredPage>
+          )}
           {visitedPages.has('reports') && (
             <div style={{ display: currentPage === 'reports' ? 'block' : 'none' }}>
               <DeferredPage>

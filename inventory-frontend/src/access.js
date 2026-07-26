@@ -42,6 +42,8 @@ export const STAFF_NAV_ITEMS = {
   Technician: [
     { page: 'technicianDashboard', label: 'Dashboard', icon: 'fas fa-th-large' },
     { page: 'maintenance', label: 'Maintenance', icon: 'fas fa-tools' },
+    { page: 'maintenanceScan', label: 'Scan Asset', icon: 'fas fa-qrcode' },
+    { page: 'reports', label: 'Reports', icon: 'fas fa-chart-line' },
     { page: 'messages', label: 'Messages', icon: 'fas fa-comments' },
     { page: 'settings', label: 'My Profile', icon: 'fas fa-user-circle' }
   ],

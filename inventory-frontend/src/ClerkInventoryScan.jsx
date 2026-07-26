@@ -11,6 +11,8 @@ import {
   usePanelToast
 } from './inventoryPanels/InventoryPanelShared';
 import {
+  formatSessionClerkPreview,
+  formatSessionScopePreview,
   getConditionLabel,
   getConditionTone,
   useInventoryConditionRates,
@@ -45,6 +47,22 @@ const ClerkInventoryScan = ({ userInfo, isActive = true }) => {
   });
 
   const recentRecords = useMemo(() => records.slice(0, 8), [records]);
+  const uniqueScannedAssets = Number(joinedSession?.unique_scanned_assets || 0);
+  const targetAssets = Number(joinedSession?.target_assets || 0);
+  const remainingAssets = Math.max(0, Number(joinedSession?.remaining_assets || (targetAssets - uniqueScannedAssets)));
+  const completionPercent = Number(joinedSession?.completion_percent || 0);
+  const contributors = useMemo(() => {
+    const map = new Map();
+    records.forEach((record) => {
+      const key = record.scanned_by_name || 'Inventory Clerk';
+      const existing = map.get(key) || 0;
+      map.set(key, existing + 1);
+    });
+    return Array.from(map.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((left, right) => right.count - left.count)
+      .slice(0, 4);
+  }, [records]);
   const scannerPaused = !scannerReady || previewLoading || saving || Boolean(preview);
   const isSecureCameraContext = typeof window === 'undefined'
     ? true
@@ -53,7 +71,7 @@ const ClerkInventoryScan = ({ userInfo, isActive = true }) => {
     ? ''
     : `${window.location.protocol === 'https:' ? 'https:' : 'https:'}//${window.location.host}${window.location.pathname}${window.location.search}${window.location.hash}`;
   const activeSessionLabel = joinedSession?.session_name || 'No joined session yet';
-  const activeScopeLabel = joinedSession?.scope_label || 'Join a session to unlock scanning';
+  const activeScopeLabel = joinedSession ? formatSessionScopePreview(joinedSession) : 'Join a session to unlock scanning';
   const statusLabel = joinedSessionId ? (joinedSession?.status_label || 'Active Session') : 'Waiting for Session';
   const statusTone = joinedSessionId ? 'blue' : 'yellow';
 
@@ -182,6 +200,13 @@ const ClerkInventoryScan = ({ userInfo, isActive = true }) => {
       return;
     }
 
+    if (Number(preview?.is_duplicate || 0) === 1) {
+      const duplicateConfirmed = window.confirm('This asset was already scanned in this session. Save another duplicate scan record?');
+      if (!duplicateConfirmed) {
+        return;
+      }
+    }
+
     setSaving(true);
     try {
       const response = await axios.post(
@@ -247,13 +272,13 @@ const ClerkInventoryScan = ({ userInfo, isActive = true }) => {
           : 'Built for mobile-first scanning with a quick asset preview and observation form for each QR capture.'}
       />
 
-      <div className="panel inventory-mobile-session-banner">
+      <div className="panel inventory-mobile-session-banner inventory-mobile-session-banner-compact">
         <div className="inventory-mobile-session-copy">
           <span className="inventory-eyebrow">Phone Scanner Flow</span>
           <h3>{joinedSession ? activeSessionLabel : 'Prepare your phone before scanning'}</h3>
           <p>
             {joinedSession
-              ? `Scope: ${activeScopeLabel}. Start the rear camera, preview each QR result, then confirm the scan after checking condition and location.`
+              ? `Scope: ${activeScopeLabel}. Assigned clerks: ${formatSessionClerkPreview(joinedSession)}.`
               : 'Join an active inventory session first, then use this screen as a dedicated mobile workspace for camera scanning and quick manual fallback.'}
           </p>
         </div>
@@ -280,6 +305,17 @@ const ClerkInventoryScan = ({ userInfo, isActive = true }) => {
             </div>
           </div>
         </div>
+      </div>
+
+      <div className="inventory-clerk-session-metrics">
+        <div>
+          <span>Counted Assets</span>
+          <strong>{targetAssets > 0 ? `${uniqueScannedAssets}/${targetAssets}` : uniqueScannedAssets}</strong>
+          <div className="inventory-progress-track"><span style={{ width: `${completionPercent}%` }}></span></div>
+        </div>
+        <div><span>Remaining</span><strong>{joinedSession ? remainingAssets : '-'}</strong></div>
+        <div><span>Discrepancies</span><strong>{Number(joinedSession?.discrepancy_count || 0)}</strong></div>
+        <div><span>Team Scans</span><strong>{records.length}</strong></div>
       </div>
 
       <div className="inventory-scan-layout" ref={scannerWorkspaceRef}>
@@ -331,11 +367,19 @@ const ClerkInventoryScan = ({ userInfo, isActive = true }) => {
               <span>{activeScopeLabel}</span>
             </div>
             <div className="inventory-session-strip-meta">
-              <span>{scannerReady ? 'Camera open' : 'Camera idle'}</span>
-              <span>{preview ? 'Preview loaded' : 'Waiting for QR'}</span>
+              <span>{scannerReady ? 'Scanning' : preview ? 'Preview ready' : 'Ready'}</span>
+              <span>{preview ? 'QR detected' : 'Waiting for QR'}</span>
               <span>{records.length} saved scans</span>
             </div>
           </div>
+
+          {contributors.length > 0 ? (
+            <div className="inventory-clerk-mini-team">
+              {contributors.map((item) => (
+                <span key={item.name}>{item.name}: <strong>{item.count}</strong></span>
+              ))}
+            </div>
+          ) : null}
 
           <div className="inventory-camera-shell">
             <div className="inventory-camera-launch-card">
@@ -396,6 +440,19 @@ const ClerkInventoryScan = ({ userInfo, isActive = true }) => {
                 <div><dt>Expected Location</dt><dd>{preview.expected_location || '-'}</dd></div>
                 <div><dt>Current Recorded Condition</dt><dd>{preview.recorded_condition || '-'}</dd></div>
               </div>
+              {Number(preview.is_duplicate || 0) === 1 ? (
+                <div className="inventory-duplicate-warning">
+                  <i className="fas fa-copy"></i>
+                  <div>
+                    <strong>Duplicate scan warning</strong>
+                    <span>
+                      This asset was already scanned
+                      {preview.duplicate_scanned_by ? ` by ${preview.duplicate_scanned_by}` : ''}
+                      {preview.duplicate_scanned_at ? ` on ${formatDateTime(preview.duplicate_scanned_at)}` : ''}.
+                    </span>
+                  </div>
+                </div>
+              ) : null}
               <div className="inventory-action-row" style={{ marginTop: '16px' }}>
                 <button type="button" className="btn btn-gray" onClick={resetScanForm}>
                   <i className="fas fa-camera"></i> Scan Another Asset
@@ -483,7 +540,7 @@ const ClerkInventoryScan = ({ userInfo, isActive = true }) => {
                   <p>
                     {record.property_number || record.qr_code_string || '-'} | {record.scanned_location_name || '-'} | {getConditionLabel(record)}
                   </p>
-                  <small>{formatDateTime(record.scanned_at)}</small>
+                  <small>{record.scanned_by_name ? `${record.scanned_by_name} - ` : ''}{formatDateTime(record.scanned_at)}</small>
                 </div>
               ))}
             </div>
