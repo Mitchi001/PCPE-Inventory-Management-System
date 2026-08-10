@@ -29,6 +29,63 @@ const resizeTextarea = (element) => {
 const getDefaultUnitMeasureOption = (unitMeasures = []) =>
   unitMeasures.find((row) => String(row.unit_name || '').trim().toLowerCase() === 'unit') || unitMeasures[0] || null;
 
+const createUnitDetails = (quantity, previousRows = [], defaults = {}) => {
+  const count = isWholeNumber(quantity) ? Number(quantity) : 0;
+  return Array.from({ length: count }, (_, index) => ({
+    serial_number: previousRows[index]?.serial_number || '',
+    office_id: previousRows[index]?.office_id ?? defaults.office_id ?? '',
+    location_id: previousRows[index]?.location_id ?? defaults.location_id ?? '',
+    asset_image_file: previousRows[index]?.asset_image_file || null,
+    asset_image_preview: previousRows[index]?.asset_image_preview || ''
+  }));
+};
+
+const createPairSide = (label, previous = {}) => ({
+  component_name: previous.component_name || label,
+  description: previous.description || '',
+  serial_number: previous.serial_number || '',
+  quantity: '1',
+  asset_image_file: previous.asset_image_file || null,
+  asset_image_preview: previous.asset_image_preview || ''
+});
+
+const createPairDetails = (quantity, previousRows = []) => {
+  const count = isWholeNumber(quantity) ? Number(quantity) : 0;
+  return Array.from({ length: count }, (_, index) => ({
+    components: [
+      createPairSide('Item A', previousRows[index]?.components?.[0]),
+      createPairSide('Item B', previousRows[index]?.components?.[1])
+    ]
+  }));
+};
+
+const createSerialNumbers = (quantity, previousRows = []) => {
+  const count = isWholeNumber(quantity) ? Number(quantity) : 0;
+  return Array.from({ length: count }, (_, index) => previousRows[index] || '');
+};
+
+const createEmptyComponent = () => ({
+  component_name: '',
+  description: '',
+  serial_number: '',
+  quantity: '1',
+  asset_image_file: null,
+  asset_image_preview: ''
+});
+
+const pairComponentHasUserContent = (component, componentIndex) => {
+  const defaultLabel = componentIndex === 0 ? 'Item A' : 'Item B';
+  return (
+    String(component.description || '').trim() !== '' ||
+    String(component.serial_number || '').trim() !== '' ||
+    Boolean(component.asset_image_file) ||
+    String(component.component_name || '').trim() !== defaultLabel
+  );
+};
+
+const getPairComponentsToSubmit = (pair) =>
+  (pair.components || []).filter((component, componentIndex) => pairComponentHasUserContent(component, componentIndex));
+
 const createEmptyFormData = (defaultUnitMeasure = null) => ({
   asset_id: '',
   property_number: '',
@@ -42,6 +99,7 @@ const createEmptyFormData = (defaultUnitMeasure = null) => ({
   supplier_id: '',
   quantity: '',
   has_serial_number: false,
+  serial_numbers: [],
   asset_value: '',
   unit_of_measure_id: defaultUnitMeasure?.unit_of_measure_id ? String(defaultUnitMeasure.unit_of_measure_id) : '',
   unit_of_measure: defaultUnitMeasure?.unit_name || 'unit',
@@ -57,6 +115,10 @@ const createEmptyFormData = (defaultUnitMeasure = null) => ({
   asset_image_preview: '',
   office_id: '',
   location_id: '',
+  customize_units: false,
+  unit_details: [],
+  pair_details: [],
+  components: [],
   condition: 'New'
 });
 
@@ -74,7 +136,6 @@ const Assets = () => {
   const [deliveryItems, setDeliveryItems] = useState([]);
   const [options, setOptions] = useState({ classifications: [], articles: [], unitMeasures: [], suppliers: [], deliveries: [], offices: [], locations: [] });
   const [formData, setFormData] = useState(createEmptyFormData());
-  const [serialEntry, setSerialEntry] = useState({ open: false, line: null, values: [] });
   const API_URL = LARAVEL_API_URLS.assets;
 
   const fetchData = useCallback(async (useCache = true) => {
@@ -178,6 +239,12 @@ const Assets = () => {
   const selectedDepartmentLabel = selectedOffice?.department_name || (effectiveOfficeId ? 'Independent Office' : 'Not assigned');
   const selectableLocations = (options.locations || []).filter((row) => !effectiveOfficeId || !row.office_id || String(row.office_id) === String(effectiveOfficeId));
   const defaultUnitMeasure = getDefaultUnitMeasureOption(unitMeasureOptions);
+  const hasValidQuantity = isWholeNumber(formData.quantity) && Number(formData.quantity) > 0;
+  const hasSelectedUnitMeasure = Boolean(formData.unit_of_measure_id);
+  const selectedUnitMeasureName = String(formData.unit_of_measure || getUnitMeasureName(formData.unit_of_measure_id, '')).trim().toLowerCase();
+  const isSetUnitMeasure = selectedUnitMeasureName === 'set';
+  const isPairUnitMeasure = selectedUnitMeasureName === 'pair';
+  const canConfigureLineDetails = hasValidQuantity && hasSelectedUnitMeasure;
 
   const filteredAssets = assets.filter((item) => {
     const searchValue = filterText.toLowerCase();
@@ -205,13 +272,18 @@ const Assets = () => {
       fund_source: '',
       quantity: '',
       has_serial_number: false,
+      serial_numbers: [],
       asset_value: '',
       unit_of_measure_id: defaultUnitMeasure?.unit_of_measure_id ? String(defaultUnitMeasure.unit_of_measure_id) : '',
       unit_of_measure: defaultUnitMeasure?.unit_name || 'unit',
       asset_image: '',
       asset_image_url: '',
       asset_image_file: null,
-      asset_image_preview: ''
+      asset_image_preview: '',
+      customize_units: false,
+      unit_details: [],
+      pair_details: [],
+      components: []
     }));
   };
 
@@ -278,11 +350,18 @@ const Assets = () => {
   const handleUnitMeasureChange = (unitMeasureId) => {
     const nextUnitMeasureId = String(unitMeasureId || '');
     const nextUnitMeasure = getUnitMeasureRow(nextUnitMeasureId);
+    const nextUnitMeasureName = String(nextUnitMeasure?.unit_name || '').trim().toLowerCase();
 
     setFormData((prev) => ({
       ...prev,
       unit_of_measure_id: nextUnitMeasureId,
-      unit_of_measure: nextUnitMeasure?.unit_name || prev.unit_of_measure || 'unit'
+      unit_of_measure: nextUnitMeasure?.unit_name || '',
+      has_serial_number: nextUnitMeasureId ? prev.has_serial_number : false,
+      serial_numbers: nextUnitMeasureId && prev.has_serial_number ? createSerialNumbers(prev.quantity, prev.serial_numbers) : [],
+      customize_units: false,
+      unit_details: [],
+      pair_details: nextUnitMeasureName === 'pair' ? createPairDetails(prev.quantity, prev.pair_details) : [],
+      components: nextUnitMeasureName === 'set' ? prev.components : []
     }));
   };
 
@@ -314,6 +393,7 @@ const Assets = () => {
         unit_of_measure_id: resolvedUnitMeasure?.unit_of_measure_id ? String(resolvedUnitMeasure.unit_of_measure_id) : '',
         unit_of_measure: resolvedUnitMeasure?.unit_name || item.unit_of_measure || 'unit',
         has_serial_number: Boolean(item.serial_number || item.serial_no),
+        serial_numbers: item.serial_number || item.serial_no ? [item.serial_number || item.serial_no] : [],
         date_acquired: item.date_acquired || ''
       });
       setDeliveryItems([]);
@@ -321,7 +401,6 @@ const Assets = () => {
       setFormData(createEmptyFormData(defaultUnitMeasure));
       setDeliveryItems([]);
     }
-    setSerialEntry({ open: false, line: null, values: [] });
     setModalOpen(true);
   };
 
@@ -329,8 +408,104 @@ const Assets = () => {
 
   const handleQuantityChange = (value) => {
     if (value === '' || /^\d+$/.test(value)) {
-      setFormData((prev) => ({ ...prev, quantity: value }));
+      const nextQuantity = Number(value || 0);
+      setFormData((prev) => ({
+        ...prev,
+        quantity: value,
+        has_serial_number: nextQuantity > 0 ? prev.has_serial_number : false,
+        serial_numbers: prev.has_serial_number && nextQuantity > 0 ? createSerialNumbers(value, prev.serial_numbers) : [],
+        customize_units: false,
+        unit_details: [],
+        pair_details: String(prev.unit_of_measure || '').trim().toLowerCase() === 'pair'
+          ? createPairDetails(value, prev.pair_details)
+          : []
+      }));
     }
+  };
+
+  const updateUnitDetail = (index, updates) => {
+    setFormData((prev) => {
+      const unitDetails = createUnitDetails(prev.quantity, prev.unit_details, { office_id: prev.office_id, location_id: prev.location_id });
+      unitDetails[index] = { ...unitDetails[index], ...updates };
+      return { ...prev, unit_details: unitDetails };
+    });
+  };
+
+  const handleUnitOfficeChange = (index, officeId) => {
+    const officeValue = String(officeId || '');
+    setFormData((prev) => {
+      const unitDetails = createUnitDetails(prev.quantity, prev.unit_details, { office_id: prev.office_id, location_id: prev.location_id });
+      const currentLocation = getLocationRow(unitDetails[index]?.location_id);
+      const keepLocation = !officeValue || !currentLocation?.office_id || String(currentLocation.office_id) === officeValue;
+      unitDetails[index] = {
+        ...unitDetails[index],
+        office_id: officeValue,
+        location_id: keepLocation ? unitDetails[index]?.location_id || '' : ''
+      };
+      return { ...prev, unit_details: unitDetails };
+    });
+  };
+
+  const handleUnitImageChange = (index, file) => {
+    if (!file) {
+      updateUnitDetail(index, { asset_image_file: null, asset_image_preview: '' });
+      return;
+    }
+
+    updateUnitDetail(index, {
+      asset_image_file: file,
+      asset_image_preview: URL.createObjectURL(file)
+    });
+  };
+
+  const updatePairComponent = (pairIndex, componentIndex, updates) => {
+    setFormData((prev) => {
+      const pairDetails = createPairDetails(prev.quantity, prev.pair_details);
+      const components = [...pairDetails[pairIndex].components];
+      components[componentIndex] = { ...components[componentIndex], ...updates };
+      pairDetails[pairIndex] = { ...pairDetails[pairIndex], components };
+      return { ...prev, pair_details: pairDetails };
+    });
+  };
+
+  const handlePairComponentImageChange = (pairIndex, componentIndex, file) => {
+    if (!file) {
+      updatePairComponent(pairIndex, componentIndex, { asset_image_file: null, asset_image_preview: '' });
+      return;
+    }
+
+    updatePairComponent(pairIndex, componentIndex, {
+      asset_image_file: file,
+      asset_image_preview: URL.createObjectURL(file)
+    });
+  };
+
+  const updateComponent = (index, updates) => {
+    setFormData((prev) => {
+      const components = [...prev.components];
+      components[index] = { ...components[index], ...updates };
+      return { ...prev, components };
+    });
+  };
+
+  const addComponent = () => {
+    setFormData((prev) => ({ ...prev, components: [...prev.components, createEmptyComponent()] }));
+  };
+
+  const removeComponent = (index) => {
+    setFormData((prev) => ({ ...prev, components: prev.components.filter((_, idx) => idx !== index) }));
+  };
+
+  const handleComponentImageChange = (index, file) => {
+    if (!file) {
+      updateComponent(index, { asset_image_file: null, asset_image_preview: '' });
+      return;
+    }
+
+    updateComponent(index, {
+      asset_image_file: file,
+      asset_image_preview: URL.createObjectURL(file)
+    });
   };
 
   const handleDeliveryChange = (deliveryId) => {
@@ -364,7 +539,11 @@ const Assets = () => {
     asset_image_file: formData.asset_image_file,
     asset_image_preview: formData.asset_image_preview,
     has_serial_number: Boolean(formData.has_serial_number),
-    serial_numbers: []
+    serial_numbers: formData.has_serial_number ? createSerialNumbers(formData.quantity, formData.serial_numbers).map((serial) => String(serial || '').trim()) : [],
+    customize_units: Boolean(formData.customize_units),
+    unit_details: formData.customize_units ? createUnitDetails(formData.quantity, formData.unit_details, { office_id: formData.office_id, location_id: formData.location_id }) : [],
+    pair_details: isPairUnitMeasure ? createPairDetails(formData.quantity, formData.pair_details) : [],
+    components: (formData.components || []).filter((component) => String(component.component_name || component.description || component.serial_number || '').trim() !== '')
   });
 
   const appendDeliveryItem = (line) => {
@@ -372,51 +551,12 @@ const Assets = () => {
     resetCurrentItemFields();
   };
 
-  const closeSerialEntry = () => setSerialEntry({ open: false, line: null, values: [] });
-
-  const openSerialEntry = (line) => {
-    const quantity = Number(line.quantity || 0);
-    setSerialEntry({
-      open: true,
-      line,
-      values: Array.from({ length: quantity }, () => '')
+  const handleInlineSerialValueChange = (index, value) => {
+    setFormData((prev) => {
+      const serialNumbers = createSerialNumbers(prev.quantity, prev.serial_numbers);
+      serialNumbers[index] = value;
+      return { ...prev, serial_numbers: serialNumbers };
     });
-  };
-
-  const handleSerialValueChange = (index, value) => {
-    setSerialEntry((prev) => {
-      const nextValues = [...prev.values];
-      nextValues[index] = value;
-      return { ...prev, values: nextValues };
-    });
-  };
-
-  const confirmSerialEntry = () => {
-    const serialValues = serialEntry.values.map((value) => String(value || '').trim());
-    if (serialValues.some((value) => value === '')) {
-      showToast('All serial numbers are required.', 'error');
-      return;
-    }
-
-    const normalizedSerialValues = serialValues.map((value) => value.toLowerCase());
-    if (new Set(normalizedSerialValues).size !== serialValues.length) {
-      showToast('Serial numbers must be unique.', 'error');
-      return;
-    }
-
-    const queuedSerialNumbers = new Set(getQueuedSerialNumbers());
-    const duplicateQueuedSerial = normalizedSerialValues.find((value) => queuedSerialNumbers.has(value));
-    if (duplicateQueuedSerial) {
-      showToast('One of the serial numbers is already queued in this delivery.', 'error');
-      return;
-    }
-
-    appendDeliveryItem({
-      ...serialEntry.line,
-      has_serial_number: true,
-      serial_numbers: serialValues
-    });
-    closeSerialEntry();
   };
 
   const handleAddItem = () => {
@@ -432,11 +572,44 @@ const Assets = () => {
       showToast('Fund is required.', 'error');
       return;
     }
-    const nextLine = buildDeliveryLineFromForm();
-    if (nextLine.has_serial_number) {
-      openSerialEntry(nextLine);
+    if (formData.has_serial_number) {
+      const serialValues = createSerialNumbers(formData.quantity, formData.serial_numbers).map((serial) => String(serial || '').trim());
+      if (serialValues.some((serial) => serial === '')) {
+        showToast('All serial numbers are required.', 'error');
+        return;
+      }
+      const normalizedSerialValues = serialValues.map((serial) => serial.toLowerCase());
+      if (new Set(normalizedSerialValues).size !== serialValues.length) {
+        showToast('Serial numbers must be unique.', 'error');
+        return;
+      }
+      const queuedSerialNumbers = new Set(getQueuedSerialNumbers());
+      if (normalizedSerialValues.some((serial) => queuedSerialNumbers.has(serial))) {
+        showToast('One of the serial numbers is already queued in this delivery.', 'error');
+        return;
+      }
+    }
+    const invalidComponent = (formData.components || []).find((component) => {
+      const hasContent = String(component.component_name || component.description || component.serial_number || '').trim() !== '';
+      return hasContent && (!component.component_name || !isWholeNumber(component.quantity) || Number(component.quantity) <= 0);
+    });
+    if (invalidComponent) {
+      showToast('Each component needs a name and whole-number quantity.', 'error');
       return;
     }
+    if (isPairUnitMeasure) {
+      const invalidPairComponent = createPairDetails(formData.quantity, formData.pair_details)
+        .flatMap((pair) => pair.components)
+        .find((component, componentIndex) => {
+          const hasContent = pairComponentHasUserContent(component, componentIndex % 2);
+          return hasContent && !String(component.component_name || '').trim();
+        });
+      if (invalidPairComponent) {
+        showToast('Each pair item needs a label.', 'error');
+        return;
+      }
+    }
+    const nextLine = buildDeliveryLineFromForm();
     appendDeliveryItem(nextLine);
   };
 
@@ -479,8 +652,10 @@ const Assets = () => {
             showToast('Fund is required.', 'error');
             return;
           }
-          if (formData.has_serial_number) {
-            showToast('Click Add Item and complete the serial numbers for this line first.', 'error');
+          const hasComponentRows = (formData.components || []).some((component) => String(component.component_name || component.description || component.serial_number || '').trim() !== '');
+          const hasPairRows = (formData.pair_details || []).some((pair) => (pair.components || []).some((component, componentIndex) => pairComponentHasUserContent(component, componentIndex)));
+          if (formData.has_serial_number || formData.customize_units || hasComponentRows || hasPairRows) {
+            showToast('Click Add Item after completing the detailed rows for this line.', 'error');
             return;
           }
           itemsToSubmit.push({
@@ -533,6 +708,34 @@ const Assets = () => {
             po_number: formData.po_number,
             invoice_number: formData.invoice_number
           };
+          if (line.customize_units || String(line.unit_of_measure || '').trim().toLowerCase() === 'pair') {
+            const quantity = Number(line.quantity || 0);
+            payloadValues.unit_details = JSON.stringify(Array.from({ length: quantity }, (_, unitIndex) => {
+              const unit = line.unit_details?.[unitIndex] || {};
+              const pair = line.pair_details?.[unitIndex] || {};
+              return {
+                serial_number: unit.serial_number || '',
+                office_id: unit.office_id || '',
+                location_id: unit.location_id || '',
+                components: String(line.unit_of_measure || '').trim().toLowerCase() === 'pair'
+                  ? getPairComponentsToSubmit(pair).map((component) => ({
+                    component_name: component.component_name || '',
+                    description: component.description || '',
+                    serial_number: component.serial_number || '',
+                    quantity: '1'
+                  }))
+                  : []
+              };
+            }));
+          }
+          if ((line.components || []).length > 0) {
+            payloadValues.components = JSON.stringify(line.components.map((component) => ({
+              component_name: component.component_name || '',
+              description: component.description || '',
+              serial_number: line.has_serial_number ? component.serial_number || '' : '',
+              quantity: component.quantity || '1'
+            })));
+          }
           if (deliveryId) payloadValues.delivery_id = deliveryId;
           else if (i === 0 && formData.delivery_code) payloadValues.delivery_code = formData.delivery_code;
 
@@ -546,6 +749,27 @@ const Assets = () => {
           if (line.asset_image_file) {
             payload.append('asset_image', line.asset_image_file);
           }
+          if ((line.components || []).length > 0) {
+            (line.components || []).forEach((component, componentIndex) => {
+              if (component.asset_image_file) {
+                payload.append(`component_image_${componentIndex}`, component.asset_image_file);
+              }
+            });
+          }
+          if (line.customize_units || String(line.unit_of_measure || '').trim().toLowerCase() === 'pair') {
+            (line.unit_details || []).forEach((unit, unitIndex) => {
+              if (unit.asset_image_file) {
+                payload.append(`unit_asset_image_${unitIndex}`, unit.asset_image_file);
+              }
+            });
+            (line.pair_details || []).forEach((pair, pairIndex) => {
+              getPairComponentsToSubmit(pair).forEach((component, componentIndex) => {
+                if (component.asset_image_file) {
+                  payload.append(`unit_component_image_${pairIndex}_${componentIndex}`, component.asset_image_file);
+                }
+              });
+            });
+          }
           const res = await axios.post(API_URL, payload, { headers: { 'Content-Type': 'multipart/form-data' } });
           if (!deliveryId && res?.data?.delivery_id) deliveryId = Number(res.data.delivery_id);
           totalCreated += Number(res?.data?.created_count || 0);
@@ -555,7 +779,6 @@ const Assets = () => {
       setModalOpen(false);
       setFormData(createEmptyFormData(defaultUnitMeasure));
       setDeliveryItems([]);
-      closeSerialEntry();
       invalidateApiCache(API_URL);
       fetchData(false);
     } catch (error) {
@@ -907,17 +1130,127 @@ const Assets = () => {
                     </div>
                   </div>
 
-                  <div className="asset-serial-toggle">
-                    <label className="asset-serial-checkbox">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(formData.has_serial_number)}
-                        onChange={(e) => setFormData((prev) => ({ ...prev, has_serial_number: e.target.checked }))}
-                      />
-                      <span>This asset has serial number</span>
-                    </label>
-                    <p>When checked, clicking Add Item will open a serial-number list based on the quantity.</p>
-                  </div>
+                  {canConfigureLineDetails && (
+                    <div className="asset-serial-toggle">
+                      <label className="asset-serial-checkbox">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(formData.has_serial_number)}
+                          onChange={(e) => setFormData((prev) => ({
+                            ...prev,
+                            has_serial_number: e.target.checked,
+                            serial_numbers: e.target.checked ? createSerialNumbers(prev.quantity, prev.serial_numbers) : [],
+                            components: e.target.checked
+                              ? prev.components
+                              : prev.components.map((component) => ({ ...component, serial_number: '' }))
+                          }))}
+                        />
+                        <span>This asset has serial number</span>
+                      </label>
+                      <p>When checked, serial numbers are captured per quantity before the line is queued.</p>
+                    </div>
+                  )}
+
+                  {canConfigureLineDetails && formData.has_serial_number && formData.serial_numbers.length > 0 && (
+                    <div className="asset-detail-panel">
+                      <div className="asset-detail-panel-header">
+                        <strong>Serial Numbers</strong>
+                        <span>{formData.serial_numbers.length} required</span>
+                      </div>
+                      <div className="asset-inline-serial-grid">
+                        {formData.serial_numbers.map((value, index) => (
+                          <div className="form-group" key={`inline-serial-${index}`}>
+                            <label>Serial Number {index + 1}</label>
+                            <input
+                              className="form-control"
+                              value={value}
+                              onChange={(e) => handleInlineSerialValueChange(index, e.target.value)}
+                              placeholder={`Enter serial number ${index + 1}`}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {canConfigureLineDetails && isPairUnitMeasure && (
+                    <div className="asset-detail-panel">
+                      <div className="asset-detail-panel-header">
+                        <strong>Pair Details</strong>
+                        <span>{formData.pair_details.length} pair{formData.pair_details.length === 1 ? '' : 's'}</span>
+                      </div>
+                      <div className="asset-pair-grid">
+                        {formData.pair_details.map((pair, pairIndex) => (
+                          <div className="asset-pair-row" key={`pair-${pairIndex}`}>
+                            <span className="asset-unit-index">Pair {pairIndex + 1}</span>
+                            {(pair.components || []).map((component, componentIndex) => (
+                              <div className="asset-pair-side" key={`pair-${pairIndex}-side-${componentIndex}`}>
+                                <input
+                                  className="form-control"
+                                  value={component.component_name}
+                                  onChange={(e) => updatePairComponent(pairIndex, componentIndex, { component_name: e.target.value })}
+                                />
+                                <input
+                                  className="form-control"
+                                  placeholder="Serial number"
+                                  value={component.serial_number}
+                                  onChange={(e) => updatePairComponent(pairIndex, componentIndex, { serial_number: e.target.value })}
+                                />
+                                <input
+                                  className="form-control"
+                                  placeholder="Description"
+                                  value={component.description}
+                                  onChange={(e) => updatePairComponent(pairIndex, componentIndex, { description: e.target.value })}
+                                />
+                                <label className="asset-unit-file">
+                                  <input type="file" accept="image/*" onChange={(e) => handlePairComponentImageChange(pairIndex, componentIndex, e.target.files?.[0])} />
+                                  <span>{component.asset_image_preview ? 'Change picture' : 'Upload picture'}</span>
+                                </label>
+                                {component.asset_image_preview ? (
+                                  <img className="asset-table-thumb" src={component.asset_image_preview} alt={`Pair ${pairIndex + 1} ${component.component_name}`} />
+                                ) : (
+                                  <span className="asset-unit-picture-note">No picture</span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {canConfigureLineDetails && isSetUnitMeasure && (
+                    <div className="asset-detail-panel">
+                      <div className="asset-detail-panel-header">
+                        <strong>Set Components</strong>
+                        <button type="button" className="btn btn-blue btn-small" onClick={addComponent}>Add Component</button>
+                      </div>
+                      {formData.components.length > 0 && (
+                        <div className="asset-component-grid">
+                          {formData.components.map((component, index) => (
+                            <div className="asset-component-row" key={`component-${index}`}>
+                              <input className="form-control" placeholder="Component name" value={component.component_name} onChange={(e) => updateComponent(index, { component_name: e.target.value })} />
+                              {formData.has_serial_number && (
+                                <input className="form-control" placeholder="Serial number" value={component.serial_number} onChange={(e) => updateComponent(index, { serial_number: e.target.value })} />
+                              )}
+                              <input className="form-control" placeholder="Description" value={component.description} onChange={(e) => updateComponent(index, { description: e.target.value })} />
+                              <input className="form-control asset-component-qty" inputMode="numeric" pattern="[0-9]*" value={component.quantity} onChange={(e) => /^\d*$/.test(e.target.value) && updateComponent(index, { quantity: e.target.value })} />
+                              <label className="asset-unit-file">
+                                <input type="file" accept="image/*" onChange={(e) => handleComponentImageChange(index, e.target.files?.[0])} />
+                                <span>{component.asset_image_preview ? 'Change picture' : 'Upload picture'}</span>
+                              </label>
+                              {component.asset_image_preview ? (
+                                <img className="asset-table-thumb" src={component.asset_image_preview} alt={`${component.component_name || 'Component'} preview`} />
+                              ) : (
+                                <span className="asset-unit-picture-note">No picture</span>
+                              )}
+                              <button type="button" className="btn-icon btn-delete" onClick={() => removeComponent(index)} title="Remove component"><i className="fas fa-trash"></i></button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   <div className="asset-batch-meta-grid">
                     <div className="form-group">
@@ -967,21 +1300,23 @@ const Assets = () => {
                       <label>Property Prefix</label>
                       <input className="form-control" value={formData.property_prefix || ''} onChange={(e) => setFormData((prev) => ({ ...prev, property_prefix: e.target.value }))} />
                     </div>
-                    <div className="form-group asset-batch-picture-field">
-                      <label>Item Picture</label>
-                      <span className="asset-image-help">JPG, PNG, GIF, or WebP up to 5 MB</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="form-control"
-                        onChange={(e) => handleAssetImageChange(e.target.files?.[0])}
-                      />
-                      {formData.asset_image_preview && (
-                        <div className="asset-image-preview asset-image-preview-compact">
-                          <img src={formData.asset_image_preview} alt="Selected asset" />
-                        </div>
-                      )}
-                    </div>
+                    {!formData.customize_units && (
+                      <div className="form-group asset-batch-picture-field">
+                        <label>Item Picture</label>
+                        <span className="asset-image-help">JPG, PNG, GIF, or WebP up to 5 MB</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="form-control"
+                          onChange={(e) => handleAssetImageChange(e.target.files?.[0])}
+                        />
+                        {formData.asset_image_preview && (
+                          <div className="asset-image-preview asset-image-preview-compact">
+                            <img src={formData.asset_image_preview} alt="Selected asset" />
+                          </div>
+                        )}
+                      </div>
+                    )}
                     <div className="asset-batch-action-group">
                       <span className="asset-batch-action-spacer" aria-hidden="true">Action</span>
                       <button type="button" className="btn btn-blue" onClick={handleAddItem}>{deliveryItems.length === 0 ? 'Add Item' : 'Add Another Item'}</button>
@@ -993,7 +1328,7 @@ const Assets = () => {
                     <div className="table-wrapper asset-batch-items-table" style={{ marginBottom: '10px' }}>
                       <table className="custom-table">
                         <thead>
-                          <tr><th>Article</th><th>Description</th><th>Picture</th><th>Classification</th><th>Fund</th><th>Quantity</th><th>UoM</th><th>Serial Numbers</th><th>Asset Value</th><th>Action</th></tr>
+                          <tr><th>Article</th><th>Description</th><th>Picture</th><th>Classification</th><th>Fund</th><th>Quantity</th><th>UoM</th><th>Details</th><th>Asset Value</th><th>Action</th></tr>
                         </thead>
                         <tbody>
                           {deliveryItems.map((line, idx) => (
@@ -1009,7 +1344,12 @@ const Assets = () => {
                               <td>{getFundLabel(line.fund_source)}</td>
                               <td>{line.quantity}</td>
                               <td>{line.unit_of_measure || 'unit'}</td>
-                              <td>{line.has_serial_number ? (line.serial_numbers || []).join(', ') : '-'}</td>
+                              <td>
+                                {line.has_serial_number ? (line.serial_numbers || []).join(', ') : '-'}
+                                {line.customize_units && <div className="asset-line-note">custom unit details</div>}
+                                {(line.pair_details || []).length > 0 && <div className="asset-line-note">pair details</div>}
+                                {(line.components || []).length > 0 && <div className="asset-line-note">{line.components.length} component{line.components.length === 1 ? '' : 's'}</div>}
+                              </td>
                               <td>{line.asset_value}</td>
                               <td>
                                 <button type="button" className="btn-icon btn-delete" onClick={() => removeDeliveryItem(idx)} title="Remove"><i className="fas fa-trash"></i></button>
@@ -1028,39 +1368,6 @@ const Assets = () => {
                 <button type="submit" className="btn btn-green">{formData.asset_id ? 'Save Asset' : 'Save Delivery Items'}</button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {serialEntry.open && (
-        <div className="modal-overlay asset-serial-overlay" onClick={closeSerialEntry}>
-          <div className="modal-card asset-serial-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>Enter Serial Numbers</h3>
-              <button onClick={closeSerialEntry} className="close-btn">&times;</button>
-            </div>
-            <div className="modal-body">
-              <p className="asset-serial-helper">
-                Enter one serial number for each <strong>{serialEntry.line?.article_name || 'asset'}</strong>.
-              </p>
-              <div className="asset-serial-list">
-                {serialEntry.values.map((value, index) => (
-                  <div className="form-group" key={`serial-${index}`}>
-                    <label>Serial Number {index + 1}</label>
-                    <input
-                      className="form-control"
-                      value={value}
-                      onChange={(e) => handleSerialValueChange(index, e.target.value)}
-                      placeholder={`Enter serial number ${index + 1}`}
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="modal-footer">
-              <button type="button" onClick={closeSerialEntry} className="btn btn-gray">Cancel</button>
-              <button type="button" onClick={confirmSerialEntry} className="btn btn-blue">Save Serial Numbers</button>
-            </div>
           </div>
         </div>
       )}
@@ -1143,6 +1450,25 @@ const Assets = () => {
                     <span className="asset-view-label">Department</span>
                     <strong>{viewAsset.department_name || (viewAsset.office_id ? 'Independent Office' : '-')}</strong>
                   </div>
+                  {(viewAsset.components || []).length > 0 && (
+                    <>
+                      <div className="asset-view-section-title">Components</div>
+                      <div className="asset-view-components">
+                        {(viewAsset.components || []).map((component) => (
+                          <div className="asset-view-component" key={component.asset_component_id}>
+                            {component.component_image_url ? (
+                              <img className="asset-table-thumb" src={component.component_image_url} alt={`${component.component_name} component`} />
+                            ) : (
+                              <span className="asset-component-image-placeholder">-</span>
+                            )}
+                            <strong>{component.component_name}</strong>
+                            <span>Qty {component.quantity || 1}</span>
+                            <small>{[component.serial_number, component.description].filter(Boolean).join(' - ') || '-'}</small>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
             </div>

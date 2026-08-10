@@ -442,16 +442,6 @@ const Maintenance = ({ userType, scanLaunchKey = 0, scannerOnly = false, onScann
     }, {});
   }, [normalized]);
 
-  const ongoingTodayByAssetId = useMemo(() => {
-    return normalized.reduce((acc, log) => {
-      const assetId = Number(log.asset_id || 0);
-      if (!assetId || log._status !== 'ongoing') return acc;
-      if (toDateKey(log.maintenance_date) !== todayKey && toDateKey(log.downtime_started_at) !== todayKey) return acc;
-      if (!acc[assetId]) acc[assetId] = log;
-      return acc;
-    }, {});
-  }, [normalized, todayKey]);
-
   const calendarWorkLogs = useMemo(() => {
     const year = calendarMonth.getFullYear();
     const month = calendarMonth.getMonth();
@@ -1062,7 +1052,7 @@ const Maintenance = ({ userType, scanLaunchKey = 0, scannerOnly = false, onScann
                 </div>
               ))}
               {calendarAssets.map((asset) => {
-                const ongoingWork = ongoingTodayByAssetId[Number(asset.asset_id || 0)] || null;
+                const ongoingWork = ongoingByAssetId[Number(asset.asset_id || 0)] || null;
                 const pendingRequest = pendingRequestByAssetId[Number(asset.asset_id || 0)] || null;
                 const assetActiveLog = ongoingWork || pendingRequest;
 
