@@ -3,17 +3,57 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'api_http_client.dart'
-    if (dart.library.html) 'api_http_client_web.dart';
+import 'api_http_client.dart' if (dart.library.html) 'api_http_client_web.dart';
 
 class ApiService {
-  static const String baseUrl = 'http://192.168.137.144:8000/api';
+  static const String defaultBaseUrl = 'http://192.168.137.144:8000/api';
+  static const String baseUrl = defaultBaseUrl;
+  static const String _baseUrlPreferenceKey = 'api_base_url';
 
-  ApiService({http.Client? client}) : _client = client ?? createHttpClient();
+  ApiService({http.Client? client, String? baseUrl})
+    : _client = client ?? createHttpClient(),
+      _baseUrlOverride = baseUrl == null ? null : normalizeBaseUrl(baseUrl);
 
   final http.Client _client;
+  final String? _baseUrlOverride;
   String? _cookie;
   String? _token;
+
+  static ApiService withBaseUrl(String baseUrl, {http.Client? client}) {
+    return ApiService(client: client, baseUrl: baseUrl);
+  }
+
+  static String normalizeBaseUrl(String value) {
+    var normalized = value.trim();
+    if (normalized.isEmpty) return defaultBaseUrl;
+
+    if (!normalized.startsWith(RegExp(r'https?://', caseSensitive: false))) {
+      normalized = 'http://$normalized';
+    }
+
+    normalized = normalized.replaceFirst(RegExp(r'/+$'), '');
+    if (!normalized.toLowerCase().endsWith('/api')) {
+      normalized = '$normalized/api';
+    }
+
+    return normalized;
+  }
+
+  static Future<String> currentBaseUrl() async {
+    final prefs = await SharedPreferences.getInstance();
+    return normalizeBaseUrl(
+      prefs.getString(_baseUrlPreferenceKey) ?? defaultBaseUrl,
+    );
+  }
+
+  static Future<void> saveBaseUrl(String baseUrl) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_baseUrlPreferenceKey, normalizeBaseUrl(baseUrl));
+  }
+
+  Future<String> _resolvedBaseUrl() async {
+    return _baseUrlOverride ?? currentBaseUrl();
+  }
 
   Future<void> loadAuth() async {
     final prefs = await SharedPreferences.getInstance();
@@ -52,9 +92,10 @@ class ApiService {
 
   Future<Map<String, dynamic>> login(String username, String password) async {
     await loadAuth();
+    final url = await _resolvedBaseUrl();
 
     final response = await _client.post(
-      Uri.parse('$baseUrl/auth'),
+      Uri.parse('$url/auth'),
       headers: headers,
       body: jsonEncode({'username': username, 'password': password}),
     );
@@ -68,11 +109,37 @@ class ApiService {
     return jsonDecode(response.body);
   }
 
-  Future<Map<String, dynamic>> getCurrentSession() async {
-    await loadAuth();
+  Future<void> logout() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('api_token');
+    await prefs.remove('session_cookie');
+    _token = null;
+    _cookie = null;
+  }
+
+  Future<Map<String, dynamic>> health() async {
+    final url = await _resolvedBaseUrl();
 
     final response = await _client.get(
-      Uri.parse('$baseUrl/inventory-sessions?mode=current'),
+      Uri.parse('$url/health'),
+      headers: const {'Accept': 'application/json'},
+    );
+
+    if (response.statusCode >= 400) {
+      throw ApiException(
+        _errorMessage(response, 'Unable to connect to server'),
+      );
+    }
+
+    return jsonDecode(response.body);
+  }
+
+  Future<Map<String, dynamic>> getCurrentSession() async {
+    await loadAuth();
+    final url = await _resolvedBaseUrl();
+
+    final response = await _client.get(
+      Uri.parse('$url/inventory-sessions?mode=current'),
       headers: headers,
     );
 
@@ -85,9 +152,10 @@ class ApiService {
 
   Future<Map<String, dynamic>> getInventorySessions() async {
     await loadAuth();
+    final url = await _resolvedBaseUrl();
 
     final response = await _client.get(
-      Uri.parse('$baseUrl/inventory-sessions'),
+      Uri.parse('$url/inventory-sessions'),
       headers: headers,
     );
 
@@ -100,9 +168,10 @@ class ApiService {
 
   Future<Map<String, dynamic>> joinSession(int sessionId) async {
     await loadAuth();
+    final url = await _resolvedBaseUrl();
 
     final response = await _client.post(
-      Uri.parse('$baseUrl/inventory-sessions'),
+      Uri.parse('$url/inventory-sessions'),
       headers: headers,
       body: jsonEncode({'action': 'join', 'session_id': sessionId}),
     );
@@ -121,9 +190,10 @@ class ApiService {
     String qrCode,
   ) async {
     await loadAuth();
+    final url = await _resolvedBaseUrl();
 
     final response = await _client.post(
-      Uri.parse('$baseUrl/inventory-counts'),
+      Uri.parse('$url/inventory-counts'),
       headers: headers,
       body: jsonEncode({
         'action': 'preview',
@@ -149,9 +219,10 @@ class ApiService {
     String remarks = '',
   }) async {
     await loadAuth();
+    final url = await _resolvedBaseUrl();
 
     final response = await _client.post(
-      Uri.parse('$baseUrl/inventory-counts'),
+      Uri.parse('$url/inventory-counts'),
       headers: headers,
       body: jsonEncode({
         'action': 'scan',
@@ -174,14 +245,124 @@ class ApiService {
 
   Future<Map<String, dynamic>> getInventoryCounts() async {
     await loadAuth();
+    final url = await _resolvedBaseUrl();
 
     final response = await _client.get(
-      Uri.parse('$baseUrl/inventory-counts'),
+      Uri.parse('$url/inventory-counts'),
       headers: headers,
     );
 
     if (response.statusCode >= 400) {
       throw ApiException(_errorMessage(response, 'Unable to load scans'));
+    }
+
+    return jsonDecode(response.body);
+  }
+
+  Future<Map<String, dynamic>> getMaintenanceLogs({int limit = 100}) async {
+    await loadAuth();
+    final url = await _resolvedBaseUrl();
+
+    final response = await _client.get(
+      Uri.parse('$url/alerts').replace(
+        queryParameters: {
+          'action': 'maintenance_logs',
+          'limit': limit.toString(),
+        },
+      ),
+      headers: headers,
+    );
+
+    if (response.statusCode >= 400) {
+      throw ApiException(
+        _errorMessage(response, 'Unable to load maintenance logs'),
+      );
+    }
+
+    return jsonDecode(response.body);
+  }
+
+  Future<Map<String, dynamic>> previewMaintenanceAssetScan({
+    required String qrCode,
+  }) async {
+    return _postAlertAction({
+      'action': 'preview_maintenance_asset_scan',
+      'qr_code_string': qrCode,
+    }, 'Unable to verify asset scan');
+  }
+
+  Future<Map<String, dynamic>> verifyMaintenanceAssetScan({
+    required String qrCode,
+    int? maintenanceLogId,
+  }) async {
+    final body = <String, dynamic>{
+      'action': 'verify_maintenance_asset_scan',
+      'qr_code_string': qrCode,
+    };
+    if (maintenanceLogId != null) {
+      body['maintenance_log_id'] = maintenanceLogId;
+    }
+
+    return _postAlertAction(body, 'Unable to verify maintenance asset');
+  }
+
+  Future<Map<String, dynamic>> updateMaintenanceStatus({
+    required int maintenanceLogId,
+    required String status,
+  }) async {
+    return _postAlertAction({
+      'action': 'update_maintenance_status',
+      'maintenance_log_id': maintenanceLogId,
+      'maintenance_status': status,
+    }, 'Unable to update maintenance status');
+  }
+
+  Future<Map<String, dynamic>> createTechnicianMaintenance({
+    required int assetId,
+    required String maintenanceType,
+  }) async {
+    return _postAlertAction({
+      'action': 'add_maintenance_log',
+      'asset_id': assetId,
+      'maintenance_type': maintenanceType,
+      'maintenance_status': 'ongoing',
+    }, 'Unable to start maintenance');
+  }
+
+  Future<Map<String, dynamic>> resolveMaintenanceLog({
+    required int maintenanceLogId,
+    required String workDone,
+    required String dateResolved,
+    required double repairCost,
+    String followUpMaintenanceDate = '',
+    String remarks = '',
+  }) async {
+    return _postAlertAction({
+      'action': 'resolve_maintenance_log',
+      'maintenance_log_id': maintenanceLogId,
+      'work_done': workDone,
+      'date_resolved': dateResolved,
+      'repair_cost': repairCost,
+      'follow_up_maintenance_date': followUpMaintenanceDate,
+      'remarks': remarks,
+    }, 'Unable to resolve maintenance log');
+  }
+
+  Future<Map<String, dynamic>> _postAlertAction(
+    Map<String, dynamic> body,
+    String fallback,
+  ) async {
+    await loadAuth();
+    final url = await _resolvedBaseUrl();
+
+    final response = await _client.post(
+      Uri.parse('$url/alerts'),
+      headers: headers,
+      body: jsonEncode(body),
+    );
+
+    if (response.statusCode >= 400) {
+      throw ApiException(_errorMessage(response, fallback));
     }
 
     return jsonDecode(response.body);
