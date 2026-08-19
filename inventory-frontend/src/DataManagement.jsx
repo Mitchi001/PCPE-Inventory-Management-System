@@ -10,12 +10,32 @@ const getApiErrorMessage = (error, fallbackMessage) => {
   return parts.length > 0 ? parts.join(' ') : fallbackMessage;
 };
 
-const TECHNICIAN_SPECIALIZATION_LABELS = {
-  it: 'IT Equipment',
-  non_it: 'Furniture / Non-IT Equipment'
+const normalizeFundCode = (value) => String(value || '').trim().toUpperCase().replace(/\s+/g, '');
+
+const getDataTypeLabel = (type) => {
+  if (type === 'category') return 'classification';
+  if (type === 'unit_of_measure') return 'unit of measure';
+  if (type === 'fund') return 'fund';
+  return type;
 };
 
-const getTechnicianSpecializationLabel = (value) => TECHNICIAN_SPECIALIZATION_LABELS[value] || 'Unassigned';
+const getPrimaryNameLabel = (type) => {
+  if (type === 'category') return 'Classification Name';
+  if (type === 'article') return 'Article Name';
+  if (type === 'location') return 'Location Name';
+  if (type === 'unit_of_measure') return 'Unit Name';
+  if (type === 'fund') return 'Fund Code';
+  return 'Name';
+};
+
+const getPrimaryNamePlaceholder = (type) => {
+  if (type === 'category') return 'Enter classification name...';
+  if (type === 'article') return 'Enter article name...';
+  if (type === 'location') return 'Enter location name...';
+  if (type === 'unit_of_measure') return 'Enter unit name...';
+  if (type === 'fund') return 'e.g. GF';
+  return `Enter ${type} name...`;
+};
 
 const DataManagement = ({ isActive = true }) => {
   // We no longer need 'currentView' because everything happens on the overview
@@ -27,7 +47,7 @@ const DataManagement = ({ isActive = true }) => {
     article: [],
     supplier: [],
     unit_of_measure: [],
-    technician: [],
+    fund: [],
     user: []
   });
   
@@ -52,6 +72,7 @@ const DataManagement = ({ isActive = true }) => {
     building: '',
     address: '',
     contact_number: '',
+    fund_name: '',
     technician_specialization: ''
   });
   const feedbackTimerRef = useRef(null);
@@ -59,7 +80,7 @@ const DataManagement = ({ isActive = true }) => {
   const API_URL = LARAVEL_API_URLS.dataManagement;
 
   const refreshAllData = useCallback(async (useCache = true) => {
-    const types = ['department', 'office', 'location', 'category', 'article', 'supplier', 'unit_of_measure', 'technician', 'user'];
+    const types = ['department', 'office', 'location', 'category', 'article', 'supplier', 'unit_of_measure', 'fund', 'user'];
     const requester = useCache ? getCachedApi : axios.get;
     const results = await Promise.all(
       types.map(async (type) => {
@@ -126,6 +147,7 @@ const DataManagement = ({ isActive = true }) => {
         building: '',
         address: '',
         contact_number: '',
+        fund_name: '',
         technician_specialization: ''
       });
     setModalOpen(true);
@@ -185,6 +207,7 @@ const DataManagement = ({ isActive = true }) => {
         building: '',
         address: '',
         contact_number: '',
+        fund_name: '',
         technician_specialization: ''
       });
     } else if (type === 'office') {
@@ -203,6 +226,7 @@ const DataManagement = ({ isActive = true }) => {
         building: '',
         address: '',
         contact_number: '',
+        fund_name: '',
         technician_specialization: ''
       });
     } else if (type === 'location') {
@@ -220,7 +244,9 @@ const DataManagement = ({ isActive = true }) => {
         standard_useful_life: '',
         building: item.building || '',
         address: '',
-        contact_number: ''
+        contact_number: '',
+        fund_name: '',
+        technician_specialization: ''
       });
     } else if (type === 'category') {
       setEditingId(item.category_id);
@@ -238,6 +264,7 @@ const DataManagement = ({ isActive = true }) => {
         building: '',
         address: '',
         contact_number: '',
+        fund_name: '',
         technician_specialization: ''
       });
     } else if (type === 'article') {
@@ -256,6 +283,7 @@ const DataManagement = ({ isActive = true }) => {
         building: '',
         address: '',
         contact_number: '',
+        fund_name: '',
         technician_specialization: ''
       });
     } else if (type === 'supplier') {
@@ -274,6 +302,7 @@ const DataManagement = ({ isActive = true }) => {
         building: '',
         address: item.address || '',
         contact_number: item.contact_number || '',
+        fund_name: '',
         technician_specialization: ''
       });
     } else if (type === 'unit_of_measure') {
@@ -292,12 +321,13 @@ const DataManagement = ({ isActive = true }) => {
         building: '',
         address: '',
         contact_number: '',
+        fund_name: '',
         technician_specialization: ''
       });
-    } else if (type === 'technician') {
-      setEditingId(item.technician_id);
+    } else if (type === 'fund') {
+      setEditingId(item.fund_source_id);
       setNewItem({
-        name: item.technician_name || '',
+        name: item.fund_code || '',
         classification_code: '',
         classification_id: '',
         department_id: '',
@@ -309,8 +339,9 @@ const DataManagement = ({ isActive = true }) => {
         standard_useful_life: '',
         building: '',
         address: '',
-        contact_number: item.contact_number || '',
-        technician_specialization: item.technician_specialization || ''
+        contact_number: '',
+        fund_name: item.fund_name || '',
+        technician_specialization: ''
       });
     }
 
@@ -324,13 +355,21 @@ const DataManagement = ({ isActive = true }) => {
       showFeedback('Classification is required for an article.', 'error');
       return;
     }
+    if(activeType === 'fund') {
+      const fundCode = normalizeFundCode(newItem.name);
+      if(!/^[A-Z0-9-]{1,10}$/.test(fundCode)) {
+        showFeedback('Fund code can use letters, numbers, and hyphen up to 10 characters.', 'error');
+        return;
+      }
+    }
 
     try {
+      const normalizedName = activeType === 'fund' ? normalizeFundCode(newItem.name) : newItem.name;
       const response = await axios.post(API_URL, { 
         action: editingId ? 'update' : 'add', 
         type: activeType, 
         id: editingId,
-        name: newItem.name, 
+        name: normalizedName, 
         classification_code: newItem.classification_code,
         classification_id: newItem.classification_id,
         category_code: newItem.classification_code,
@@ -344,6 +383,8 @@ const DataManagement = ({ isActive = true }) => {
         building: newItem.building,
         address: newItem.address,
         contact_number: newItem.contact_number,
+        fund_code: activeType === 'fund' ? normalizedName : undefined,
+        fund_name: newItem.fund_name,
         technician_specialization: newItem.technician_specialization
       }, API_CONFIG);
       setModalOpen(false);
@@ -574,8 +615,34 @@ const DataManagement = ({ isActive = true }) => {
             </div>
         </div>
 
-        {/* 7. REGISTERED SUPPLIERS */}
-        <div className="dm-card full-width">
+        {/* 7. FUNDS */}
+        <div className="dm-card">
+            <div className="dm-header">
+                <h3>Funds</h3>
+                <button className="btn-add-mini" onClick={() => openAddModal('fund')}>+ Add</button>
+            </div>
+            <div className="dm-scroll-area">
+                <table className="dm-table">
+                    <thead><tr><th>Code</th><th>Fund Name</th><th>Used</th><th>Action</th></tr></thead>
+                    <tbody>
+                        {data.fund.map(item => (
+                            <tr key={item.fund_source_id}>
+                                <td><strong>{item.fund_code}</strong></td>
+                                <td>{item.fund_name || '-'}</td>
+                                <td>{item.usage_count || 0}</td>
+                                <td>
+                                    <button className="btn-action-icon edit" onClick={() => openEditModal('fund', item)}><i className="fas fa-edit"></i></button>
+                                    <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.fund_source_id, 'fund')}><i className="fas fa-trash"></i></button>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {/* 8. REGISTERED SUPPLIERS */}
+        <div className="dm-card">
             <div className="dm-header">
                 <h3>Registered Suppliers</h3>
                 <button className="btn-add-mini" onClick={() => openAddModal('supplier')}>+ Add</button>
@@ -600,32 +667,6 @@ const DataManagement = ({ isActive = true }) => {
             </div>
         </div>
 
-        {/* 8. TECHNICIANS */}
-        <div className="dm-card full-width">
-            <div className="dm-header">
-                <h3>Technicians</h3>
-                <button className="btn-add-mini" onClick={() => openAddModal('technician')}>+ Add</button>
-            </div>
-            <div className="dm-scroll-area">
-                <table className="dm-table">
-                    <thead><tr><th>Technician Name</th><th>Type</th><th>Contact Number</th><th>Action</th></tr></thead>
-                    <tbody>
-                        {data.technician.map(item => (
-                            <tr key={item.technician_id}>
-                                <td>{item.technician_name}</td>
-                                <td>{getTechnicianSpecializationLabel(item.technician_specialization)}</td>
-                                <td>{item.contact_number || '-'}</td>
-                                <td>
-                                    <button className="btn-action-icon edit" onClick={() => openEditModal('technician', item)}><i className="fas fa-edit"></i></button>
-                                    <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.technician_id, 'technician')}><i className="fas fa-trash"></i></button>
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
       </div>
 
       {/* --- REUSABLE ADD MODAL --- */}
@@ -634,23 +675,36 @@ const DataManagement = ({ isActive = true }) => {
             <div className="modal-card">
                 <div className="modal-header">
                     {/* Dynamic Title */}
-                    <h3 style={{textTransform: 'capitalize'}}>{editingId ? `Edit ${activeType === 'category' ? 'classification' : activeType}` : `Add New ${activeType === 'category' ? 'classification' : activeType}`}</h3>
+                    <h3 style={{textTransform: 'capitalize'}}>{editingId ? `Edit ${getDataTypeLabel(activeType)}` : `Add New ${getDataTypeLabel(activeType)}`}</h3>
                     <button onClick={() => setModalOpen(false)} className="close-btn">&times;</button>
                 </div>
                 <form onSubmit={handleSave} className="modal-body">
                     
                     <div className="form-group">
-                        <label>{activeType === 'category' ? 'Classification Name' : activeType === 'article' ? 'Article Name' : activeType === 'location' ? 'Location Name' : activeType === 'unit_of_measure' ? 'Unit Name' : 'Name'} <span className="text-red">*</span></label>
+                        <label>{getPrimaryNameLabel(activeType)} <span className="text-red">*</span></label>
                         <input 
                             type="text" 
                             className="form-control" 
-                            placeholder={activeType === 'category' ? 'Enter classification name...' : activeType === 'article' ? 'Enter article name...' : activeType === 'location' ? 'Enter location name...' : activeType === 'unit_of_measure' ? 'Enter unit name...' : `Enter ${activeType} name...`} 
+                            placeholder={getPrimaryNamePlaceholder(activeType)} 
                             value={newItem.name} 
-                            onChange={e => setNewItem({...newItem, name: e.target.value})} 
+                            onChange={e => setNewItem({...newItem, name: activeType === 'fund' ? normalizeFundCode(e.target.value) : e.target.value})} 
                             required 
                             autoFocus 
                         />
                     </div>
+
+                    {activeType === 'fund' && (
+                        <div className="form-group">
+                            <label>Fund Name</label>
+                            <input
+                                type="text"
+                                className="form-control"
+                                placeholder="e.g. General Fund"
+                                value={newItem.fund_name}
+                                onChange={e => setNewItem({...newItem, fund_name: e.target.value})}
+                            />
+                        </div>
+                    )}
 
                     {activeType === 'category' && (
                         <>
@@ -811,33 +865,6 @@ const DataManagement = ({ isActive = true }) => {
                                     type="text"
                                     className="form-control"
                                     placeholder="Supplier contact number"
-                                    value={newItem.contact_number}
-                                    onChange={e => setNewItem({...newItem, contact_number: e.target.value})}
-                                />
-                            </div>
-                        </>
-                    )}
-
-                    {activeType === 'technician' && (
-                        <>
-                            <div className="form-group">
-                                <label>Technician Type</label>
-                                <select
-                                    className="form-control"
-                                    value={newItem.technician_specialization}
-                                    onChange={e => setNewItem({...newItem, technician_specialization: e.target.value})}
-                                >
-                                    <option value="">Unassigned</option>
-                                    <option value="it">IT Equipment</option>
-                                    <option value="non_it">Furniture / Non-IT Equipment</option>
-                                </select>
-                            </div>
-                            <div className="form-group">
-                                <label>Contact Number</label>
-                                <input
-                                    type="text"
-                                    className="form-control"
-                                    placeholder="Technician contact number"
                                     value={newItem.contact_number}
                                     onChange={e => setNewItem({...newItem, contact_number: e.target.value})}
                                 />

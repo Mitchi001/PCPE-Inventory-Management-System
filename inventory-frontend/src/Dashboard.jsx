@@ -256,14 +256,6 @@ const Dashboard = ({ userType, onNavigate }) => {
       icon: 'fas fa-check-circle',
       tone: 'green',
       percent: Number(stats.total_assets || 0) > 0 ? Math.round((Number(stats.available_assets || 0) / Number(stats.total_assets || 0)) * 100) : 0
-    },
-    {
-      key: 'maintenance',
-      title: 'Under Maintenance',
-      value: Number(stats.maintenance_assets || 0),
-      icon: 'fas fa-wrench',
-      tone: 'orange',
-      percent: Number(stats.total_assets || 0) > 0 ? Math.round((Number(stats.maintenance_assets || 0) / Number(stats.total_assets || 0)) * 100) : 0
     }
   ];
 

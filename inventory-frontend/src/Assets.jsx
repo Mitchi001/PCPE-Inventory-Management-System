@@ -2,10 +2,22 @@ import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
-const FUND_OPTIONS = [
+const DEFAULT_FUND_OPTIONS = [
   { value: 'GF', label: 'General Fund (GF)' },
   { value: 'STF', label: 'Special Trust Fund (STF)' }
 ];
+
+const DATA_MANAGEMENT_API_CONFIG = { withCredentials: true };
+
+const QUICK_ADD_TYPES = {
+  classification: { label: 'Classification', type: 'classification', nameLabel: 'Classification Name' },
+  article: { label: 'Article', type: 'article', nameLabel: 'Article Name' },
+  supplier: { label: 'Supplier', type: 'supplier', nameLabel: 'Supplier Name' },
+  office: { label: 'Office', type: 'office', nameLabel: 'Office Name' },
+  location: { label: 'Location', type: 'location', nameLabel: 'Location Name' },
+  unit_of_measure: { label: 'Unit of Measure', type: 'unit_of_measure', nameLabel: 'Unit Name' },
+  fund: { label: 'Fund', type: 'fund', nameLabel: 'Fund Code' }
+};
 
 const FALLBACK_UNIT_MEASURE_OPTIONS = [
   { unit_of_measure_id: 'unit', unit_name: 'unit' },
@@ -19,6 +31,29 @@ const FALLBACK_UNIT_MEASURE_OPTIONS = [
 ];
 
 const isWholeNumber = (value) => /^\d+$/.test(String(value || '').trim());
+
+const normalizeFundCode = (value) => String(value || '').trim().toUpperCase();
+
+const getFundOptionLabel = (fundCode) => {
+  const normalized = normalizeFundCode(fundCode);
+  const defaultOption = DEFAULT_FUND_OPTIONS.find((row) => row.value === normalized);
+  return defaultOption?.label || normalized;
+};
+
+const mergeFundOptions = (...fundSources) => {
+  const options = [...DEFAULT_FUND_OPTIONS];
+  const seen = new Set(options.map((row) => row.value));
+
+  fundSources.flat().forEach((value) => {
+    const normalized = normalizeFundCode(value?.fund_code || value?.fund_source || value?.value || value);
+    if (!normalized || seen.has(normalized)) return;
+    seen.add(normalized);
+    const labelName = String(value?.fund_name || value?.label || '').trim();
+    options.push({ value: normalized, label: labelName ? `${labelName} (${normalized})` : normalized });
+  });
+
+  return options;
+};
 
 const resizeTextarea = (element) => {
   if (!element) return;
@@ -134,7 +169,13 @@ const Assets = () => {
   const [qrLoadError, setQrLoadError] = useState(false);
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
   const [deliveryItems, setDeliveryItems] = useState([]);
-  const [options, setOptions] = useState({ classifications: [], articles: [], unitMeasures: [], suppliers: [], deliveries: [], offices: [], locations: [] });
+  const [deliverySaveConfirm, setDeliverySaveConfirm] = useState(null);
+  const [deliverySaving, setDeliverySaving] = useState(false);
+  const [quickAdd, setQuickAdd] = useState(null);
+  const [quickAddSaving, setQuickAddSaving] = useState(false);
+  const [assetImageInputKey, setAssetImageInputKey] = useState(0);
+  const [fundOptions, setFundOptions] = useState(DEFAULT_FUND_OPTIONS);
+  const [options, setOptions] = useState({ classifications: [], articles: [], unitMeasures: [], fundSources: [], suppliers: [], deliveries: [], offices: [], locations: [] });
   const [formData, setFormData] = useState(createEmptyFormData());
   const API_URL = LARAVEL_API_URLS.assets;
 
@@ -142,20 +183,26 @@ const Assets = () => {
     try {
       const requester = useCache ? getCachedApi : axios.get;
       const res = await requester(API_URL, { withCredentials: true });
+      let nextOptions = null;
       if (res.data.assets) {
-        setAssets(res.data.assets);
-        setOptions({
+        nextOptions = {
           classifications: res.data.classifications || res.data.categories || [],
           articles: res.data.articles || [],
           unitMeasures: res.data.unit_measures || [],
+          fundSources: res.data.fund_sources || [],
           suppliers: res.data.suppliers || [],
           deliveries: res.data.deliveries || [],
           offices: res.data.offices || [],
           locations: res.data.locations || []
-        });
+        };
+        setAssets(res.data.assets);
+        setFundOptions((prev) => mergeFundOptions(prev.map((row) => row.value), nextOptions.fundSources, (res.data.assets || []).map((asset) => asset.fund_source)));
+        setOptions(nextOptions);
       }
+      return nextOptions;
     } catch (error) {
       console.error('Error fetching assets:', error);
+      return null;
     }
   }, [API_URL]);
 
@@ -190,6 +237,10 @@ const Assets = () => {
   }, [options.unitMeasures]);
 
   const showToast = (message, type = 'success') => setToast({ show: true, message, type });
+  const getApiErrorMessage = (error, fallbackMessage) => {
+    const responseData = error?.response?.data;
+    return [responseData?.message, responseData?.error].filter(Boolean).join(' ') || fallbackMessage;
+  };
   const unitMeasureOptions = options.unitMeasures.length > 0 ? options.unitMeasures : FALLBACK_UNIT_MEASURE_OPTIONS;
   const getAssetDisplayName = (item) => item.article_name || item.asset_name || '-';
   const getUnitMeasureRow = (unitMeasureId) =>
@@ -215,7 +266,133 @@ const Assets = () => {
     if (!location) return '-';
     return location.location_name || [location.building, location.room_name].filter(Boolean).join(' - ') || location.room_name || location.building || '-';
   };
-  const getFundLabel = (fundSource) => FUND_OPTIONS.find((row) => row.value === fundSource)?.label || '-';
+  const getFundLabel = (fundSource) => fundOptions.find((row) => row.value === normalizeFundCode(fundSource))?.label || getFundOptionLabel(fundSource) || '-';
+  const createEmptyQuickAddForm = (type) => ({
+    name: '',
+    classification_code: '',
+    classification_id: type === 'article' ? formData.classification_id || '' : '',
+    standard_useful_life: '',
+    address: '',
+    contact_number: '',
+    building: '',
+    fund_name: '',
+    office_id: type === 'location' ? formData.office_id || '' : ''
+  });
+  const openQuickAdd = (type) => {
+    setQuickAdd({
+      type,
+      form: createEmptyQuickAddForm(type)
+    });
+  };
+  const updateQuickAddForm = (updates) => {
+    setQuickAdd((prev) => prev ? ({ ...prev, form: { ...prev.form, ...updates } }) : prev);
+  };
+  const applyQuickAddedSelection = (type, savedName, nextOptions) => {
+    if (!nextOptions) return;
+    const normalizedName = String(savedName || '').trim().toLowerCase();
+    if (type === 'classification') {
+      const row = nextOptions.classifications.find((item) => String(item.classification_name || item.category_name || '').trim().toLowerCase() === normalizedName);
+      if (row) {
+        setFormData((prev) => ({ ...prev, classification_id: String(row.classification_id || row.category_id), article_id: '', article_name: '', asset_name: '' }));
+      }
+      return;
+    }
+    if (type === 'article') {
+      const row = nextOptions.articles.find((item) =>
+        String(item.article_name || '').trim().toLowerCase() === normalizedName &&
+        (!quickAdd?.form?.classification_id || String(item.classification_id || '') === String(quickAdd.form.classification_id))
+      );
+      if (row) {
+        setFormData((prev) => ({
+          ...prev,
+          classification_id: String(row.classification_id || quickAdd?.form?.classification_id || prev.classification_id || ''),
+          article_id: String(row.article_id),
+          article_name: row.article_name || '',
+          asset_name: row.article_name || ''
+        }));
+      }
+      return;
+    }
+    if (type === 'supplier') {
+      const row = nextOptions.suppliers.find((item) => String(item.supplier_name || '').trim().toLowerCase() === normalizedName);
+      if (row) setFormData((prev) => ({ ...prev, supplier_id: String(row.supplier_id) }));
+      return;
+    }
+    if (type === 'office') {
+      const row = nextOptions.offices.find((item) => String(item.office_name || '').trim().toLowerCase() === normalizedName);
+      if (row) handleOfficeChange(String(row.office_id));
+      return;
+    }
+    if (type === 'location') {
+      const row = nextOptions.locations.find((item) => String(item.location_name || item.room_name || '').trim().toLowerCase() === normalizedName);
+      if (row) handleLocationChange(String(row.location_id));
+      return;
+    }
+    if (type === 'unit_of_measure') {
+      const row = nextOptions.unitMeasures.find((item) => String(item.unit_name || '').trim().toLowerCase() === normalizedName);
+      if (row) handleUnitMeasureChange(String(row.unit_of_measure_id));
+      return;
+    }
+    if (type === 'fund') {
+      const fundCode = normalizeFundCode(savedName);
+      if (fundCode) {
+        setFundOptions((prev) => mergeFundOptions(prev.map((row) => row.value), nextOptions.fundSources, [fundCode]));
+        setFormData((prev) => ({ ...prev, fund_source: fundCode }));
+      }
+    }
+  };
+  const handleQuickAddSave = async (event) => {
+    event.preventDefault();
+    if (!quickAdd || quickAddSaving) return;
+    const form = quickAdd.form;
+    const name = String(form.name || '').trim();
+    if (!name) {
+      showToast(`${QUICK_ADD_TYPES[quickAdd.type].nameLabel} is required.`, 'error');
+      return;
+    }
+    if (quickAdd.type === 'article' && !form.classification_id) {
+      showToast('Classification is required for a new article.', 'error');
+      return;
+    }
+    if (quickAdd.type === 'fund') {
+      const fundCode = normalizeFundCode(name);
+      if (!/^[A-Z0-9-]{1,10}$/.test(fundCode)) {
+        showToast('Fund code can use letters, numbers, and hyphen up to 10 characters.', 'error');
+        return;
+      }
+    }
+
+    setQuickAddSaving(true);
+    try {
+      await axios.post(LARAVEL_API_URLS.dataManagement, {
+        action: 'add',
+        type: QUICK_ADD_TYPES[quickAdd.type].type,
+        name,
+        classification_code: form.classification_code,
+        classification_id: form.classification_id,
+        category_code: form.classification_code,
+        category_id: form.classification_id,
+        standard_useful_life_years: form.standard_useful_life,
+        standard_useful_life: form.standard_useful_life,
+        address: form.address,
+        contact_number: form.contact_number,
+        building: form.building,
+        office_id: form.office_id,
+        fund_code: quickAdd.type === 'fund' ? normalizeFundCode(name) : undefined,
+        fund_name: form.fund_name
+      }, DATA_MANAGEMENT_API_CONFIG);
+      invalidateApiCache(LARAVEL_API_URLS.dataManagement);
+      invalidateApiCache(API_URL);
+      const nextOptions = await fetchData(false);
+      applyQuickAddedSelection(quickAdd.type, name, nextOptions);
+      showToast(`${QUICK_ADD_TYPES[quickAdd.type].label} added`, 'success');
+      setQuickAdd(null);
+    } catch (error) {
+      showToast(getApiErrorMessage(error, `Unable to add ${QUICK_ADD_TYPES[quickAdd.type].label.toLowerCase()}.`), 'error');
+    } finally {
+      setQuickAddSaving(false);
+    }
+  };
   const getStatusMeta = (statusId) => {
     if (String(statusId) === '2') return { label: 'Issued', className: 'badge-issued' };
     if (String(statusId) === '4') return { label: 'Maintenance', className: 'badge-maintenance' };
@@ -261,6 +438,7 @@ const Assets = () => {
   });
 
   const resetCurrentItemFields = () => {
+    setAssetImageInputKey((prev) => prev + 1);
     setFormData((prev) => ({
       ...prev,
       article_id: '',
@@ -551,6 +729,35 @@ const Assets = () => {
     resetCurrentItemFields();
   };
 
+  const editDeliveryItem = (index) => {
+    const line = deliveryItems[index];
+    if (!line) return;
+
+    setFormData((prev) => ({
+      ...prev,
+      article_id: line.article_id || '',
+      article_name: line.article_name || '',
+      asset_name: line.article_name || '',
+      description: line.description || '',
+      classification_id: line.classification_id || '',
+      fund_source: line.fund_source || '',
+      quantity: line.quantity || '',
+      asset_value: line.asset_value || '',
+      unit_of_measure_id: line.unit_of_measure_id || '',
+      unit_of_measure: line.unit_of_measure || getUnitMeasureName(line.unit_of_measure_id),
+      asset_image_file: line.asset_image_file || null,
+      asset_image_preview: line.asset_image_preview || '',
+      has_serial_number: Boolean(line.has_serial_number),
+      serial_numbers: line.has_serial_number ? createSerialNumbers(line.quantity, line.serial_numbers) : [],
+      customize_units: Boolean(line.customize_units),
+      unit_details: line.customize_units ? createUnitDetails(line.quantity, line.unit_details, { office_id: prev.office_id, location_id: prev.location_id }) : [],
+      pair_details: line.pair_details || [],
+      components: line.components || []
+    }));
+    setAssetImageInputKey((prev) => prev + 1);
+    removeDeliveryItem(index);
+  };
+
   const handleInlineSerialValueChange = (index, value) => {
     setFormData((prev) => {
       const serialNumbers = createSerialNumbers(prev.quantity, prev.serial_numbers);
@@ -564,12 +771,17 @@ const Assets = () => {
       showToast('Quantity must be a whole number.', 'error');
       return;
     }
-    if (!formData.article_id || !formData.classification_id || !formData.quantity || !formData.asset_value) {
-      showToast('Article, classification, fund, quantity, and asset value are required.', 'error');
-      return;
-    }
-    if (!formData.fund_source) {
-      showToast('Fund is required.', 'error');
+    if (
+      !formData.classification_id ||
+      !formData.article_id ||
+      !formData.fund_source ||
+      !formData.quantity ||
+      !formData.asset_value ||
+      !formData.unit_of_measure_id ||
+      !String(formData.description || '').trim() ||
+      !formData.date_acquired
+    ) {
+      showToast('Complete all required item fields before adding the item.', 'error');
       return;
     }
     if (formData.has_serial_number) {
@@ -613,6 +825,118 @@ const Assets = () => {
     appendDeliveryItem(nextLine);
   };
 
+  const saveConfirmedDeliveryItems = async () => {
+    if (!deliverySaveConfirm) return;
+    const itemsToSubmit = deliverySaveConfirm.itemsToSubmit || [];
+    setDeliverySaving(true);
+
+    try {
+      let deliveryId = formData.delivery_id ? Number(formData.delivery_id) : null;
+      let totalCreated = 0;
+      for (let i = 0; i < itemsToSubmit.length; i += 1) {
+        const line = itemsToSubmit[i];
+        const payload = new FormData();
+        const payloadValues = {
+          action: 'receive_batch',
+          article_id: line.article_id,
+          asset_name: line.article_name,
+          description: line.description || '',
+          classification_id: line.classification_id,
+          fund_source: line.fund_source,
+          quantity: line.quantity,
+          asset_value: line.asset_value,
+          unit_of_measure_id: line.unit_of_measure_id,
+          unit_of_measure: line.unit_of_measure || getUnitMeasureName(line.unit_of_measure_id),
+          has_serial_number: line.has_serial_number ? 1 : 0,
+          serial_numbers: line.serial_numbers || [],
+          date_acquired: formData.date_acquired,
+          property_prefix: formData.property_prefix,
+          office_id: formData.office_id,
+          location_id: formData.location_id,
+          supplier_id: formData.supplier_id,
+          po_number: formData.po_number,
+          invoice_number: formData.invoice_number
+        };
+        if (line.customize_units || String(line.unit_of_measure || '').trim().toLowerCase() === 'pair') {
+          const quantity = Number(line.quantity || 0);
+          payloadValues.unit_details = JSON.stringify(Array.from({ length: quantity }, (_, unitIndex) => {
+            const unit = line.unit_details?.[unitIndex] || {};
+            const pair = line.pair_details?.[unitIndex] || {};
+            return {
+              serial_number: unit.serial_number || '',
+              office_id: unit.office_id || '',
+              location_id: unit.location_id || '',
+              components: String(line.unit_of_measure || '').trim().toLowerCase() === 'pair'
+                ? getPairComponentsToSubmit(pair).map((component) => ({
+                  component_name: component.component_name || '',
+                  description: component.description || '',
+                  serial_number: component.serial_number || '',
+                  quantity: '1'
+                }))
+                : []
+            };
+          }));
+        }
+        if ((line.components || []).length > 0) {
+          payloadValues.components = JSON.stringify(line.components.map((component) => ({
+            component_name: component.component_name || '',
+            description: component.description || '',
+            serial_number: line.has_serial_number ? component.serial_number || '' : '',
+            quantity: component.quantity || '1'
+          })));
+        }
+        if (deliveryId) payloadValues.delivery_id = deliveryId;
+        else if (i === 0 && formData.delivery_code) payloadValues.delivery_code = formData.delivery_code;
+
+        Object.entries(payloadValues).forEach(([key, value]) => {
+          if (key === 'serial_numbers') {
+            (value || []).forEach((serial) => payload.append('serial_numbers[]', serial));
+            return;
+          }
+          payload.append(key, value ?? '');
+        });
+        if (line.asset_image_file) {
+          payload.append('asset_image', line.asset_image_file);
+        }
+        if ((line.components || []).length > 0) {
+          (line.components || []).forEach((component, componentIndex) => {
+            if (component.asset_image_file) {
+              payload.append(`component_image_${componentIndex}`, component.asset_image_file);
+            }
+          });
+        }
+        if (line.customize_units || String(line.unit_of_measure || '').trim().toLowerCase() === 'pair') {
+          (line.unit_details || []).forEach((unit, unitIndex) => {
+            if (unit.asset_image_file) {
+              payload.append(`unit_asset_image_${unitIndex}`, unit.asset_image_file);
+            }
+          });
+          (line.pair_details || []).forEach((pair, pairIndex) => {
+            getPairComponentsToSubmit(pair).forEach((component, componentIndex) => {
+              if (component.asset_image_file) {
+                payload.append(`unit_component_image_${pairIndex}_${componentIndex}`, component.asset_image_file);
+              }
+            });
+          });
+        }
+        const res = await axios.post(API_URL, payload, { headers: { 'Content-Type': 'multipart/form-data' } });
+        if (!deliveryId && res?.data?.delivery_id) deliveryId = Number(res.data.delivery_id);
+        totalCreated += Number(res?.data?.created_count || 0);
+      }
+      showToast(`Delivery saved: ${totalCreated} assets created`, 'success');
+      setDeliverySaveConfirm(null);
+      setModalOpen(false);
+      setFormData(createEmptyFormData(defaultUnitMeasure));
+      setDeliveryItems([]);
+      invalidateApiCache(API_URL);
+      fetchData(false);
+    } catch (error) {
+      showToast(error?.response?.data?.message || 'Error saving asset', 'error');
+    } finally {
+      setDeliverySaving(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
@@ -640,16 +964,21 @@ const Assets = () => {
           (formData.quantity || '').trim() !== '' ||
           (formData.asset_value || '').trim() !== '';
         if (hasCurrentLine) {
-          if (!formData.article_id || !formData.classification_id || !formData.quantity || !formData.asset_value) {
+          if (
+            !formData.classification_id ||
+            !formData.article_id ||
+            !formData.fund_source ||
+            !formData.quantity ||
+            !formData.asset_value ||
+            !formData.unit_of_measure_id ||
+            !String(formData.description || '').trim() ||
+            !formData.date_acquired
+          ) {
             showToast('Complete the current article fields or clear them first.', 'error');
             return;
           }
           if (!isWholeNumber(formData.quantity) || Number(formData.quantity) <= 0) {
             showToast('Quantity must be a whole number.', 'error');
-            return;
-          }
-          if (!formData.fund_source) {
-            showToast('Fund is required.', 'error');
             return;
           }
           const hasComponentRows = (formData.components || []).some((component) => String(component.component_name || component.description || component.serial_number || '').trim() !== '');
@@ -682,99 +1011,15 @@ const Assets = () => {
           showToast('PO Number and Invoice Number are required.', 'error');
           return;
         }
-        let deliveryId = formData.delivery_id ? Number(formData.delivery_id) : null;
-        let totalCreated = 0;
-        for (let i = 0; i < itemsToSubmit.length; i += 1) {
-          const line = itemsToSubmit[i];
-          const payload = new FormData();
-          const payloadValues = {
-            action: 'receive_batch',
-            article_id: line.article_id,
-            asset_name: line.article_name,
-            description: line.description || '',
-            classification_id: line.classification_id,
-            fund_source: line.fund_source,
-            quantity: line.quantity,
-            asset_value: line.asset_value,
-            unit_of_measure_id: line.unit_of_measure_id,
-            unit_of_measure: line.unit_of_measure || getUnitMeasureName(line.unit_of_measure_id),
-            has_serial_number: line.has_serial_number ? 1 : 0,
-            serial_numbers: line.serial_numbers || [],
-            date_acquired: formData.date_acquired,
-            property_prefix: formData.property_prefix,
-            office_id: formData.office_id,
-            location_id: formData.location_id,
-            supplier_id: formData.supplier_id,
-            po_number: formData.po_number,
-            invoice_number: formData.invoice_number
-          };
-          if (line.customize_units || String(line.unit_of_measure || '').trim().toLowerCase() === 'pair') {
-            const quantity = Number(line.quantity || 0);
-            payloadValues.unit_details = JSON.stringify(Array.from({ length: quantity }, (_, unitIndex) => {
-              const unit = line.unit_details?.[unitIndex] || {};
-              const pair = line.pair_details?.[unitIndex] || {};
-              return {
-                serial_number: unit.serial_number || '',
-                office_id: unit.office_id || '',
-                location_id: unit.location_id || '',
-                components: String(line.unit_of_measure || '').trim().toLowerCase() === 'pair'
-                  ? getPairComponentsToSubmit(pair).map((component) => ({
-                    component_name: component.component_name || '',
-                    description: component.description || '',
-                    serial_number: component.serial_number || '',
-                    quantity: '1'
-                  }))
-                  : []
-              };
-            }));
-          }
-          if ((line.components || []).length > 0) {
-            payloadValues.components = JSON.stringify(line.components.map((component) => ({
-              component_name: component.component_name || '',
-              description: component.description || '',
-              serial_number: line.has_serial_number ? component.serial_number || '' : '',
-              quantity: component.quantity || '1'
-            })));
-          }
-          if (deliveryId) payloadValues.delivery_id = deliveryId;
-          else if (i === 0 && formData.delivery_code) payloadValues.delivery_code = formData.delivery_code;
-
-          Object.entries(payloadValues).forEach(([key, value]) => {
-            if (key === 'serial_numbers') {
-              (value || []).forEach((serial) => payload.append('serial_numbers[]', serial));
-              return;
-            }
-            payload.append(key, value ?? '');
-          });
-          if (line.asset_image_file) {
-            payload.append('asset_image', line.asset_image_file);
-          }
-          if ((line.components || []).length > 0) {
-            (line.components || []).forEach((component, componentIndex) => {
-              if (component.asset_image_file) {
-                payload.append(`component_image_${componentIndex}`, component.asset_image_file);
-              }
-            });
-          }
-          if (line.customize_units || String(line.unit_of_measure || '').trim().toLowerCase() === 'pair') {
-            (line.unit_details || []).forEach((unit, unitIndex) => {
-              if (unit.asset_image_file) {
-                payload.append(`unit_asset_image_${unitIndex}`, unit.asset_image_file);
-              }
-            });
-            (line.pair_details || []).forEach((pair, pairIndex) => {
-              getPairComponentsToSubmit(pair).forEach((component, componentIndex) => {
-                if (component.asset_image_file) {
-                  payload.append(`unit_component_image_${pairIndex}_${componentIndex}`, component.asset_image_file);
-                }
-              });
-            });
-          }
-          const res = await axios.post(API_URL, payload, { headers: { 'Content-Type': 'multipart/form-data' } });
-          if (!deliveryId && res?.data?.delivery_id) deliveryId = Number(res.data.delivery_id);
-          totalCreated += Number(res?.data?.created_count || 0);
-        }
-        showToast(`Delivery saved: ${totalCreated} assets created`, 'success');
+        const itemCount = itemsToSubmit.reduce((total, line) => total + Number(line.quantity || 0), 0);
+        setDeliverySaveConfirm({
+          itemsToSubmit,
+          itemCount,
+          lineCount: itemsToSubmit.length,
+          poNumber: formData.po_number,
+          invoiceNumber: formData.invoice_number
+        });
+        return;
       }
       setModalOpen(false);
       setFormData(createEmptyFormData(defaultUnitMeasure));
@@ -801,6 +1046,14 @@ const Assets = () => {
     ? `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(qrValue)}`
     : '';
   const currentArticleOptions = getArticlesForClassification(formData.classification_id);
+  const quickAddLabel = (label, type, required = false) => (
+    <div className="asset-label-with-action">
+      <span>{label}{required && <span className="text-red"> *</span>}</span>
+      <button type="button" className="asset-quick-add-btn" onClick={() => openQuickAdd(type)} title={`Add new ${QUICK_ADD_TYPES[type].label}`}>
+        <i className="fas fa-plus"></i>
+      </button>
+    </div>
+  );
 
   return (
     <div className="app-container">
@@ -822,7 +1075,7 @@ const Assets = () => {
           </div>
           <select value={fundFilter} onChange={(e) => setFundFilter(e.target.value)}>
             <option value="">All Funds</option>
-            {FUND_OPTIONS.map((row) => (
+            {fundOptions.map((row) => (
               <option key={row.value} value={row.value}>
                 {row.label}
               </option>
@@ -900,7 +1153,7 @@ const Assets = () => {
                       <input className="form-control" value={formData.property_number} onChange={(e) => setFormData((prev) => ({ ...prev, property_number: e.target.value }))} required />
                     </div>
                     <div className="form-group">
-                      <label>Classification <span className="text-red">*</span></label>
+                      {quickAddLabel('Classification', 'classification', true)}
                       <select className="form-control" value={formData.classification_id || ''} onChange={(e) => setFormData((prev) => ({ ...prev, classification_id: e.target.value, article_id: '', article_name: '', asset_name: '' }))} required>
                         <option value="">-- Select --</option>
                         {options.classifications.map((row) => (
@@ -911,7 +1164,7 @@ const Assets = () => {
                       </select>
                     </div>
                     <div className="form-group">
-                      <label>Article <span className="text-red">*</span></label>
+                      {quickAddLabel('Article', 'article', true)}
                       <select className="form-control" value={formData.article_id || ''} onChange={(e) => updateArticleSelection(e.target.value)} disabled={!formData.classification_id} required>
                         <option value="">{formData.classification_id ? '-- Select Article --' : '-- Select Classification First --'}</option>
                         {currentArticleOptions.map((row) => <option key={row.article_id} value={row.article_id}>{row.article_name}</option>)}
@@ -943,7 +1196,7 @@ const Assets = () => {
                   <div className="form-section">
                     <h4>Source</h4>
                     <div className="form-group">
-                      <label>Office</label>
+                      {quickAddLabel('Office', 'office')}
                       <select className="form-control" value={formData.office_id || ''} onChange={(e) => handleOfficeChange(e.target.value)}>
                         <option value="">-- Select Office --</option>
                         {options.offices.map((row) => (
@@ -958,7 +1211,7 @@ const Assets = () => {
                       <input className="form-control" value={selectedDepartmentLabel} readOnly />
                     </div>
                     <div className="form-group asset-batch-location-field">
-                      <label>Location</label>
+                      {quickAddLabel('Location', 'location')}
                       <select className="form-control" value={formData.location_id || ''} onChange={(e) => handleLocationChange(e.target.value)}>
                         <option value="">{effectiveOfficeId ? '-- Select Location --' : '-- Select Campus Location --'}</option>
                         {selectableLocations.map((row) => (
@@ -969,10 +1222,10 @@ const Assets = () => {
                       </select>
                     </div>
                     <div className="form-group">
-                      <label>Fund <span className="text-red">*</span></label>
+                      {quickAddLabel('Fund', 'fund', true)}
                       <select className="form-control" value={formData.fund_source || ''} onChange={(e) => setFormData((prev) => ({ ...prev, fund_source: e.target.value }))} required>
                         <option value="">-- Select Fund --</option>
-                        {FUND_OPTIONS.map((row) => <option key={row.value} value={row.value}>{row.label}</option>)}
+                        {fundOptions.map((row) => <option key={row.value} value={row.value}>{row.label}</option>)}
                       </select>
                     </div>
                     <div className="form-group">
@@ -987,14 +1240,14 @@ const Assets = () => {
                     <h4>Acquisition</h4>
                     <div className="form-group">
                       <label>Date Acquired <span className="text-red">*</span></label>
-                      <input type="date" className="form-control" value={formData.date_acquired} onChange={(e) => setFormData((prev) => ({ ...prev, date_acquired: e.target.value }))} required />
+                      <input type="date" className="form-control" value={formData.date_acquired} onChange={(e) => setFormData((prev) => ({ ...prev, date_acquired: e.target.value }))} />
                     </div>
                     <div className="form-group">
                       <label>Asset Value (PHP)</label>
                       <input type="number" className="form-control" value={formData.asset_value} onChange={(e) => setFormData((prev) => ({ ...prev, asset_value: e.target.value }))} />
                     </div>
                     <div className="form-group">
-                      <label>Unit of Measure <span className="text-red">*</span></label>
+                      {quickAddLabel('Unit of Measure', 'unit_of_measure', true)}
                       <select
                         className="form-control"
                         value={formData.unit_of_measure_id || ''}
@@ -1011,6 +1264,7 @@ const Assets = () => {
                       <label>Item Picture</label>
                       <span className="asset-image-help">JPG, PNG, GIF, or WebP up to 5 MB</span>
                       <input
+                        key={`asset-image-${assetImageInputKey}`}
                         type="file"
                         accept="image/*"
                         className="form-control"
@@ -1048,7 +1302,7 @@ const Assets = () => {
                       </div>
                       {!formData.delivery_id && (
                         <div className="form-group">
-                          <label>Supplier <span className="text-red">*</span></label>
+                          {quickAddLabel('Supplier', 'supplier', true)}
                           <select className="form-control" value={formData.supplier_id} onChange={(e) => setFormData((prev) => ({ ...prev, supplier_id: e.target.value }))} required>
                             <option value="">-- Select --</option>
                             {options.suppliers.map((row) => <option key={row.supplier_id} value={row.supplier_id}>{row.supplier_name}</option>)}
@@ -1066,17 +1320,18 @@ const Assets = () => {
                     </div>
                   </div>
 
-                  <div className="asset-batch-entry-card">
-                    <div className="asset-batch-entry-head">
-                      <div>
-                        <h4>Batch Item Details</h4>
-                        <p>Select the article, fund, and value for the next item in this delivery.</p>
+                  <div className="asset-batch-workspace">
+                    <div className="asset-batch-entry-card">
+                      <div className="asset-batch-entry-head">
+                        <div>
+                          <h4>Batch Item Details</h4>
+                          <p>Select the article, fund, and value for the next item in this delivery.</p>
+                        </div>
                       </div>
-                    </div>
 
                     <div className="asset-batch-line-grid">
                     <div className="form-group">
-                      <label>Classification <span className="text-red">*</span></label>
+                      {quickAddLabel('Classification', 'classification', true)}
                       <select className="form-control" value={formData.classification_id || ''} onChange={(e) => setFormData((prev) => ({ ...prev, classification_id: e.target.value, article_id: '', article_name: '', asset_name: '' }))}>
                         <option value="">-- Select --</option>
                         {options.classifications.map((row) => (
@@ -1087,17 +1342,17 @@ const Assets = () => {
                       </select>
                     </div>
                     <div className="form-group">
-                      <label>Article <span className="text-red">*</span></label>
+                      {quickAddLabel('Article', 'article', true)}
                       <select className="form-control" value={formData.article_id || ''} onChange={(e) => updateArticleSelection(e.target.value, formData.classification_id)}>
                         <option value="">{formData.classification_id ? '-- Select Article --' : '-- Select Article --'}</option>
                         {currentArticleOptions.map((row) => <option key={row.article_id} value={row.article_id}>{formData.classification_id ? row.article_name : `${row.article_name} - ${row.classification_name || 'Unclassified'}`}</option>)}
                       </select>
                     </div>
                     <div className="form-group">
-                      <label>Fund <span className="text-red">*</span></label>
+                      {quickAddLabel('Fund', 'fund', true)}
                       <select className="form-control" value={formData.fund_source || ''} onChange={(e) => setFormData((prev) => ({ ...prev, fund_source: e.target.value }))}>
                         <option value="">-- Select Fund --</option>
-                        {FUND_OPTIONS.map((row) => <option key={row.value} value={row.value}>{row.label}</option>)}
+                        {fundOptions.map((row) => <option key={row.value} value={row.value}>{row.label}</option>)}
                       </select>
                     </div>
                     <div className="form-group">
@@ -1116,7 +1371,7 @@ const Assets = () => {
                       <input type="number" className="form-control asset-value-input" value={formData.asset_value} onChange={(e) => setFormData((prev) => ({ ...prev, asset_value: e.target.value }))} />
                     </div>
                     <div className="form-group">
-                      <label>Unit of Measure <span className="text-red">*</span></label>
+                      {quickAddLabel('Unit of Measure', 'unit_of_measure', true)}
                       <select
                         className="form-control"
                         value={formData.unit_of_measure_id || ''}
@@ -1263,11 +1518,10 @@ const Assets = () => {
                           setFormData((prev) => ({ ...prev, description: e.target.value }));
                           resizeTextarea(e.target);
                         }}
-                        required
                       ></textarea>
                     </div>
                     <div className="form-group">
-                      <label>Office</label>
+                      {quickAddLabel('Office', 'office')}
                       <select className="form-control" value={formData.office_id || ''} onChange={(e) => handleOfficeChange(e.target.value)}>
                         <option value="">-- Select Office --</option>
                         {options.offices.map((row) => (
@@ -1282,7 +1536,7 @@ const Assets = () => {
                       <input className="form-control" value={selectedDepartmentLabel} readOnly />
                     </div>
                     <div className="form-group">
-                      <label>Location</label>
+                      {quickAddLabel('Location', 'location')}
                       <select className="form-control" value={formData.location_id || ''} onChange={(e) => handleLocationChange(e.target.value)}>
                         <option value="">{effectiveOfficeId ? '-- Select Location --' : '-- Select Campus Location --'}</option>
                         {selectableLocations.map((row) => (
@@ -1294,7 +1548,7 @@ const Assets = () => {
                     </div>
                     <div className="form-group">
                       <label>Date Acquired <span className="text-red">*</span></label>
-                      <input type="date" className="form-control" value={formData.date_acquired} onChange={(e) => setFormData((prev) => ({ ...prev, date_acquired: e.target.value }))} required />
+                      <input type="date" className="form-control" value={formData.date_acquired} onChange={(e) => setFormData((prev) => ({ ...prev, date_acquired: e.target.value }))} />
                     </div>
                     <div className="form-group">
                       <label>Property Prefix</label>
@@ -1305,6 +1559,7 @@ const Assets = () => {
                         <label>Item Picture</label>
                         <span className="asset-image-help">JPG, PNG, GIF, or WebP up to 5 MB</span>
                         <input
+                          key={`asset-batch-image-${assetImageInputKey}`}
                           type="file"
                           accept="image/*"
                           className="form-control"
@@ -1324,48 +1579,172 @@ const Assets = () => {
                   </div>
                   </div>
 
-                  {deliveryItems.length > 0 && (
-                    <div className="table-wrapper asset-batch-items-table" style={{ marginBottom: '10px' }}>
-                      <table className="custom-table">
-                        <thead>
-                          <tr><th>Article</th><th>Description</th><th>Picture</th><th>Classification</th><th>Fund</th><th>Quantity</th><th>UoM</th><th>Details</th><th>Asset Value</th><th>Action</th></tr>
-                        </thead>
-                        <tbody>
-                          {deliveryItems.map((line, idx) => (
-                            <tr key={`${line.article_id}-${idx}`}>
-                              <td>{line.article_name}</td>
-                              <td>{line.description || '-'}</td>
-                              <td>
-                                {line.asset_image_preview ? (
-                                  <img className="asset-table-thumb" src={line.asset_image_preview} alt={`${line.article_name} preview`} />
-                                ) : '-'}
-                              </td>
-                              <td>{getClassificationName(line.classification_id)}</td>
-                              <td>{getFundLabel(line.fund_source)}</td>
-                              <td>{line.quantity}</td>
-                              <td>{line.unit_of_measure || 'unit'}</td>
-                              <td>
-                                {line.has_serial_number ? (line.serial_numbers || []).join(', ') : '-'}
-                                {line.customize_units && <div className="asset-line-note">custom unit details</div>}
-                                {(line.pair_details || []).length > 0 && <div className="asset-line-note">pair details</div>}
-                                {(line.components || []).length > 0 && <div className="asset-line-note">{line.components.length} component{line.components.length === 1 ? '' : 's'}</div>}
-                              </td>
-                              <td>{line.asset_value}</td>
-                              <td>
-                                <button type="button" className="btn-icon btn-delete" onClick={() => removeDeliveryItem(idx)} title="Remove"><i className="fas fa-trash"></i></button>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
+                    {deliveryItems.length > 0 && (
+                      <div className="asset-batch-queue-panel">
+                        {deliveryItems.map((line, idx) => (
+                          <div className="asset-batch-queue-item" key={`${line.article_id}-${idx}`}>
+                            {line.asset_image_preview ? (
+                              <img className="asset-table-thumb" src={line.asset_image_preview} alt={`${line.article_name} preview`} />
+                            ) : (
+                              <div className="asset-queue-thumb-placeholder">No image</div>
+                            )}
+                            <div className="asset-batch-queue-copy">
+                              <strong>{line.article_name}</strong>
+                              <span>{line.description || '-'}</span>
+                              <small>{line.asset_value}</small>
+                            </div>
+                            <div className="action-buttons">
+                              <button type="button" className="btn-icon btn-edit" onClick={() => editDeliveryItem(idx)} title="Edit queued item"><i className="fas fa-edit"></i></button>
+                              <button type="button" className="btn-icon btn-delete" onClick={() => removeDeliveryItem(idx)} title="Remove"><i className="fas fa-trash"></i></button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </>
               )}
 
               <div className="modal-footer full-width">
                 <button type="button" onClick={() => setModalOpen(false)} className="btn btn-gray">Cancel</button>
-                <button type="submit" className="btn btn-green">{formData.asset_id ? 'Save Asset' : 'Save Delivery Items'}</button>
+                <button type="submit" className="btn btn-green">{formData.asset_id ? 'Save Asset' : 'Save Added Items'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {deliverySaveConfirm && (
+        <div className="modal-overlay confirm-overlay asset-save-confirm-overlay" onClick={() => !deliverySaving && setDeliverySaveConfirm(null)}>
+          <div className="modal-card confirm-modal asset-save-confirm-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Save Added Items?</h3>
+              <button type="button" className="close-btn" onClick={() => !deliverySaving && setDeliverySaveConfirm(null)} disabled={deliverySaving}>&times;</button>
+            </div>
+            <div className="modal-body">
+              <div className="asset-save-confirm-icon">
+                <i className="fas fa-boxes"></i>
+              </div>
+              <p className="confirm-modal-message">
+                This will save the queued items and create asset records for this delivery.
+              </p>
+              <div className="asset-save-confirm-summary">
+                <div>
+                  <span>Item Lines</span>
+                  <strong>{deliverySaveConfirm.lineCount}</strong>
+                </div>
+                <div>
+                  <span>Total Assets</span>
+                  <strong>{deliverySaveConfirm.itemCount}</strong>
+                </div>
+              </div>
+              <div className="asset-save-confirm-docs">
+                <span>PO: {deliverySaveConfirm.poNumber || '-'}</span>
+                <span>Invoice: {deliverySaveConfirm.invoiceNumber || '-'}</span>
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="btn btn-gray" onClick={() => setDeliverySaveConfirm(null)} disabled={deliverySaving}>Review Again</button>
+              <button type="button" className="btn btn-green" onClick={saveConfirmedDeliveryItems} disabled={deliverySaving}>
+                {deliverySaving ? 'Saving...' : 'Confirm Save'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {quickAdd && (
+        <div className="modal-overlay confirm-overlay asset-quick-add-overlay" onClick={() => !quickAddSaving && setQuickAdd(null)}>
+          <div className="modal-card asset-quick-add-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Add New {QUICK_ADD_TYPES[quickAdd.type].label}</h3>
+              <button type="button" className="close-btn" onClick={() => !quickAddSaving && setQuickAdd(null)} disabled={quickAddSaving}>&times;</button>
+            </div>
+            <form className="modal-body" onSubmit={handleQuickAddSave}>
+              <div className="form-group">
+                <label>{QUICK_ADD_TYPES[quickAdd.type].nameLabel} <span className="text-red">*</span></label>
+                <input
+                  className="form-control"
+                  value={quickAdd.form.name}
+                  onChange={(e) => updateQuickAddForm({ name: e.target.value })}
+                  required
+                  autoFocus
+                />
+              </div>
+
+              {quickAdd.type === 'classification' && (
+                <>
+                  <div className="form-group">
+                    <label>Classification Code</label>
+                    <input className="form-control" value={quickAdd.form.classification_code} onChange={(e) => updateQuickAddForm({ classification_code: e.target.value })} />
+                  </div>
+                  <div className="form-group">
+                    <label>Standard Useful Life (Years)</label>
+                    <input type="number" min="1" className="form-control" value={quickAdd.form.standard_useful_life} onChange={(e) => updateQuickAddForm({ standard_useful_life: e.target.value })} />
+                  </div>
+                </>
+              )}
+
+              {quickAdd.type === 'article' && (
+                <div className="form-group">
+                  <label>Classification <span className="text-red">*</span></label>
+                  <select className="form-control" value={quickAdd.form.classification_id} onChange={(e) => updateQuickAddForm({ classification_id: e.target.value })} required>
+                    <option value="">-- Select Classification --</option>
+                    {options.classifications.map((row) => (
+                      <option key={row.classification_id || row.category_id} value={row.classification_id || row.category_id}>
+                        {row.classification_name || row.category_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {quickAdd.type === 'supplier' && (
+                <>
+                  <div className="form-group">
+                    <label>Address</label>
+                    <input className="form-control" value={quickAdd.form.address} onChange={(e) => updateQuickAddForm({ address: e.target.value })} />
+                  </div>
+                  <div className="form-group">
+                    <label>Contact Number</label>
+                    <input className="form-control" value={quickAdd.form.contact_number} onChange={(e) => updateQuickAddForm({ contact_number: e.target.value })} />
+                  </div>
+                </>
+              )}
+
+              {quickAdd.type === 'fund' && (
+                <div className="form-group">
+                  <label>Fund Name</label>
+                  <input
+                    className="form-control"
+                    placeholder="e.g. General Fund"
+                    value={quickAdd.form.fund_name}
+                    onChange={(e) => updateQuickAddForm({ fund_name: e.target.value })}
+                  />
+                </div>
+              )}
+
+              {quickAdd.type === 'location' && (
+                <>
+                  <div className="form-group">
+                    <label>Building</label>
+                    <input className="form-control" value={quickAdd.form.building} onChange={(e) => updateQuickAddForm({ building: e.target.value })} />
+                  </div>
+                  <div className="form-group">
+                    <label>Office</label>
+                    <select className="form-control" value={quickAdd.form.office_id} onChange={(e) => updateQuickAddForm({ office_id: e.target.value })}>
+                      <option value="">-- Unassigned Location --</option>
+                      {options.offices.map((row) => (
+                        <option key={row.office_id} value={row.office_id}>{row.office_name}</option>
+                      ))}
+                    </select>
+                  </div>
+                </>
+              )}
+
+              <div className="modal-footer asset-quick-add-footer">
+                <button type="button" className="btn btn-gray" onClick={() => setQuickAdd(null)} disabled={quickAddSaving}>Cancel</button>
+                <button type="submit" className="btn btn-green" disabled={quickAddSaving}>{quickAddSaving ? 'Saving...' : 'Add'}</button>
               </div>
             </form>
           </div>

@@ -32,6 +32,7 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
 
   const API_URL = LARAVEL_API_URLS.issuance;
+  const searchableText = (value) => String(value ?? '').toLowerCase();
   const getReferenceTypeFromValue = (assetValue) => {
     const numericValue = parseFloat(assetValue);
     if (!Number.isFinite(numericValue)) return 'PAR';
@@ -152,16 +153,28 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
     }
   };
 
+  const getFundLabel = (fundSource) => {
+    const normalizedFund = String(fundSource || '').toUpperCase();
+    if (normalizedFund === 'GF') return 'General Fund (GF)';
+    if (normalizedFund === 'STF') return 'Special Trust Fund (STF)';
+    return fundSource || '-';
+  };
+
   // Filter Logic
   const getFilteredList = () => {
     const list = activeTab === 'issued' ? data.issued : data.available;
     if (!list) return [];
 
     return list.filter(item => {
-      const matchSearch = (item.asset_name || '').toLowerCase().includes(search.toLowerCase()) ||
-                          (item.property_number || '').toLowerCase().includes(search.toLowerCase()) ||
-                          (item.description || item.asset_description || '').toLowerCase().includes(search.toLowerCase()) ||
-                          getFundLabel(item.fund_source).toLowerCase().includes(search.toLowerCase());
+      const query = searchableText(search);
+      const matchSearch = searchableText(item.asset_name).includes(query) ||
+                          searchableText(item.property_number).includes(query) ||
+                          searchableText(item.first_name).includes(query) ||
+                          searchableText(item.last_name).includes(query) ||
+                          searchableText(`${item.first_name || ''} ${item.last_name || ''}`).includes(query) ||
+                          searchableText(`${item.last_name || ''}, ${item.first_name || ''}`).includes(query) ||
+                          searchableText(item.description || item.asset_description).includes(query) ||
+                          searchableText(getFundLabel(item.fund_source)).includes(query);
       const matchClassification = classificationFilter ? String(item.classification_id || item.category_id) === String(classificationFilter) : true; 
       const matchFund = fundFilter ? String(item.fund_source || '').toUpperCase() === String(fundFilter).toUpperCase() : true;
       const matchOffice = officeFilter ? String(item.office_id || '') === String(officeFilter) : true;
@@ -182,12 +195,6 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
   const getClassificationName = (item) =>
     item.classification_name || item.category_name || classificationById[String(item.classification_id || item.category_id)] || '-';
   const getConditionLabel = (conditionId) => conditionById[String(conditionId)] || '-';
-  const getFundLabel = (fundSource) => {
-    const normalizedFund = String(fundSource || '').toUpperCase();
-    if (normalizedFund === 'GF') return 'General Fund (GF)';
-    if (normalizedFund === 'STF') return 'Special Trust Fund (STF)';
-    return fundSource || '-';
-  };
   const selectedAvailableAssets = (data.available || []).filter((item) =>
     selectedAssetIds.includes(Number(item.asset_id))
   );

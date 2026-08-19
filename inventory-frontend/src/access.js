@@ -17,7 +17,6 @@ export const STAFF_NAV_ITEMS = {
     { page: 'inventorySessions', label: 'Inventory Sessions', icon: 'fas fa-clipboard-check' },
     { page: 'reports', label: 'Reports', icon: 'fas fa-file-alt' },
     { page: 'alerts', label: 'Asset Life Cycle', icon: 'fas fa-exclamation-triangle' },
-    { page: 'maintenance', label: 'Maintenance', icon: 'fas fa-tools' },
     { page: 'messages', label: 'Messages', icon: 'fas fa-comments' },
     { page: 'propertytags', label: 'Property Tags', icon: 'fas fa-tags' },
     { page: 'endusers', label: 'End Users', icon: 'fas fa-user-graduate' },

@@ -8,6 +8,12 @@ const EndUsers = () => {
   const [positionFilter, setPositionFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [holdingsModalOpen, setHoldingsModalOpen] = useState(false);
+  const [selectedEndUser, setSelectedEndUser] = useState(null);
+  const [heldAssets, setHeldAssets] = useState([]);
+  const [selectedHeldAsset, setSelectedHeldAsset] = useState(null);
+  const [holdingsLoading, setHoldingsLoading] = useState(false);
+  const [holdingsError, setHoldingsError] = useState('');
   const [options, setOptions] = useState({ positions: [], offices: [] });
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
@@ -24,6 +30,7 @@ const EndUsers = () => {
   });
 
   const API_URL = LARAVEL_API_URLS.endUsers;
+  const ISSUANCE_API_URL = LARAVEL_API_URLS.issuance;
 
   // Fetch all end users and options
   const fetchData = useCallback(async (useCache = true) => {
@@ -64,6 +71,24 @@ const EndUsers = () => {
   };
 
   const safeText = (value) => String(value ?? '').toLowerCase();
+  const getFullName = (user) =>
+    `${user?.first_name || ''} ${user?.middle_name || ''} ${user?.last_name || ''}`.replace(/\s+/g, ' ').trim() || user?.username || 'End User';
+  const formatDate = (value) => {
+    if (!value) return '-';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '-' : date.toLocaleDateString();
+  };
+  const getFundLabel = (fundSource) => {
+    const normalizedFund = String(fundSource || '').toUpperCase();
+    if (normalizedFund === 'GF') return 'General Fund (GF)';
+    if (normalizedFund === 'STF') return 'Special Trust Fund (STF)';
+    return fundSource || '-';
+  };
+  const formatAssetValue = (value) => {
+    const numericValue = Number(value);
+    if (!Number.isFinite(numericValue)) return '-';
+    return numericValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
 
   // Filter end users
   const filteredEndUsers = endUsers.filter(item => {
@@ -158,6 +183,30 @@ const EndUsers = () => {
     }
   };
 
+  const handleViewHoldings = async (user) => {
+    setSelectedEndUser(user);
+    setHoldingsModalOpen(true);
+    setHeldAssets([]);
+    setSelectedHeldAsset(null);
+    setHoldingsError('');
+    setHoldingsLoading(true);
+
+    try {
+      const response = await axios.get(ISSUANCE_API_URL, {
+        withCredentials: true,
+        params: { end_user_id: user.user_id }
+      });
+      const assets = Array.isArray(response.data) ? response.data : [];
+      const currentAssets = assets.filter((asset) => Number(asset.status_id) === 2);
+      setHeldAssets(currentAssets);
+    } catch (error) {
+      setHoldingsError(error.response?.data?.message || 'Failed to load held assets.');
+      console.error(error);
+    } finally {
+      setHoldingsLoading(false);
+    }
+  };
+
   // Handle edit - populate form with user data
   const handleEdit = (user) => {
     setFormData({
@@ -179,6 +228,14 @@ const EndUsers = () => {
     setModalOpen(false);
     setConfirmResetOpen(false);
     resetForm();
+  };
+
+  const closeHoldingsModal = () => {
+    setHoldingsModalOpen(false);
+    setSelectedEndUser(null);
+    setHeldAssets([]);
+    setSelectedHeldAsset(null);
+    setHoldingsError('');
   };
 
   const resetForm = () => {
@@ -270,6 +327,13 @@ const EndUsers = () => {
                     <td>{user.contact_number || '-'}</td>
                     <td>
                       <div className="action-buttons">
+                        <button 
+                          className="btn-icon btn-view" 
+                          onClick={() => handleViewHoldings(user)}
+                          title="View held assets"
+                        >
+                          <i className="fas fa-boxes"></i>
+                        </button>
                         <button 
                           className="btn-icon btn-edit" 
                           onClick={() => handleEdit(user)}
@@ -476,6 +540,190 @@ const EndUsers = () => {
               </button>
               <button type="button" className="btn btn-blue" onClick={handleResetPassword}>
                 Confirm Reset
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {holdingsModalOpen && (
+        <div className="modal-overlay" onClick={closeHoldingsModal}>
+          <div className="modal-card modal-xl" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Assets Held by {getFullName(selectedEndUser)}</h3>
+              <button onClick={closeHoldingsModal} className="close-btn">&times;</button>
+            </div>
+            <div className="modal-body">
+              <div className="held-assets-summary">
+                <div>
+                  <strong>{heldAssets.length}</strong>
+                  <span>Currently Held Assets</span>
+                </div>
+                <div>
+                  <strong>{selectedEndUser?.office_name || '-'}</strong>
+                  <span>Office</span>
+                </div>
+                <div>
+                  <strong>{selectedEndUser?.position || '-'}</strong>
+                  <span>Position</span>
+                </div>
+              </div>
+
+              {holdingsLoading ? (
+                <div className="loading-spinner">
+                  <i className="fas fa-spinner fa-spin"></i> Loading held assets...
+                </div>
+              ) : holdingsError ? (
+                <div className="empty-state">{holdingsError}</div>
+              ) : (
+                <div className="table-wrapper held-assets-table-wrap">
+                  <table className="custom-table">
+                    <thead>
+                      <tr>
+                        <th>Property #</th>
+                        <th>Article</th>
+                        <th>Description</th>
+                        <th>Classification</th>
+                        <th>Fund</th>
+                        <th>Reference No.</th>
+                        <th>Date Issued</th>
+                        <th>Details</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {heldAssets.length > 0 ? (
+                        heldAssets.map((asset) => (
+                          <tr key={asset.issuance_id || asset.asset_id}>
+                            <td className="fw-bold text-dark">{asset.property_number || '-'}</td>
+                            <td>{asset.asset_name || '-'}</td>
+                            <td>{asset.description || '-'}</td>
+                            <td>{asset.classification_name || asset.category_name || '-'}</td>
+                            <td>{getFundLabel(asset.fund_source)}</td>
+                            <td>{asset.accountability_reference_number || '-'}</td>
+                            <td>{formatDate(asset.date_issued)}</td>
+                            <td>
+                              <button
+                                type="button"
+                                className={`btn-icon btn-view ${Number(selectedHeldAsset?.asset_id) === Number(asset.asset_id) ? 'active' : ''}`}
+                                onClick={() => setSelectedHeldAsset(asset)}
+                                title="View asset details"
+                              >
+                                <i className="fas fa-eye"></i>
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan="8" style={{ textAlign: 'center', padding: '20px', color: '#999' }}>
+                            No assets currently held by this end user.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+            </div>
+          </div>
+        </div>
+      )}
+
+      {selectedHeldAsset && (
+        <div className="modal-overlay held-asset-detail-overlay" onClick={() => setSelectedHeldAsset(null)}>
+          <div className="modal-card modal-xl held-asset-detail-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div className="asset-view-title-block">
+                <h3>{selectedHeldAsset.asset_name || 'Asset Details'}</h3>
+                <div className="asset-view-title-meta">
+                  <span>{selectedHeldAsset.property_number || '-'}</span>
+                  <span className="badge badge-issued">Issued</span>
+                  <span className={`asset-condition-pill condition-${String(selectedHeldAsset.condition_label || 'new').trim().toLowerCase().replace(/\s+/g, '-')}`}>
+                    {selectedHeldAsset.condition_label || '-'}
+                  </span>
+                </div>
+              </div>
+              <button onClick={() => setSelectedHeldAsset(null)} className="close-btn">&times;</button>
+            </div>
+            <div className="modal-body">
+              <div className="asset-view-layout held-asset-view-layout">
+                <aside className="asset-view-photo-panel">
+                  {selectedHeldAsset.asset_image_url ? (
+                    <img className="asset-view-image" src={selectedHeldAsset.asset_image_url} alt={`${selectedHeldAsset.asset_name || 'Held asset'} asset`} />
+                  ) : (
+                    <div className="asset-view-image-placeholder">
+                      <i className="fas fa-image"></i>
+                      <span>No item picture</span>
+                      <small>Add one from Assets</small>
+                    </div>
+                  )}
+                  <div className="asset-view-photo-identity">
+                    <div>
+                      <span>Description</span>
+                      <strong>{selectedHeldAsset.description || '-'}</strong>
+                    </div>
+                    <div>
+                      <span>Serial Number</span>
+                      <strong>{selectedHeldAsset.serial_number || selectedHeldAsset.serial_no || '-'}</strong>
+                    </div>
+                    <div>
+                      <span>Classification</span>
+                      <strong>{selectedHeldAsset.classification_name || selectedHeldAsset.category_name || '-'}</strong>
+                    </div>
+                  </div>
+                </aside>
+
+                <div className="asset-view-grid">
+                  <div className="asset-view-section-title">Acquisition</div>
+                  <div className="asset-view-item">
+                    <span className="asset-view-label">Fund</span>
+                    <strong>{getFundLabel(selectedHeldAsset.fund_source)}</strong>
+                  </div>
+                  <div className="asset-view-item">
+                    <span className="asset-view-label">Asset Value</span>
+                    <strong>{formatAssetValue(selectedHeldAsset.asset_value)}</strong>
+                  </div>
+                  <div className="asset-view-item">
+                    <span className="asset-view-label">Unit of Measure</span>
+                    <strong>{selectedHeldAsset.unit_of_measure || 'unit'}</strong>
+                  </div>
+                  <div className="asset-view-item">
+                    <span className="asset-view-label">Date Acquired</span>
+                    <strong>{selectedHeldAsset.date_acquired || '-'}</strong>
+                  </div>
+                  <div className="asset-view-item">
+                    <span className="asset-view-label">Supplier</span>
+                    <strong>{selectedHeldAsset.supplier_name || '-'}</strong>
+                  </div>
+
+                  <div className="asset-view-section-title">Assignment</div>
+                  <div className="asset-view-item">
+                    <span className="asset-view-label">Current Holder</span>
+                    <strong>{getFullName(selectedEndUser)}</strong>
+                  </div>
+                  <div className="asset-view-item">
+                    <span className="asset-view-label">Office</span>
+                    <strong>{selectedHeldAsset.office_name || selectedEndUser?.office_name || '-'}</strong>
+                  </div>
+                  <div className="asset-view-item">
+                    <span className="asset-view-label">Location</span>
+                    <strong>{selectedHeldAsset.location_name || '-'}</strong>
+                  </div>
+                  <div className="asset-view-item">
+                    <span className="asset-view-label">Department</span>
+                    <strong>{selectedHeldAsset.department_name || (selectedHeldAsset.office_id ? 'Independent Office' : '-')}</strong>
+                  </div>
+                  <div className="asset-view-item">
+                    <span className="asset-view-label">Accountability Reference</span>
+                    <strong>{selectedHeldAsset.accountability_reference_number || '-'}</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="btn btn-gray" onClick={() => setSelectedHeldAsset(null)}>
+                Close
               </button>
             </div>
           </div>
