@@ -8,7 +8,6 @@ const DEFAULT_FUND_OPTIONS = [
 ];
 
 const DATA_MANAGEMENT_API_CONFIG = { withCredentials: true };
-
 const QUICK_ADD_TYPES = {
   classification: { label: 'Classification', type: 'classification', nameLabel: 'Classification Name' },
   article: { label: 'Article', type: 'article', nameLabel: 'Article Name' },
@@ -154,15 +153,20 @@ const createEmptyFormData = (defaultUnitMeasure = null) => ({
   unit_details: [],
   pair_details: [],
   components: [],
+  registration_correction_note: '',
   condition: 'New'
 });
 
-const Assets = () => {
+const Assets = ({ onOpenPropertyTag }) => {
   const [assets, setAssets] = useState([]);
+  const [registrationAssets, setRegistrationAssets] = useState([]);
+  const [assetViewMode, setAssetViewMode] = useState('registered');
   const [filterText, setFilterText] = useState('');
   const [fundFilter, setFundFilter] = useState('');
   const [classificationFilter, setClassificationFilter] = useState('');
   const [officeFilter, setOfficeFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [inspectionFilter, setInspectionFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [viewAsset, setViewAsset] = useState(null);
   const [qrAsset, setQrAsset] = useState(null);
@@ -196,7 +200,13 @@ const Assets = () => {
           locations: res.data.locations || []
         };
         setAssets(res.data.assets);
-        setFundOptions((prev) => mergeFundOptions(prev.map((row) => row.value), nextOptions.fundSources, (res.data.assets || []).map((asset) => asset.fund_source)));
+        setRegistrationAssets(res.data.registration_assets || []);
+        setFundOptions((prev) => mergeFundOptions(
+          prev.map((row) => row.value),
+          nextOptions.fundSources,
+          (res.data.assets || []).map((asset) => asset.fund_source),
+          (res.data.registration_assets || []).map((asset) => asset.fund_source)
+        ));
         setOptions(nextOptions);
       }
       return nextOptions;
@@ -398,6 +408,19 @@ const Assets = () => {
     if (String(statusId) === '4') return { label: 'Maintenance', className: 'badge-maintenance' };
     return { label: 'In Stock', className: 'badge-stock' };
   };
+  const getRegistrationStatusMeta = (status) => {
+    const normalized = String(status || '').trim().toLowerCase();
+    if (normalized === 'returned for correction') {
+      return { label: 'Returned for Correction', className: 'returned-for-correction' };
+    }
+    if (normalized === 'ready for tagging') {
+      return { label: 'Ready for Tagging', className: 'ready-for-tagging' };
+    }
+    if (normalized === 'registered') {
+      return { label: 'Registered', className: 'completed' };
+    }
+    return { label: 'Pending Inspection', className: 'assigned' };
+  };
   const formatAssetValue = (value) => {
     const numericValue = Number(value);
     if (!Number.isFinite(numericValue)) return '-';
@@ -423,7 +446,16 @@ const Assets = () => {
   const isPairUnitMeasure = selectedUnitMeasureName === 'pair';
   const canConfigureLineDetails = hasValidQuantity && hasSelectedUnitMeasure;
 
-  const filteredAssets = assets.filter((item) => {
+  const displayedAssets = assetViewMode === 'registered'
+    ? assets
+    : registrationAssets.filter((item) => {
+        const status = String(item.registration_status || '').toLowerCase();
+        return assetViewMode === 'pending'
+          ? ['pending inspection', 'ready for tagging'].includes(status)
+          : status === 'returned for correction';
+      });
+
+  const filteredAssets = displayedAssets.filter((item) => {
     const searchValue = filterText.toLowerCase();
     const matchesSearch =
       String(getAssetDisplayName(item)).toLowerCase().includes(searchValue) ||
@@ -434,7 +466,13 @@ const Assets = () => {
       ? String(item.classification_id || item.category_id) === String(classificationFilter)
       : true;
     const matchesOffice = officeFilter ? String(item.office_id || '') === String(officeFilter) : true;
-    return matchesSearch && matchesFund && matchesClassification && matchesOffice;
+    const matchesStatus = statusFilter ? String(item.status_id || '') === String(statusFilter) : true;
+    const hasActiveInspection = Boolean(item.active_inspection_status);
+    const hasInspectionHistory = Boolean(item.latest_inspection_date);
+    const matchesInspection = inspectionFilter === 'active'
+      ? hasActiveInspection
+      : (inspectionFilter === 'history' ? hasInspectionHistory : true);
+    return matchesSearch && matchesFund && matchesClassification && matchesOffice && matchesStatus && matchesInspection;
   });
 
   const resetCurrentItemFields = () => {
@@ -599,41 +637,6 @@ const Assets = () => {
           : []
       }));
     }
-  };
-
-  const updateUnitDetail = (index, updates) => {
-    setFormData((prev) => {
-      const unitDetails = createUnitDetails(prev.quantity, prev.unit_details, { office_id: prev.office_id, location_id: prev.location_id });
-      unitDetails[index] = { ...unitDetails[index], ...updates };
-      return { ...prev, unit_details: unitDetails };
-    });
-  };
-
-  const handleUnitOfficeChange = (index, officeId) => {
-    const officeValue = String(officeId || '');
-    setFormData((prev) => {
-      const unitDetails = createUnitDetails(prev.quantity, prev.unit_details, { office_id: prev.office_id, location_id: prev.location_id });
-      const currentLocation = getLocationRow(unitDetails[index]?.location_id);
-      const keepLocation = !officeValue || !currentLocation?.office_id || String(currentLocation.office_id) === officeValue;
-      unitDetails[index] = {
-        ...unitDetails[index],
-        office_id: officeValue,
-        location_id: keepLocation ? unitDetails[index]?.location_id || '' : ''
-      };
-      return { ...prev, unit_details: unitDetails };
-    });
-  };
-
-  const handleUnitImageChange = (index, file) => {
-    if (!file) {
-      updateUnitDetail(index, { asset_image_file: null, asset_image_preview: '' });
-      return;
-    }
-
-    updateUnitDetail(index, {
-      asset_image_file: file,
-      asset_image_preview: URL.createObjectURL(file)
-    });
   };
 
   const updatePairComponent = (pairIndex, componentIndex, updates) => {
@@ -923,7 +926,7 @@ const Assets = () => {
         if (!deliveryId && res?.data?.delivery_id) deliveryId = Number(res.data.delivery_id);
         totalCreated += Number(res?.data?.created_count || 0);
       }
-      showToast(`Delivery saved: ${totalCreated} assets created`, 'success');
+      showToast(`Delivery submitted: ${totalCreated} assets sent for inspection`, 'success');
       setDeliverySaveConfirm(null);
       setModalOpen(false);
       setFormData(createEmptyFormData(defaultUnitMeasure));
@@ -953,8 +956,8 @@ const Assets = () => {
         if (formData.asset_image_file) {
           payload.append('asset_image', formData.asset_image_file);
         }
-        await axios.post(API_URL, payload, { headers: { 'Content-Type': 'multipart/form-data' } });
-        showToast('Asset updated', 'success');
+        const res = await axios.post(API_URL, payload, { headers: { 'Content-Type': 'multipart/form-data' } });
+        showToast(res?.data?.message || 'Asset updated', 'success');
       } else {
         let itemsToSubmit = [...deliveryItems];
         const hasCurrentLine =
@@ -1054,6 +1057,8 @@ const Assets = () => {
       </button>
     </div>
   );
+  const pendingRegistrationCount = registrationAssets.filter((item) => ['pending inspection', 'ready for tagging'].includes(String(item.registration_status || '').toLowerCase())).length;
+  const returnedRegistrationCount = registrationAssets.filter((item) => String(item.registration_status || '').toLowerCase() === 'returned for correction').length;
 
   return (
     <div className="app-container">
@@ -1064,8 +1069,26 @@ const Assets = () => {
         </div>
       </div>
 
+      <div className="asset-view-tabs" role="tablist" aria-label="Asset registration views">
+        <button type="button" className={assetViewMode === 'registered' ? 'active' : ''} onClick={() => setAssetViewMode('registered')}>
+          <i className="fas fa-boxes"></i>
+          <span>Registered Assets</span>
+          <strong>{assets.length}</strong>
+        </button>
+        <button type="button" className={assetViewMode === 'pending' ? 'active' : ''} onClick={() => setAssetViewMode('pending')}>
+          <i className="fas fa-user-check"></i>
+          <span>Pending Inspection</span>
+          <strong>{pendingRegistrationCount}</strong>
+        </button>
+        <button type="button" className={assetViewMode === 'returned' ? 'active' : ''} onClick={() => setAssetViewMode('returned')}>
+          <i className="fas fa-undo-alt"></i>
+          <span>Returned for Correction</span>
+          <strong>{returnedRegistrationCount}</strong>
+        </button>
+      </div>
+
       <div className="filter-bar">
-        <button className="btn-reset" onClick={() => { setFilterText(''); setFundFilter(''); setClassificationFilter(''); setStatusFilter(''); }}>
+        <button className="btn-reset" onClick={() => { setFilterText(''); setFundFilter(''); setClassificationFilter(''); setOfficeFilter(''); setStatusFilter(''); setInspectionFilter(''); }}>
           <i className="fas fa-sync-alt"></i> Reset Filters
         </button>
         <div className="filter-inputs">
@@ -1097,6 +1120,17 @@ const Assets = () => {
               </option>
             ))}
           </select>
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <option value="">All Asset Status</option>
+            <option value="1">In Stock</option>
+            <option value="2">Issued</option>
+            <option value="4">Maintenance</option>
+          </select>
+          <select value={inspectionFilter} onChange={(e) => setInspectionFilter(e.target.value)}>
+            <option value="">All Inspection State</option>
+            <option value="active">Active Inspection</option>
+            <option value="history">Has Inspection History</option>
+          </select>
           <button onClick={() => openForm()} className="btn btn-green"><i className="fas fa-plus"></i> Add New Item</button>
         </div>
       </div>
@@ -1104,7 +1138,7 @@ const Assets = () => {
       <div className="table-wrapper">
         <table className="custom-table">
           <thead>
-            <tr><th>Property Number</th><th>Article</th><th>Description</th><th>UoM</th><th>Classification</th><th>Fund</th><th>Office</th><th>Location</th><th>Status</th><th>Action</th></tr>
+            <tr><th>Property Number</th><th>Article</th><th>Description</th><th>UoM</th><th>Classification</th><th>Fund</th><th>Office</th><th>Location</th><th>Status</th><th>Inspection</th><th>Action</th></tr>
           </thead>
           <tbody>
             {filteredAssets.length > 0 ? filteredAssets.map((item) => (
@@ -1118,18 +1152,43 @@ const Assets = () => {
                 <td>{item.office_name || '-'}</td>
                 <td>{item.location_name || '-'}</td>
                 <td>
-                  <span className={`badge ${getStatusMeta(item.status_id).className}`}>{getStatusMeta(item.status_id).label}</span>
+                  {assetViewMode === 'registered' ? (
+                    <span className={`badge ${getStatusMeta(item.status_id).className}`}>{getStatusMeta(item.status_id).label}</span>
+                  ) : (
+                    <span className={`inspection-status asset-registration-chip ${getRegistrationStatusMeta(item.registration_status).className}`}>
+                      {getRegistrationStatusMeta(item.registration_status).label}
+                    </span>
+                  )}
+                </td>
+                <td>
+                  {item.active_inspection_status ? (
+                    <span className={`inspection-status asset-inspection-chip ${String(item.active_inspection_status || '').toLowerCase().replace(/\s+/g, '-')}`}>{item.active_inspection_status}</span>
+                  ) : assetViewMode === 'returned' ? (
+                    <span className="asset-inspection-muted">{item.registration_remarks || item.latest_inspection_findings || 'Needs correction'}</span>
+                  ) : (
+                    <span className="asset-inspection-muted">{item.latest_inspection_date ? `Last: ${item.latest_inspection_date}` : '-'}</span>
+                  )}
                 </td>
                 <td>
                   <div className="action-buttons">
                     <button onClick={() => openViewModal(item)} className="btn-icon btn-view" title="View"><i className="fas fa-eye"></i></button>
-                    <button onClick={() => openQrModal(item)} className="btn-icon btn-qr" title="View QR Code"><i className="fas fa-qrcode"></i></button>
-                    <button onClick={() => openForm(item)} className="btn-icon btn-edit" title="Edit"><i className="fas fa-edit"></i></button>
+                    {assetViewMode === 'registered' && (
+                      <>
+                        <button onClick={() => openQrModal(item)} className="btn-icon btn-qr" title="View QR Code"><i className="fas fa-qrcode"></i></button>
+                        <button onClick={() => openForm(item)} className="btn-icon btn-edit" title="Edit"><i className="fas fa-edit"></i></button>
+                      </>
+                    )}
+                    {assetViewMode === 'pending' && String(item.registration_status || '').toLowerCase() === 'ready for tagging' && (
+                      <button onClick={() => onOpenPropertyTag?.(item.asset_id)} className="btn-icon btn-print-tag" title="Open Property Tag"><i className="fas fa-tag"></i></button>
+                    )}
+                    {assetViewMode === 'returned' && (
+                      <button onClick={() => openForm(item)} className="btn-icon btn-edit" title="Correct and Resubmit"><i className="fas fa-edit"></i></button>
+                    )}
                   </div>
                 </td>
               </tr>
             )) : (
-              <tr><td colSpan="10" className="text-center">No assets found.</td></tr>
+              <tr><td colSpan="11" className="text-center">No assets found.</td></tr>
             )}
           </tbody>
         </table>
@@ -1146,6 +1205,15 @@ const Assets = () => {
             <form onSubmit={handleSubmit} className="modal-body">
               {formData.asset_id ? (
                 <div className="asset-form-grid">
+                  {String(formData.registration_status || '') === 'Returned for Correction' && (
+                    <div className="inspection-clarification-note asset-correction-note">
+                      <i className="fas fa-comment-dots"></i>
+                      <div>
+                        <strong>Inspector Remarks</strong>
+                        <span>{formData.registration_remarks || formData.latest_inspection_findings || 'Please correct this asset record and resubmit.'}</span>
+                      </div>
+                    </div>
+                  )}
                   <div className="form-section">
                     <h4>Identification</h4>
                     <div className="form-group">
@@ -1277,6 +1345,22 @@ const Assets = () => {
                       )}
                     </div>
                   </div>
+                  {String(formData.registration_status || '') === 'Returned for Correction' && (
+                    <div className="form-section asset-form-wide">
+                      <h4>Correction Note</h4>
+                      <div className="form-group">
+                        <label>What was corrected? <span className="text-red">*</span></label>
+                        <textarea
+                          className="form-control asset-description-textarea"
+                          rows="3"
+                          value={formData.registration_correction_note || ''}
+                          onChange={(e) => setFormData((prev) => ({ ...prev, registration_correction_note: e.target.value }))}
+                          placeholder="Example: Corrected serial number and updated office/location."
+                          required
+                        ></textarea>
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <>
@@ -1828,6 +1912,23 @@ const Assets = () => {
                   <div className="asset-view-item">
                     <span className="asset-view-label">Department</span>
                     <strong>{viewAsset.department_name || (viewAsset.office_id ? 'Independent Office' : '-')}</strong>
+                  </div>
+                  <div className="asset-view-section-title">Inspection</div>
+                  <div className="asset-view-item">
+                    <span className="asset-view-label">Active Assignment</span>
+                    <strong>{viewAsset.active_inspection_status || '-'}</strong>
+                  </div>
+                  <div className="asset-view-item">
+                    <span className="asset-view-label">Latest Inspection</span>
+                    <strong>{viewAsset.latest_inspection_date || '-'}</strong>
+                  </div>
+                  <div className="asset-view-item">
+                    <span className="asset-view-label">Observed Condition</span>
+                    <strong>{viewAsset.latest_inspection_condition || '-'}</strong>
+                  </div>
+                  <div className="asset-view-item asset-view-item-wide">
+                    <span className="asset-view-label">Latest Findings</span>
+                    <strong>{viewAsset.latest_inspection_findings || 'No inspection findings recorded.'}</strong>
                   </div>
                   {(viewAsset.components || []).length > 0 && (
                     <>

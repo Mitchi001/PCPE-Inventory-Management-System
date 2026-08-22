@@ -1,0 +1,632 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import axios from 'axios';
+import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
+
+const today = () => new Date().toISOString().slice(0, 10);
+const formatDate = (value) => value ? new Date(value).toLocaleDateString() : '-';
+const isManagerRole = (role) => ['Admin', 'Property Custodian'].includes(role);
+
+const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
+  const API_URL = LARAVEL_API_URLS.inspections;
+  const canManage = isManagerRole(userInfo?.user_type);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState({ text: '', type: 'success' });
+  const [dashboard, setDashboard] = useState({ stats: {}, assigned_inspections: [], recent_inspections: [] });
+  const [assignments, setAssignments] = useState([]);
+  const [history, setHistory] = useState([]);
+  const [inspectors, setInspectors] = useState([]);
+  const [assets, setAssets] = useState([]);
+  const [conditions, setConditions] = useState([]);
+  const [detail, setDetail] = useState(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [priorityFilter, setPriorityFilter] = useState('');
+  const [scanValue, setScanValue] = useState('');
+  const [form, setForm] = useState({
+    inspection_date: today(),
+    observed_location: '',
+    observed_condition_rate_id: '',
+    identity_verified: false,
+    location_verified: false,
+    condition_verified: false,
+    findings: '',
+    remarks: ''
+  });
+  const [assignmentForm, setAssignmentForm] = useState({
+    asset_id: '',
+    assigned_to_user_id: '',
+    priority: 'Normal',
+    reason_for_inspection: ''
+  });
+
+  const showMessage = useCallback((text, type = 'success') => {
+    setMessage({ text, type });
+  }, []);
+
+  useEffect(() => {
+    if (!message.text) return undefined;
+    const timer = setTimeout(() => setMessage({ text: '', type: 'success' }), 3500);
+    return () => clearTimeout(timer);
+  }, [message.text]);
+
+  const fetchDashboard = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
+    try {
+      const res = await getCachedApi(API_URL, { withCredentials: true }, { ttlMs: 12000 });
+      setDashboard(res.data || {});
+    } catch (error) {
+      showMessage(error.response?.data?.message || 'Unable to load inspections.', 'error');
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  }, [API_URL, showMessage]);
+
+  const fetchAssignments = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
+    try {
+      const res = await getCachedApi(API_URL, {
+        withCredentials: true,
+        params: { action: 'assignments' }
+      }, { ttlMs: 12000 });
+      setAssignments(Array.isArray(res.data?.assignments) ? res.data.assignments : []);
+      setConditions(Array.isArray(res.data?.conditions) ? res.data.conditions : []);
+    } catch (error) {
+      showMessage(error.response?.data?.message || 'Unable to load assigned inspections.', 'error');
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  }, [API_URL, showMessage]);
+
+  const fetchHistory = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
+    try {
+      const res = await getCachedApi(API_URL, {
+        withCredentials: true,
+        params: { action: 'history' }
+      }, { ttlMs: 12000 });
+      setHistory(Array.isArray(res.data?.records) ? res.data.records : []);
+    } catch (error) {
+      showMessage(error.response?.data?.message || 'Unable to load inspection history.', 'error');
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  }, [API_URL, showMessage]);
+
+  const fetchOptions = useCallback(async () => {
+    if (!canManage) return;
+    try {
+      const res = await getCachedApi(API_URL, {
+        withCredentials: true,
+        params: { action: 'options' }
+      }, { ttlMs: 20000 });
+      setInspectors(Array.isArray(res.data?.inspectors) ? res.data.inspectors : []);
+      setAssets(Array.isArray(res.data?.assets) ? res.data.assets : []);
+      setConditions(Array.isArray(res.data?.conditions) ? res.data.conditions : []);
+    } catch (error) {
+      showMessage(error.response?.data?.message || 'Unable to load assignment options.', 'error');
+    }
+  }, [API_URL, canManage, showMessage]);
+
+  useEffect(() => {
+    if (!isActive) return undefined;
+    fetchDashboard();
+    if (mode === 'assigned' || mode === 'manage') fetchAssignments();
+    if (mode === 'history' || mode === 'manage') fetchHistory();
+    fetchOptions();
+    const timer = setInterval(() => {
+      fetchDashboard({ silent: true });
+      if (mode === 'assigned' || mode === 'manage') fetchAssignments({ silent: true });
+      if (mode === 'history' || mode === 'manage') fetchHistory({ silent: true });
+    }, 20000);
+    return () => clearInterval(timer);
+  }, [fetchAssignments, fetchDashboard, fetchHistory, fetchOptions, isActive, mode]);
+
+  const visibleAssignments = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return assignments.filter((item) => {
+      const matchesSearch = !q || `${item.property_number || ''} ${item.asset_name || ''} ${item.serial_number || ''} ${item.current_location || ''} ${item.inspector_name || ''}`.toLowerCase().includes(q);
+      const matchesStatus = statusFilter ? String(item.status || '') === statusFilter : true;
+      const matchesPriority = priorityFilter ? String(item.priority || '') === priorityFilter : true;
+      return matchesSearch && matchesStatus && matchesPriority;
+    });
+  }, [assignments, priorityFilter, search, statusFilter]);
+
+  const activeAssignments = visibleAssignments.filter((item) => !['Completed', 'Cancelled'].includes(item.status));
+  const loadDetail = async (assignment) => {
+    setLoading(true);
+    try {
+      const res = await axios.get(API_URL, {
+        withCredentials: true,
+        params: { action: 'detail', inspection_assignment_id: assignment.inspection_assignment_id }
+      });
+      const nextDetail = res.data;
+      setDetail(nextDetail);
+      setForm({
+        inspection_date: today(),
+        observed_location: nextDetail.asset?.current_location || '',
+        observed_condition_rate_id: nextDetail.asset?.condition_rate_id ? String(nextDetail.asset.condition_rate_id) : '',
+        identity_verified: false,
+        location_verified: false,
+        condition_verified: false,
+        findings: '',
+        remarks: ''
+      });
+    } catch (error) {
+      showMessage(error.response?.data?.message || 'Unable to load inspection details.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const startInspection = async (assignment) => {
+    setSaving(true);
+    try {
+      await axios.post(API_URL, {
+        action: 'start',
+        inspection_assignment_id: assignment.inspection_assignment_id
+      }, { withCredentials: true });
+      invalidateApiCache(API_URL);
+      showMessage('Inspection started.');
+      await loadDetail(assignment);
+      fetchAssignments({ silent: true });
+    } catch (error) {
+      showMessage(error.response?.data?.message || 'Unable to start inspection.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const inspectAssignment = async (assignment) => {
+    if (['Completed', 'Cancelled', 'Awaiting Tag Scan'].includes(assignment.status) || assignment.status === 'In Progress') {
+      await loadDetail(assignment);
+      return;
+    }
+
+    await startInspection(assignment);
+  };
+
+  const submitInspection = async (event) => {
+    event.preventDefault();
+    if (!detail?.assignment) return;
+    const isRegistrationInspection = String(detail.asset?.registration_status || '') === 'Pending Inspection';
+    const isApproved = Boolean(form.identity_verified && form.location_verified && form.condition_verified);
+    if (isRegistrationInspection && !isApproved && !String(form.remarks || '').trim()) {
+      showMessage('Remarks are required when returning an asset for correction.', 'error');
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await axios.post(API_URL, {
+        action: 'submit',
+        inspection_assignment_id: detail.assignment.inspection_assignment_id,
+        ...form,
+        observed_condition_rate_id: Number(form.observed_condition_rate_id)
+      }, { withCredentials: true });
+      invalidateApiCache(API_URL);
+      showMessage(res.data?.message || 'Inspection submitted.');
+      setDetail(null);
+      fetchDashboard({ silent: true });
+      fetchAssignments({ silent: true });
+      fetchHistory({ silent: true });
+    } catch (error) {
+      showMessage(error.response?.data?.message || 'Unable to submit inspection.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const scanAssignedAsset = async (value) => {
+    const scanned = String(value || '').trim();
+    if (!detail?.assignment || !scanned) return;
+    setScanValue(scanned);
+    setSaving(true);
+    try {
+      const res = await axios.post(API_URL, {
+        action: 'scan',
+        inspection_assignment_id: detail.assignment.inspection_assignment_id,
+        qr_code_string: scanned
+      }, { withCredentials: true });
+      showMessage(res.data?.message || 'Asset record retrieved.');
+      if (res.data?.inspection_completed) {
+        setDetail(null);
+        fetchDashboard({ silent: true });
+        fetchAssignments({ silent: true });
+        fetchHistory({ silent: true });
+      }
+    } catch (error) {
+      showMessage(error.response?.data?.message || 'Scanned asset does not match this assignment.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const createAssignment = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      await axios.post(API_URL, {
+        action: 'assign',
+        ...assignmentForm,
+        asset_id: Number(assignmentForm.asset_id),
+        assigned_to_user_id: Number(assignmentForm.assigned_to_user_id)
+      }, { withCredentials: true });
+      invalidateApiCache(API_URL);
+      setAssignmentForm({ asset_id: '', assigned_to_user_id: '', priority: 'Normal', reason_for_inspection: '' });
+      showMessage('Inspection assignment created.');
+      fetchDashboard({ silent: true });
+      fetchAssignments({ silent: true });
+    } catch (error) {
+      showMessage(error.response?.data?.message || 'Unable to create inspection assignment.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const cancelAssignment = async (assignment) => {
+    if (!window.confirm('Cancel this inspection assignment?')) return;
+    setSaving(true);
+    try {
+      await axios.post(API_URL, {
+        action: 'cancel',
+        inspection_assignment_id: assignment.inspection_assignment_id
+      }, { withCredentials: true });
+      invalidateApiCache(API_URL);
+      showMessage('Inspection assignment cancelled.');
+      fetchAssignments({ silent: true });
+      fetchDashboard({ silent: true });
+    } catch (error) {
+      showMessage(error.response?.data?.message || 'Unable to cancel assignment.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const requestClarification = async (assignment) => {
+    const reason = window.prompt('What should the inspector clarify?');
+    if (!reason || !reason.trim()) return;
+    setSaving(true);
+    try {
+      await axios.post(API_URL, {
+        action: 'request_clarification',
+        inspection_assignment_id: assignment.inspection_assignment_id,
+        clarification_reason: reason.trim()
+      }, { withCredentials: true });
+      invalidateApiCache(API_URL);
+      showMessage('Inspection returned for clarification.');
+      fetchAssignments({ silent: true });
+      fetchDashboard({ silent: true });
+      if (detail?.assignment?.inspection_assignment_id === assignment.inspection_assignment_id) {
+        setDetail(null);
+      }
+    } catch (error) {
+      showMessage(error.response?.data?.message || 'Unable to return inspection.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const totalInspections = Number(dashboard.stats?.total || 0);
+  const statCards = [
+    {
+      key: 'pending',
+      title: 'Pending Inspections',
+      value: Number(dashboard.stats?.pending || 0),
+      icon: 'fas fa-clipboard-list',
+      tone: 'blue'
+    },
+    {
+      key: 'in-progress',
+      title: 'In Progress',
+      value: Number(dashboard.stats?.in_progress || 0),
+      icon: 'fas fa-spinner',
+      tone: 'orange'
+    },
+    {
+      key: 'completed',
+      title: 'Completed',
+      value: Number(dashboard.stats?.completed || 0),
+      icon: 'fas fa-check-circle',
+      tone: 'green'
+    },
+    {
+      key: 'total',
+      title: 'Total Inspections',
+      value: totalInspections,
+      icon: 'fas fa-list-check',
+      tone: 'navy',
+      percent: 100
+    }
+  ].map((card) => ({
+    ...card,
+    percent: card.percent ?? (totalInspections > 0 ? Math.round((card.value / totalInspections) * 100) : 0)
+  }));
+
+  const renderAssignmentList = (rows = visibleAssignments) => (
+    <div className="inspection-list">
+      {rows.length > 0 ? rows.map((item) => (
+        <article className="inspection-row" key={item.inspection_assignment_id}>
+          <div>
+            <strong>{item.asset_name || 'Unnamed Asset'}</strong>
+            <span>{item.property_number || `Asset #${item.asset_id}`} Ã‚Â· {item.current_location || '-'}</span>
+          </div>
+          <div><span>Condition</span><strong>{item.condition_label || '-'}</strong></div>
+          <div><span>Assigned</span><strong>{formatDate(item.assigned_date)}</strong></div>
+          <div><span>Priority</span><strong>{item.priority || 'Normal'}</strong></div>
+          <span className={`inspection-status ${String(item.status || '').toLowerCase().replace(/\s+/g, '-')}`}>{item.status}</span>
+          <div className="inspection-actions">
+            {!canManage ? (
+              <button
+                type="button"
+                className={`btn-mini ${item.status === 'Completed' || item.status === 'Cancelled' ? '' : 'btn-mini-navy'}`}
+                onClick={() => inspectAssignment(item)}
+                disabled={saving}
+              >
+                {item.status === 'Completed' || item.status === 'Cancelled' ? 'View' : 'Inspect'}
+              </button>
+            ) : (
+              <button type="button" className="btn-mini" onClick={() => loadDetail(item)}>View</button>
+            )}
+            {canManage && item.status !== 'Completed' && item.status !== 'Cancelled' && (
+              <button type="button" className="btn-mini btn-mini-amber" onClick={() => cancelAssignment(item)} disabled={saving}>Cancel</button>
+            )}
+            {canManage && item.status === 'Completed' && (
+              <button type="button" className="btn-mini btn-mini-amber" onClick={() => requestClarification(item)} disabled={saving}>Clarify</button>
+            )}
+          </div>
+        </article>
+      )) : (
+        <div className="inventory-table-state">No inspection assignments found.</div>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="app-container inspection-page">
+      <div className="page-header-row">
+        <h2 className="page-title"><i className="fas fa-user-check"></i> {canManage ? 'Inspections' : 'Inspector Dashboard'}</h2>
+      </div>
+
+      {message.text && (
+        <div className={`toast-notification ${message.type === 'error' ? 'toast-error' : 'toast-success'}`}>
+          <i className={`fas ${message.type === 'error' ? 'fa-exclamation-circle' : 'fa-check-circle'}`}></i>
+          <span>{message.text}</span>
+        </div>
+      )}
+
+      <div className="custodian-kpi-grid inspection-summary-grid">
+        {statCards.map((card) => (
+          <div className="custodian-kpi-card inspection-summary-card" key={card.key}>
+            <div className="custodian-kpi-head">
+              <div>
+                <p>{card.title}</p>
+                <h3>{card.value}</h3>
+              </div>
+              <span className={`custodian-kpi-icon ${card.tone}`}>
+                <i className={card.icon}></i>
+              </span>
+            </div>
+            <div className="custodian-kpi-track">
+              <span className={`custodian-kpi-fill ${card.tone}`} style={{ width: `${Math.min(100, Math.max(0, card.percent))}%` }}></span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {canManage && mode === 'manage' && (
+        <form className="inspection-assign-panel" onSubmit={createAssignment}>
+          <h3>Assign Asset for Inspection</h3>
+          <select value={assignmentForm.asset_id} onChange={(e) => setAssignmentForm((prev) => ({ ...prev, asset_id: e.target.value }))} required>
+            <option value="">Select asset</option>
+            {assets.map((asset) => (
+              <option key={asset.asset_id} value={asset.asset_id}>
+                {asset.property_number || `Asset #${asset.asset_id}`} - {asset.asset_name || 'Unnamed Asset'}
+              </option>
+            ))}
+          </select>
+          <select value={assignmentForm.assigned_to_user_id} onChange={(e) => setAssignmentForm((prev) => ({ ...prev, assigned_to_user_id: e.target.value }))} required>
+            <option value="">Select inspector</option>
+            {inspectors.map((inspector) => (
+              <option key={inspector.user_id} value={inspector.user_id}>{inspector.full_name}</option>
+            ))}
+          </select>
+          <select value={assignmentForm.priority} onChange={(e) => setAssignmentForm((prev) => ({ ...prev, priority: e.target.value }))}>
+            <option>Low</option>
+            <option>Normal</option>
+            <option>High</option>
+            <option>Urgent</option>
+          </select>
+          <input value={assignmentForm.reason_for_inspection} onChange={(e) => setAssignmentForm((prev) => ({ ...prev, reason_for_inspection: e.target.value }))} placeholder="Reason for inspection" />
+          <button type="submit" className="btn btn-green" disabled={saving || inspectors.length === 0}>{saving ? 'Saving...' : 'Assign'}</button>
+        </form>
+      )}
+
+      {(mode === 'assigned' || mode === 'manage') && (
+        <section className="panel inspection-panel">
+          <div className="panel-header-row">
+            <h3>{canManage ? 'Inspection Assignments' : 'Assigned Inspections'}</h3>
+            <div className="inspection-filter-row">
+              <div className="search-wrapper inspection-search">
+                <i className="fas fa-search"></i>
+                <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search inspections..." />
+              </div>
+              <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                <option value="">All Status</option>
+                <option value="Assigned">Assigned</option>
+                <option value="In Progress">In Progress</option>
+                <option value="Returned for Clarification">Returned</option>
+                <option value="Completed">Completed</option>
+                <option value="Cancelled">Cancelled</option>
+              </select>
+              <select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)}>
+                <option value="">All Priority</option>
+                <option value="Low">Low</option>
+                <option value="Normal">Normal</option>
+                <option value="High">High</option>
+                <option value="Urgent">Urgent</option>
+              </select>
+            </div>
+          </div>
+          {loading ? <div className="inventory-table-state">Loading inspections...</div> : renderAssignmentList()}
+        </section>
+      )}
+{(mode === 'dashboard' || (canManage && mode !== 'manage')) && (
+        <div className="inspection-two-col">
+          <section className="panel inspection-panel">
+            <div className="panel-header-row"><h3>Assigned Inspections</h3></div>
+            {renderAssignmentList(dashboard.assigned_inspections || [])}
+          </section>
+          <section className="panel inspection-panel">
+            <div className="panel-header-row"><h3>Recent Inspections</h3></div>
+            <div className="inspection-history-list">
+              {(dashboard.recent_inspections || []).length > 0 ? dashboard.recent_inspections.map((record) => (
+                <div className="inspection-history-row" key={record.inspection_id}>
+                  <strong>{record.asset_name || 'Unnamed Asset'}</strong>
+                  <span>{record.property_number || '-'} Ã‚Â· {formatDate(record.inspection_date)}</span>
+                  <small>{record.findings}</small>
+                </div>
+              )) : <div className="inventory-table-state">No inspection records yet.</div>}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {mode === 'history' && (
+        <section className="panel inspection-panel">
+          <div className="panel-header-row"><h3>Inspection History</h3></div>
+          <div className="inspection-history-list">
+            {history.length > 0 ? history.map((record) => (
+              <div className="inspection-history-row" key={record.inspection_id}>
+                <strong>{record.asset_name || 'Unnamed Asset'} <span>{record.property_number || '-'}</span></strong>
+                <span>{formatDate(record.inspection_date)} Ã‚Â· {record.observed_condition_label || '-'}</span>
+                <small>{record.findings}</small>
+              </div>
+            )) : <div className="inventory-table-state">No previous inspection records.</div>}
+          </div>
+        </section>
+      )}
+
+      {detail && (
+        <div className="modal-overlay" onClick={() => !saving && setDetail(null)}>
+          <div className="modal-card modal-lg inspection-detail-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>{detail.asset?.asset_name || 'Asset Inspection'}</h3>
+              <button className="close-btn" onClick={() => setDetail(null)}>&times;</button>
+            </div>
+            <div className="modal-body inspection-detail-body">
+              <div className="inspection-asset-grid">
+                {[
+                  ['Property Number', detail.asset?.property_number],
+                  ['Serial Number', detail.asset?.serial_number],
+                  ['Classification', detail.asset?.classification_name],
+                  ['Description', detail.asset?.description],
+                  ['Office / Department', detail.asset?.office_name || detail.asset?.department_name],
+                  ['Current Location', detail.asset?.current_location],
+                  ['Accountable Person', detail.asset?.accountable_person],
+                  ['Recorded Condition', detail.asset?.condition_label],
+                  ['Asset Status', detail.asset?.status_label],
+                ].map(([label, value]) => (
+                  <div key={label}><span>{label}</span><strong>{value || '-'}</strong></div>
+                ))}
+              </div>
+
+              {detail.assignment?.clarification_reason && (
+                <div className="inspection-clarification-note">
+                  <i className="fas fa-comment-dots"></i>
+                  <div>
+                    <strong>Clarification Requested</strong>
+                    <span>{detail.assignment.clarification_reason}</span>
+                  </div>
+                </div>
+              )}
+
+              {detail.asset?.registration_correction_note && (
+                <div className="inspection-clarification-note">
+                  <i className="fas fa-reply"></i>
+                  <div>
+                    <strong>Custodian Correction Note</strong>
+                    <span>{detail.asset.registration_correction_note}</span>
+                  </div>
+                </div>
+              )}
+
+              {!canManage && detail.assignment?.status === 'Awaiting Tag Scan' && (
+                <section className="inspection-clarification-note">
+                  <i className="fas fa-qrcode"></i>
+                  <div>
+                    <strong>Property Tag Verification</strong>
+                    <span>Scan the QR code after the custodian prints and attaches the approved property tag.</span>
+                  </div>
+                </section>
+              )}
+
+              {(detail.current_inspections || []).length > 0 && (
+                <section className="inspection-result-review">
+                  <div className="panel-header-row">
+                    <h4>Submitted Result</h4>
+                    {canManage && detail.assignment?.status === 'Completed' && (
+                      <button type="button" className="btn-mini btn-mini-amber" onClick={() => requestClarification(detail.assignment)} disabled={saving}>Return for Clarification</button>
+                    )}
+                  </div>
+                  {(detail.current_inspections || []).map((row) => (
+                    <div className="inspection-result-card" key={row.inspection_id}>
+                      <div><span>Date</span><strong>{formatDate(row.inspection_date)}</strong></div>
+                      <div><span>Observed Condition</span><strong>{row.observed_condition_label || '-'}</strong></div>
+                      <div><span>Observed Location</span><strong>{row.observed_location || '-'}</strong></div>
+                      <div><span>Verified</span><strong>{[row.identity_verified ? 'Identity' : '', row.location_verified ? 'Location' : '', row.condition_verified ? 'Condition' : ''].filter(Boolean).join(', ') || '-'}</strong></div>
+                      <p><strong>Findings:</strong> {row.findings || '-'}</p>
+                      {row.remarks ? <p><strong>Remarks:</strong> {row.remarks}</p> : null}
+                    </div>
+                  ))}
+                </section>
+              )}
+
+              {!canManage && detail.assignment?.status === 'Awaiting Tag Scan' && (
+                <div className="inspection-form">
+                  <div className="inspection-scan-bar">
+                    <input value={scanValue} onChange={(e) => setScanValue(e.target.value)} placeholder="Scan or enter QR / property number" />
+                    <button type="button" className="btn btn-blue" onClick={() => scanAssignedAsset(scanValue)} disabled={saving}>Verify Tag</button>
+                  </div>
+                  <div className="modal-footer full-width">
+                    <button type="button" className="btn btn-gray" onClick={() => setDetail(null)}>Cancel</button>
+                  </div>
+                </div>
+              )}
+
+              {!canManage && detail.assignment?.status !== 'Completed' && detail.assignment?.status !== 'Cancelled' && detail.assignment?.status !== 'Awaiting Tag Scan' && (
+                <form className="inspection-form" onSubmit={submitInspection}>
+                  <div className="inspection-form-grid">
+                    <label><span>Inspection Date</span><input type="date" value={form.inspection_date} onChange={(e) => setForm((prev) => ({ ...prev, inspection_date: e.target.value }))} required /></label>
+                    <label><span>Observed Condition</span><select value={form.observed_condition_rate_id} onChange={(e) => setForm((prev) => ({ ...prev, observed_condition_rate_id: e.target.value }))} required>
+                      <option value="">Select condition</option>
+                      {conditions.map((condition) => <option key={condition.condition_rate_id} value={condition.condition_rate_id}>{condition.condition_label}</option>)}
+                    </select></label>
+                    <label className="wide"><span>Actual Location</span><input value={form.observed_location} onChange={(e) => setForm((prev) => ({ ...prev, observed_location: e.target.value }))} /></label>
+                    <label className="inspection-check"><input type="checkbox" checked={form.identity_verified} onChange={(e) => setForm((prev) => ({ ...prev, identity_verified: e.target.checked }))} /> Identity verified</label>
+                    <label className="inspection-check"><input type="checkbox" checked={form.location_verified} onChange={(e) => setForm((prev) => ({ ...prev, location_verified: e.target.checked }))} /> Location verified</label>
+                    <label className="inspection-check"><input type="checkbox" checked={form.condition_verified} onChange={(e) => setForm((prev) => ({ ...prev, condition_verified: e.target.checked }))} /> Condition verified</label>
+                    <label className="wide"><span>Findings</span><textarea rows="4" value={form.findings} onChange={(e) => setForm((prev) => ({ ...prev, findings: e.target.value }))} required /></label>
+                    <label className="wide">
+                      <span>Remarks{String(detail.asset?.registration_status || '') === 'Pending Inspection' && !(form.identity_verified && form.location_verified && form.condition_verified) ? ' *' : ''}</span>
+                      <textarea
+                        rows="3"
+                        value={form.remarks}
+                        onChange={(e) => setForm((prev) => ({ ...prev, remarks: e.target.value }))}
+                      />
+                    </label>
+                  </div>
+                  <div className="modal-footer full-width">
+                    <button type="button" className="btn btn-gray" onClick={() => setDetail(null)}>Cancel</button>
+                    <button type="submit" className="btn btn-green" disabled={saving}>{saving ? 'Submitting...' : 'Submit Inspection'}</button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default InspectorModule;

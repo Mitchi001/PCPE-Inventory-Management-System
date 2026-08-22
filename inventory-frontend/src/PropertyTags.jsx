@@ -70,6 +70,23 @@ const getStatusMeta = (statusId) => {
   return { label: 'In Stock', className: 'badge-stock' };
 };
 
+const getTagStatusMeta = (item) => {
+  const registrationStatus = String(item?.registration_status || '').toLowerCase();
+  if (registrationStatus === 'ready for tagging') {
+    return { label: 'Ready for Tagging', className: 'badge-pending-registration' };
+  }
+
+  return getStatusMeta(item?.status_id);
+};
+
+const getTagSortRank = (item) => {
+  const registrationStatus = String(item?.registration_status || '').toLowerCase();
+  if (registrationStatus === 'ready for tagging') return 0;
+  if (String(item?.status_id) === '2') return 2;
+  if (String(item?.status_id) === '4') return 3;
+  return 1;
+};
+
 const createQrUrl = (item, size = 220) => {
   const qrValue = item?.qr_code_string || item?.property_number || '';
   return qrValue
@@ -399,7 +416,7 @@ const buildPrintDocument = (assets) => {
   </html>`;
 };
 
-const PropertyTags = () => {
+const PropertyTags = ({ targetAssetId = '', targetKey = 0 }) => {
   const [assets, setAssets] = useState([]);
   const [classifications, setClassifications] = useState([]);
   const [offices, setOffices] = useState([]);
@@ -422,7 +439,15 @@ const PropertyTags = () => {
         const res = await getCachedApi(LARAVEL_API_URLS.assets, { withCredentials: true });
         if (!active) return;
 
-        setAssets(Array.isArray(res.data?.assets) ? res.data.assets : []);
+        const registeredAssets = Array.isArray(res.data?.assets) ? res.data.assets : [];
+        const readyForTaggingAssets = (Array.isArray(res.data?.registration_assets) ? res.data.registration_assets : [])
+          .filter((item) => String(item.registration_status || '').toLowerCase() === 'ready for tagging');
+        const tagAssets = [...registeredAssets, ...readyForTaggingAssets].reduce((map, item) => {
+          map.set(String(item.asset_id), item);
+          return map;
+        }, new Map());
+
+        setAssets(Array.from(tagAssets.values()));
         setClassifications(res.data?.classifications || res.data?.categories || []);
         setOffices(res.data?.offices || []);
       } catch (fetchError) {
@@ -470,6 +495,13 @@ const PropertyTags = () => {
         .toLowerCase();
 
       return searchableText.includes(searchValue);
+    }).sort((a, b) => {
+      const rankDifference = getTagSortRank(a) - getTagSortRank(b);
+      if (rankDifference !== 0) return rankDifference;
+      return String(a.property_number || '').localeCompare(String(b.property_number || ''), undefined, {
+        numeric: true,
+        sensitivity: 'base'
+      });
     });
   }, [assets, classificationFilter, officeFilter, searchText]);
 
@@ -499,6 +531,22 @@ const PropertyTags = () => {
       prev.filter((id) => assets.some((item) => String(item.asset_id) === String(id)))
     );
   }, [assets]);
+
+  useEffect(() => {
+    if (!targetAssetId) return;
+    const targetExists = assets.some((item) => String(item.asset_id) === String(targetAssetId));
+    if (!targetExists) return;
+
+    setSearchText('');
+    setClassificationFilter('');
+    setOfficeFilter('');
+    setPreviewAssetId(targetAssetId);
+    setSelectedAssetIds((prev) => (
+      prev.some((id) => String(id) === String(targetAssetId))
+        ? prev
+        : [...prev, targetAssetId]
+    ));
+  }, [assets, targetAssetId, targetKey]);
 
   const toggleAssetSelection = (assetId) => {
     setSelectedAssetIds((prev) =>
@@ -639,7 +687,7 @@ const PropertyTags = () => {
               </div>
             ) : (
               filteredAssets.map((asset) => {
-                const statusMeta = getStatusMeta(asset.status_id);
+                const statusMeta = getTagStatusMeta(asset);
                 const isSelected = selectedAssetIdSet.has(String(asset.asset_id));
                 const isActive = String(previewAssetId) === String(asset.asset_id);
 
@@ -688,7 +736,12 @@ const PropertyTags = () => {
         {previewAsset && (
           <aside className="property-tags-preview-panel">
             <div className="property-tags-preview-head">
-              <h3>Tag Preview</h3>
+              <div>
+                <h3>Tag Preview</h3>
+                <span className={`badge ${getTagStatusMeta(previewAsset).className}`}>
+                  {getTagStatusMeta(previewAsset).label}
+                </span>
+              </div>
 
               <label className="property-tags-preview-select">
                 <input

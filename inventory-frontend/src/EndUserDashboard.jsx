@@ -31,6 +31,15 @@ const REQUEST_TYPE_META = {
   }
 };
 
+const END_USER_NAV_ITEMS = [
+  { page: 'overview', label: 'Dashboard', icon: 'fas fa-th-large' },
+  { page: 'assets', label: 'My Assets', icon: 'fas fa-boxes' },
+  { page: 'documents', label: 'My Documents', icon: 'fas fa-folder-open' },
+  { page: 'messages', label: 'Messages', icon: 'fas fa-comments' },
+  { page: 'requests', label: 'Requests & Alerts', icon: 'far fa-bell' },
+  { page: 'profile', label: 'Profile & Settings', icon: 'fas fa-cog', footer: true }
+];
+
 const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUnreadMessagesChange }, ref) => {
   const [issuedAssets, setIssuedAssets] = useState([]);
   const [assetRequestStatusByAssetId, setAssetRequestStatusByAssetId] = useState({});
@@ -77,6 +86,22 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
   const [assetRequestErrors, setAssetRequestErrors] = useState({});
 
   const API_URL = LARAVEL_API_URLS.settings;
+  const disabledPageSet = useMemo(
+    () => new Set(Array.isArray(userInfo?.disabled_pages) ? userInfo.disabled_pages.map((page) => String(page)) : []),
+    [userInfo?.disabled_pages]
+  );
+  const availableNavItems = useMemo(
+    () => END_USER_NAV_ITEMS.filter((item) => !disabledPageSet.has(item.page)),
+    [disabledPageSet]
+  );
+  const primaryNavItems = availableNavItems.filter((item) => !item.footer);
+  const profileNavItem = availableNavItems.find((item) => item.page === 'profile');
+  const canOpenTab = useCallback((page) => !disabledPageSet.has(page), [disabledPageSet]);
+  const openTab = useCallback((page) => {
+    if (canOpenTab(page)) {
+      setActiveTab(page);
+    }
+  }, [canOpenTab]);
   const toConditionId = (value) => Number(value || 0);
   const getConditionLabel = (value) => {
     const id = toConditionId(value);
@@ -90,15 +115,20 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
 
   useImperativeHandle(ref, () => ({
     openProfileTab: () => {
-      setActiveTab('profile');
+      openTab('profile');
     },
     openMessagesTab: () => {
-      setActiveTab('messages');
+      openTab('messages');
     },
     openRequestsTab: () => {
-      setActiveTab('requests');
+      openTab('requests');
     }
-  }));
+  }), [openTab]);
+
+  useEffect(() => {
+    if (canOpenTab(activeTab)) return;
+    setActiveTab(availableNavItems[0]?.page || 'overview');
+  }, [activeTab, availableNavItems, canOpenTab]);
 
   useEffect(() => {
     setMountedTabs((prev) => {
@@ -664,61 +694,29 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
         </div>
 
         <ul className="enduser-nav-menu">
-          <li>
-            <button
-              className={activeTab === 'overview' ? 'active' : ''}
-              onClick={() => setActiveTab('overview')}
-              title="Dashboard"
-            >
-              <i className="fas fa-th-large"></i> <span className="enduser-nav-text">Dashboard</span>
-            </button>
-          </li>
-          <li>
-            <button
-              className={activeTab === 'assets' ? 'active' : ''}
-              onClick={() => setActiveTab('assets')}
-              title="My Assets"
-            >
-              <i className="fas fa-boxes"></i> <span className="enduser-nav-text">My Assets</span>
-            </button>
-          </li>
-          <li>
-            <button
-              className={activeTab === 'documents' ? 'active' : ''}
-              onClick={() => setActiveTab('documents')}
-              title="My Documents"
-            >
-              <i className="fas fa-folder-open"></i> <span className="enduser-nav-text">My Documents</span>
-            </button>
-          </li>
-          <li>
-            <button
-              className={activeTab === 'messages' ? 'active' : ''}
-              onClick={() => setActiveTab('messages')}
-              title="Messages"
-            >
-              <i className="fas fa-comments"></i> <span className="enduser-nav-text">Messages</span>
-            </button>
-          </li>
-          <li>
-            <button
-              className={activeTab === 'requests' ? 'active' : ''}
-              onClick={() => setActiveTab('requests')}
-              title="Requests & Alerts"
-            >
-              <i className="far fa-bell"></i> <span className="enduser-nav-text">Requests & Alerts</span>
-            </button>
-          </li>
+          {primaryNavItems.map((item) => (
+            <li key={item.page}>
+              <button
+                className={activeTab === item.page ? 'active' : ''}
+                onClick={() => openTab(item.page)}
+                title={item.label}
+              >
+                <i className={item.icon}></i> <span className="enduser-nav-text">{item.label}</span>
+              </button>
+            </li>
+          ))}
         </ul>
 
         <div className="enduser-sidebar-footer">
-          <button
-            className={activeTab === 'profile' ? 'active' : ''}
-            onClick={() => setActiveTab('profile')}
-            title="Profile & Settings"
-          >
-            <i className="fas fa-cog"></i> <span className="enduser-nav-text">Profile & Settings</span>
-          </button>
+          {profileNavItem && (
+            <button
+              className={activeTab === profileNavItem.page ? 'active' : ''}
+              onClick={() => openTab(profileNavItem.page)}
+              title={profileNavItem.label}
+            >
+              <i className={profileNavItem.icon}></i> <span className="enduser-nav-text">{profileNavItem.label}</span>
+            </button>
+          )}
           <button className="logout-btn" onClick={onLogout} title="Logout">
             <i className="fas fa-sign-out-alt"></i> <span className="enduser-nav-text">Logout</span>
           </button>

@@ -11,7 +11,7 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
   const [officeFilter, setOfficeFilter] = useState('');
   
   // Modal States
-  const [modalType, setModalType] = useState(null); // 'issue', 'issue_bulk', 'return', 'transfer'
+  const [modalType, setModalType] = useState(null); // 'issue', 'issue_bulk', 'transfer'
   const [selectedAsset, setSelectedAsset] = useState(null);
   const [selectedAssetIds, setSelectedAssetIds] = useState([]);
   const [formData, setFormData] = useState({
@@ -270,8 +270,6 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
         payload.asset_id = selectedAsset.asset_id;
       } else if (modalType === 'issue_bulk') {
         payload.asset_ids = selectedAssetIds;
-      } else if (modalType === 'return') {
-        payload.asset_id = selectedAsset.asset_id;
       } else if (modalType === 'transfer') {
         payload.asset_id = selectedAsset.asset_id;
         payload.current_user_id = selectedAsset.user_id;
@@ -284,8 +282,6 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
           ? `Bulk issuance successful (${response.data?.issued_total || selectedAssetIds.length} items)`
           : modalType === 'issue'
           ? 'Issuance Successful'
-          : modalType === 'return'
-          ? 'Return Successful'
           : 'Transfer Successful';
       showToast(successMessage, 'success');
       setModalType(null);
@@ -454,9 +450,6 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
                     <td>{item.date_issued ? new Date(item.date_issued).toLocaleDateString() : '-'}</td>
                     <td>
                       <div className="action-buttons">
-                        <button className="btn-icon btn-return" title="Return" onClick={() => { setSelectedAsset(item); setFormData(resetFormData()); setModalType('return'); }}>
-                          <i className="fas fa-undo"></i>
-                        </button>
                         <button className="btn-icon btn-transfer" title="Transfer" onClick={() => { setSelectedAsset(item); setFormData(resetFormData()); setModalType('transfer'); }}>
                           <i className="fas fa-exchange-alt"></i>
                         </button>
@@ -512,8 +505,6 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
                    ? 'Issue Asset'
                    : modalType === 'issue_bulk'
                    ? 'Bulk Issue Assets'
-                   : modalType === 'return'
-                   ? 'Return Asset'
                    : 'Transfer Asset'}
                </h3>
                <button onClick={() => setModalType(null)} className="close-btn">&times;</button>

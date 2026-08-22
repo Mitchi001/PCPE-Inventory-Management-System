@@ -23,6 +23,7 @@ export const LARAVEL_API_URLS = {
   alerts: `${LARAVEL_API_BASE_URL}/alerts`,
   inventorySessions: `${LARAVEL_API_BASE_URL}/inventory-sessions`,
   inventoryCounts: `${LARAVEL_API_BASE_URL}/inventory-counts`,
+  inspections: `${LARAVEL_API_BASE_URL}/inspections`,
 };
 
 const AUTH_EXPIRED_EVENT = 'pcpe-auth-expired';

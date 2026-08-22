@@ -18,23 +18,31 @@ const ClerkInventorySessions = ({ onNavigate, userInfo, isActive = true }) => {
     joining,
     error,
     refresh,
-    joinSession
+    joinSession,
+    updateSessionStatus
   } = useInventorySessionsData(userInfo, { enabled: isActive });
   const { toast, showToast } = usePanelToast();
+  const currentSessionId = Number(currentSession?.inventory_count_session_id || 0);
+  const currentStatusId = Number(currentSession?.status_id || 0);
+  const currentIsPaused = currentStatusId === 16;
+  const availableSessions = sessions.filter((session) =>
+    Number(session.inventory_count_session_id || 0) !== currentSessionId
+  );
 
   const handleJoin = async (sessionId) => {
     const result = await joinSession(sessionId);
     showToast(result.message, result.success ? 'success' : 'error');
 
     if (result.success) {
-      try {
-        window.sessionStorage.setItem('inventoryClerkLaunchScanner', '1');
-      } catch {
-        // Ignore sessionStorage issues and continue with navigation.
-      }
-
-      onNavigate?.('physicalCount');
+      onNavigate?.('scannedAssets');
     }
+  };
+
+  const handleStatusAction = async (action) => {
+    if (!currentSessionId) return;
+
+    const result = await updateSessionStatus(currentSessionId, action);
+    showToast(result.message, result.success ? 'success' : 'error');
   };
 
   return (
@@ -42,9 +50,9 @@ const ClerkInventorySessions = ({ onNavigate, userInfo, isActive = true }) => {
       <InventoryToast toast={toast} />
 
       <InventoryPageHeader
-        icon="fas fa-link"
-        title="Join Session"
-        subtitle="Choose an available physical count session before recording QR scans and observations."
+        icon="fas fa-play-circle"
+        title="Start Count"
+        subtitle="Select the active physical count, share its helper QR, and monitor scanner app submissions."
         actions={(
           <button type="button" className="btn btn-gray" onClick={refresh} disabled={loading || joining}>
             <i className="fas fa-rotate-right"></i> Refresh
@@ -55,33 +63,35 @@ const ClerkInventorySessions = ({ onNavigate, userInfo, isActive = true }) => {
       <div className="panel inventory-clerk-mobile-banner">
         <div className="inventory-clerk-mobile-copy">
           <span className="inventory-eyebrow">Phone Workflow</span>
-          <h3>{joinedSession ? 'Session joined and ready for scanning' : 'Join once, then switch to Scan Assets'}</h3>
+          <h3>{currentSession ? (currentIsPaused ? 'Count paused' : 'Count started and ready for helper scanning') : 'Start the count, then share the helper QR'}</h3>
           <p>
-            {joinedSession
-              ? `${joinedSession.session_name} is now linked to this clerk account. Open Scan Assets on your phone to launch the QR camera and save physical count observations.`
-              : 'This page is the first step for mobile use. Pick the active session assigned to you, tap Join Session, then open Scan Assets to use the rear camera.'}
+            {currentSession
+              ? currentIsPaused
+                ? `${currentSession.session_name} is paused. Helper scanning is temporarily locked until you continue the count.`
+                : `${currentSession.session_name} is active. Helpers can scan the session QR in the scanner app and save physical count observations under their names.`
+              : 'This page is the first step for the count. Pick the active session assigned to you, tap Start Count, then let helpers scan the session QR in the scanner app.'}
           </p>
         </div>
         <div className="inventory-mobile-step-list" aria-label="Mobile clerk inventory steps">
           <div className="inventory-mobile-step">
             <span className="inventory-mobile-step-number">1</span>
             <div>
-              <strong>Choose session</strong>
+              <strong>Choose count</strong>
               <p>Review the active count card assigned to your scope.</p>
             </div>
           </div>
           <div className="inventory-mobile-step">
             <span className="inventory-mobile-step-number">2</span>
             <div>
-              <strong>Join on this device</strong>
-              <p>The joined session stays active while you continue scanning.</p>
+              <strong>Start on this device</strong>
+              <p>The selected count stays active while helpers scan assets.</p>
             </div>
           </div>
           <div className="inventory-mobile-step">
             <span className="inventory-mobile-step-number">3</span>
             <div>
-              <strong>Open Scan Assets</strong>
-              <p>Use the phone camera or manual entry if the browser blocks camera access.</p>
+              <strong>Monitor asset scans</strong>
+              <p>Watch saved scans appear in Scanned Assets while helpers use the app.</p>
             </div>
           </div>
         </div>
@@ -90,8 +100,8 @@ const ClerkInventorySessions = ({ onNavigate, userInfo, isActive = true }) => {
       {currentSession ? (
         <div className="panel inventory-session-highlight" style={{ marginBottom: '16px' }}>
           <div className="panel-header-row">
-            <h3>Current Active Session</h3>
-            <InventoryStatusBadge label={currentSession.status_label || 'Ongoing'} tone="blue" />
+            <h3>{currentIsPaused ? 'Current Paused Count' : 'Current Active Count'}</h3>
+            <InventoryStatusBadge label={currentSession.status_label || 'Ongoing'} tone={currentIsPaused ? 'yellow' : 'blue'} />
           </div>
           <div className="inventory-detail-list" style={{ marginTop: '12px' }}>
             <div><dt>Session</dt><dd>{currentSession.session_name}</dd></div>
@@ -100,6 +110,20 @@ const ClerkInventorySessions = ({ onNavigate, userInfo, isActive = true }) => {
             <div><dt>Progress</dt><dd>{Number(currentSession.unique_scanned_assets || 0)}/{Number(currentSession.target_assets || 0)} counted</dd></div>
             <div><dt>Started</dt><dd>{formatDate(currentSession.started_at)}</dd></div>
             <div><dt>Discrepancies</dt><dd>{Number(currentSession.discrepancy_count || 0)}</dd></div>
+          </div>
+          <div className="inventory-session-actions inventory-active-count-actions">
+            {currentIsPaused ? (
+              <button type="button" className="btn btn-green" onClick={() => handleStatusAction('continue')} disabled={joining}>
+                <i className="fas fa-play"></i> Continue Count
+              </button>
+            ) : (
+              <button type="button" className="btn btn-gray" onClick={() => handleStatusAction('pause')} disabled={joining}>
+                <i className="fas fa-pause"></i> Pause Count
+              </button>
+            )}
+            <button type="button" className="btn btn-blue" onClick={() => onNavigate?.('scannedAssets')}>
+              <i className="fas fa-list-check"></i> View Scanned Assets
+            </button>
           </div>
         </div>
       ) : null}
@@ -110,9 +134,10 @@ const ClerkInventorySessions = ({ onNavigate, userInfo, isActive = true }) => {
         <div className="inventory-session-grid">
           {loading ? (
             <div className="panel inventory-table-state">Loading available sessions...</div>
-          ) : sessions.length > 0 ? (
-            sessions.map((session) => {
+          ) : availableSessions.length > 0 ? (
+            availableSessions.map((session) => {
               const isJoined = Number(joinedSessionId) === Number(session.inventory_count_session_id);
+              const isStarted = Number(session.status_id) === 13;
               const canJoin = [12, 13].includes(Number(session.status_id));
 
               return (
@@ -123,15 +148,15 @@ const ClerkInventorySessions = ({ onNavigate, userInfo, isActive = true }) => {
                       <h3>{session.session_name}</h3>
                       <p className="inventory-session-helper">
                         {isJoined
-                          ? 'This session is already attached to your phone workflow.'
+                          ? (isStarted ? 'This count is active for helper scanning.' : 'This count is selected but not ongoing yet.')
                           : canJoin
-                            ? 'Ready to join and continue in the Scan Assets screen.'
-                            : 'Waiting for the session to become available for clerk scanning.'}
+                            ? 'Ready to start and share the helper QR with scanning assistants.'
+                            : 'Waiting for the count to become available for clerk monitoring.'}
                       </p>
                     </div>
                     <InventoryStatusBadge
-                      label={isJoined ? 'Joined' : (session.status_label || 'Planned')}
-                      tone={isJoined ? 'blue' : undefined}
+                      label={isStarted ? 'Ongoing' : (isJoined ? 'Selected' : (session.status_label || 'Planned'))}
+                      tone={isStarted || isJoined ? 'blue' : undefined}
                     />
                   </div>
 
@@ -157,7 +182,7 @@ const ClerkInventorySessions = ({ onNavigate, userInfo, isActive = true }) => {
                       disabled={!canJoin || joining}
                       onClick={() => handleJoin(session.inventory_count_session_id)}
                     >
-                      <i className={`fas ${isJoined ? 'fa-check' : 'fa-link'}`}></i> {isJoined ? 'Joined Session' : 'Join Session'}
+                      <i className={`fas ${isJoined ? 'fa-check' : 'fa-play-circle'}`}></i> {isJoined ? (isStarted ? 'Count Started' : 'Selected Count') : 'Start Count'}
                     </button>
                   </div>
                 </article>

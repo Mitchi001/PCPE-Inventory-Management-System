@@ -7,18 +7,33 @@ import {
 } from './inventoryPanels/InventoryPanelShared';
 import { getConditionLabel, getConditionTone, useInventoryCountRecords, useInventorySessionsData } from './inventoryPanels/inventoryRoleData';
 
+const sessionQrValue = (sessionId) => `PCPE_SESSION:${sessionId}`;
+
+const sessionQrImageUrl = (sessionId, size = 180) =>
+  `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(sessionQrValue(sessionId))}`;
+
 const ClerkInventoryScannedAssets = ({ userInfo, isActive = true }) => {
   const [search, setSearch] = useState('');
   const [conditionFilter, setConditionFilter] = useState('all');
   const [ownershipFilter, setOwnershipFilter] = useState('team');
   const [statusFilter, setStatusFilter] = useState('all');
-  const { joinedSessionId, joinedSession } = useInventorySessionsData(userInfo, { enabled: isActive });
+  const { currentSession, joinedSessionId, joinedSession } = useInventorySessionsData(userInfo, { enabled: isActive });
+  const currentStatusId = Number(currentSession?.status_id || 0);
+  const joinedStatusId = Number(joinedSession?.status_id || 0);
+  const activeSession = [13, 16].includes(currentStatusId)
+    ? currentSession
+    : joinedStatusId === 13
+      ? joinedSession
+      : joinedSession;
+  const activeSessionId = Number(activeSession?.inventory_count_session_id || 0);
   const { records, loading, error } = useInventoryCountRecords({
-    sessionId: joinedSessionId,
+    sessionId: activeSessionId,
     view: 'scans',
-    enabled: Boolean(joinedSessionId) && isActive,
+    enabled: Boolean(activeSessionId) && isActive,
     refreshMs: 12000
   });
+  const countIsStarted = Number(activeSession?.status_id || 0) === 13;
+  const helperQrCode = activeSessionId ? sessionQrValue(activeSessionId) : '';
 
   const filteredRecords = useMemo(() => {
     const query = String(search).trim().toLowerCase();
@@ -65,10 +80,41 @@ const ClerkInventoryScannedAssets = ({ userInfo, isActive = true }) => {
       <InventoryPageHeader
         icon="fas fa-list-check"
         title="Scanned Assets"
-        subtitle={joinedSession
-          ? `Showing scan records for ${joinedSession.session_name}.`
+        subtitle={activeSession
+          ? `Showing scan records for ${activeSession.session_name}.`
           : 'Review the live list of scanned records, search by property number, and isolate condition-related findings.'}
       />
+
+      {activeSessionId ? (
+        <div className={`panel inventory-helper-monitor-panel ${countIsStarted ? 'is-active' : 'is-waiting'}`}>
+          <div className="inventory-helper-monitor-copy">
+            <span className="inventory-eyebrow">Helper Scanner Access</span>
+            <h3>{countIsStarted ? 'Helper QR is ready' : 'Start the count first'}</h3>
+            <p>
+              {countIsStarted
+                ? 'Let helpers scan this QR in the scanner app, enter their name, and begin scanning assets. Their names will appear in the Scanned By column.'
+                : 'The helper QR is hidden until the physical count is officially ongoing.'}
+            </p>
+          </div>
+          {countIsStarted ? (
+            <div className="inventory-helper-monitor-qr">
+              <img
+                src={sessionQrImageUrl(activeSessionId)}
+                alt={`Helper QR for ${activeSession?.session_name || 'active count'}`}
+              />
+              <div>
+                <strong>{helperQrCode}</strong>
+                <span>{activeSession?.session_name || 'Active physical count'}</span>
+              </div>
+            </div>
+          ) : (
+            <div className="inventory-helper-monitor-locked">
+              <i className="fas fa-lock"></i>
+              <span>Helper QR locked</span>
+            </div>
+          )}
+        </div>
+      ) : null}
 
       <div className="panel inventory-toolbar-panel">
         <div className="search-input-icon inventory-search">
@@ -130,13 +176,13 @@ const ClerkInventoryScannedAssets = ({ userInfo, isActive = true }) => {
                 <tr>
                   <td colSpan="8" className="inventory-table-state">{error}</td>
                 </tr>
-              ) : !joinedSessionId ? (
+              ) : !activeSessionId ? (
                 <tr>
                   <td colSpan="8">
                     <InventoryEmptyState
-                      icon="fas fa-link"
-                      title="Join a session first"
-                      description="Scanned asset records will appear after you join an active inventory session."
+                      icon="fas fa-play-circle"
+                      title="Start a count first"
+                      description="Scanned asset records will appear after a physical count is started."
                     />
                   </td>
                 </tr>

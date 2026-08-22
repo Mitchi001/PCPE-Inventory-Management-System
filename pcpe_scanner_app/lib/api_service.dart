@@ -185,11 +185,42 @@ class ApiService {
     return jsonDecode(response.body);
   }
 
+  Future<Map<String, dynamic>> joinHelperSession({
+    required String sessionQrCode,
+    required String helperName,
+    required String deviceId,
+  }) async {
+    final url = await _resolvedBaseUrl();
+
+    final response = await _client.post(
+      Uri.parse('$url/inventory-sessions'),
+      headers: const {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: jsonEncode({
+        'action': 'helper_join',
+        'session_qr_code': sessionQrCode,
+        'helper_name': helperName,
+        'device_id': deviceId,
+      }),
+    );
+
+    if (response.statusCode >= 400) {
+      throw ApiException(_errorMessage(response, 'Unable to join session'));
+    }
+
+    return jsonDecode(response.body);
+  }
+
   Future<Map<String, dynamic>> previewAsset(
     int sessionId,
-    String qrCode,
-  ) async {
-    await loadAuth();
+    String qrCode, {
+    String? helperToken,
+  }) async {
+    if (helperToken == null || helperToken.isEmpty) {
+      await loadAuth();
+    }
     final url = await _resolvedBaseUrl();
 
     final response = await _client.post(
@@ -199,6 +230,8 @@ class ApiService {
         'action': 'preview',
         'session_id': sessionId,
         'qr_code_string': qrCode,
+        if (helperToken != null && helperToken.isNotEmpty)
+          'helper_token': helperToken,
       }),
     );
 
@@ -217,8 +250,11 @@ class ApiService {
     int? conditionRateId,
     String scannedLocation = '',
     String remarks = '',
+    String? helperToken,
   }) async {
-    await loadAuth();
+    if (helperToken == null || helperToken.isEmpty) {
+      await loadAuth();
+    }
     final url = await _resolvedBaseUrl();
 
     final response = await _client.post(
@@ -231,6 +267,8 @@ class ApiService {
         'observed_condition_rate_id': conditionRateId,
         'scanned_location': scannedLocation,
         'remarks': remarks,
+        if (helperToken != null && helperToken.isNotEmpty)
+          'helper_token': helperToken,
       }),
     );
 
@@ -243,12 +281,24 @@ class ApiService {
     return jsonDecode(response.body);
   }
 
-  Future<Map<String, dynamic>> getInventoryCounts() async {
-    await loadAuth();
+  Future<Map<String, dynamic>> getInventoryCounts({
+    int? sessionId,
+    String? helperToken,
+  }) async {
+    if (helperToken == null || helperToken.isEmpty) {
+      await loadAuth();
+    }
     final url = await _resolvedBaseUrl();
+    final query = <String, String>{
+      if (sessionId != null && sessionId > 0) 'session_id': sessionId.toString(),
+      if (helperToken != null && helperToken.isNotEmpty)
+        'helper_token': helperToken,
+    };
 
     final response = await _client.get(
-      Uri.parse('$url/inventory-counts'),
+      Uri.parse('$url/inventory-counts').replace(
+        queryParameters: query.isEmpty ? null : query,
+      ),
       headers: headers,
     );
 
@@ -257,6 +307,110 @@ class ApiService {
     }
 
     return jsonDecode(response.body);
+  }
+
+  Future<Map<String, dynamic>> getInspectionDashboard() async {
+    await loadAuth();
+    final url = await _resolvedBaseUrl();
+
+    final response = await _client.get(
+      Uri.parse('$url/inspections'),
+      headers: headers,
+    );
+
+    if (response.statusCode >= 400) {
+      throw ApiException(
+        _errorMessage(response, 'Unable to load inspections'),
+      );
+    }
+
+    return jsonDecode(response.body);
+  }
+
+  Future<Map<String, dynamic>> getInspectionAssignments() async {
+    await loadAuth();
+    final url = await _resolvedBaseUrl();
+
+    final response = await _client.get(
+      Uri.parse('$url/inspections').replace(
+        queryParameters: {'action': 'assignments'},
+      ),
+      headers: headers,
+    );
+
+    if (response.statusCode >= 400) {
+      throw ApiException(
+        _errorMessage(response, 'Unable to load assigned inspections'),
+      );
+    }
+
+    return jsonDecode(response.body);
+  }
+
+  Future<Map<String, dynamic>> getInspectionDetail(int assignmentId) async {
+    await loadAuth();
+    final url = await _resolvedBaseUrl();
+
+    final response = await _client.get(
+      Uri.parse('$url/inspections').replace(
+        queryParameters: {
+          'action': 'detail',
+          'inspection_assignment_id': assignmentId.toString(),
+        },
+      ),
+      headers: headers,
+    );
+
+    if (response.statusCode >= 400) {
+      throw ApiException(
+        _errorMessage(response, 'Unable to load inspection details'),
+      );
+    }
+
+    return jsonDecode(response.body);
+  }
+
+  Future<Map<String, dynamic>> startInspection(int assignmentId) async {
+    return _postInspectionAction({
+      'action': 'start',
+      'inspection_assignment_id': assignmentId,
+    }, 'Unable to start inspection');
+  }
+
+  Future<Map<String, dynamic>> scanInspectionAsset({
+    required int assignmentId,
+    required String qrCode,
+  }) async {
+    return _postInspectionAction({
+      'action': 'scan',
+      'inspection_assignment_id': assignmentId,
+      'qr_code_string': qrCode,
+    }, 'Unable to verify inspection asset');
+  }
+
+  Future<Map<String, dynamic>> submitInspection({
+    required int assignmentId,
+    required String inspectionDate,
+    required String observedLocation,
+    required int observedConditionRateId,
+    required bool identityVerified,
+    required bool locationVerified,
+    required bool conditionVerified,
+    required String findings,
+    String remarks = '',
+  }) async {
+    return _postInspectionAction({
+      'action': 'submit',
+      'inspection_assignment_id': assignmentId,
+      'inspection_date': inspectionDate,
+      'observed_location': observedLocation,
+      'observed_condition_rate_id': observedConditionRateId,
+      'identity_verified': identityVerified,
+      'location_verified': locationVerified,
+      'condition_verified': conditionVerified,
+      'findings': findings,
+      'remarks': remarks,
+    }, 'Unable to submit inspection');
   }
 
   Future<Map<String, dynamic>> getMaintenanceLogs({int limit = 100}) async {
@@ -357,6 +511,26 @@ class ApiService {
 
     final response = await _client.post(
       Uri.parse('$url/alerts'),
+      headers: headers,
+      body: jsonEncode(body),
+    );
+
+    if (response.statusCode >= 400) {
+      throw ApiException(_errorMessage(response, fallback));
+    }
+
+    return jsonDecode(response.body);
+  }
+
+  Future<Map<String, dynamic>> _postInspectionAction(
+    Map<String, dynamic> body,
+    String fallback,
+  ) async {
+    await loadAuth();
+    final url = await _resolvedBaseUrl();
+
+    final response = await _client.post(
+      Uri.parse('$url/inspections'),
       headers: headers,
       body: jsonEncode(body),
     );

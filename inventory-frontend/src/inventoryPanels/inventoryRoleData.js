@@ -203,17 +203,25 @@ export const useInventorySessionsData = (userInfo, options = {}) => {
       });
 
       const rawSessions = Array.isArray(response.data?.sessions) ? response.data.sessions : [];
-      const nextJoinedSessionId = Number(response.data?.joined_session_id || 0);
       const nextSessions = sortSessions(rawSessions);
+      const nextCurrentSession = response.data?.current_session || null;
+      const nextCurrentSessionId = Number(nextCurrentSession?.inventory_count_session_id || 0);
+      const nextCurrentStatusId = Number(nextCurrentSession?.status_id || 0);
+      const nextJoinedSessionId = [13, 16].includes(nextCurrentStatusId)
+        ? nextCurrentSessionId
+        : Number(response.data?.joined_session_id || 0);
+      const nextJoinedSession = [13, 16].includes(nextCurrentStatusId)
+        ? nextCurrentSession
+        : (
+            response.data?.joined_session
+            || nextSessions.find((item) => Number(item.inventory_count_session_id) === nextJoinedSessionId)
+            || null
+          );
 
       setSessions(nextSessions);
-      setCurrentSession(response.data?.current_session || null);
+      setCurrentSession(nextCurrentSession);
       setJoinedSessionId(nextJoinedSessionId);
-      setJoinedSession(
-        response.data?.joined_session
-        || nextSessions.find((item) => Number(item.inventory_count_session_id) === nextJoinedSessionId)
-        || null
-      );
+      setJoinedSession(nextJoinedSession);
       setError('');
     } catch (fetchError) {
       setError(getInventoryErrorMessage(fetchError, 'Unable to load inventory sessions.'));
@@ -281,6 +289,36 @@ export const useInventorySessionsData = (userInfo, options = {}) => {
     }
   }, [loadSessions, shouldLoad]);
 
+  const updateSessionStatus = useCallback(async (sessionId, action) => {
+    if (!shouldLoad) {
+      return { success: false, message: 'Your session is not ready yet.' };
+    }
+
+    setJoining(true);
+    try {
+      const response = await axios.post(
+        LARAVEL_API_URLS.inventorySessions,
+        {
+          action,
+          session_id: Number(sessionId)
+        },
+        { withCredentials: true }
+      );
+
+      invalidateApiCache(LARAVEL_API_URLS.inventorySessions);
+      invalidateApiCache(LARAVEL_API_URLS.inventoryCounts);
+      await loadSessions();
+      return { success: true, message: response.data?.message || 'Count updated successfully.' };
+    } catch (statusError) {
+      return {
+        success: false,
+        message: getInventoryErrorMessage(statusError, 'Unable to update count.')
+      };
+    } finally {
+      setJoining(false);
+    }
+  }, [loadSessions, shouldLoad]);
+
   return {
     sessions,
     currentSession,
@@ -290,7 +328,8 @@ export const useInventorySessionsData = (userInfo, options = {}) => {
     joining,
     error,
     refresh: loadSessions,
-    joinSession
+    joinSession,
+    updateSessionStatus
   };
 };
 
@@ -299,15 +338,19 @@ export const useInventoryCountRecords = ({ sessionId, view = 'scans', enabled = 
   const [loading, setLoading] = useState(Boolean(enabled));
   const [error, setError] = useState('');
   const authBlockedRef = useRef(false);
+  const hasLoadedRef = useRef(false);
 
-  const loadRecords = useCallback(async () => {
+  const loadRecords = useCallback(async ({ silent = false } = {}) => {
     if (!enabled || !sessionId || authBlockedRef.current) {
       setRecords([]);
       setLoading(false);
+      hasLoadedRef.current = false;
       return;
     }
 
-    setLoading(true);
+    if (!silent && !hasLoadedRef.current) {
+      setLoading(true);
+    }
     try {
       const response = await axios.get(LARAVEL_API_URLS.inventoryCounts, {
         withCredentials: true,
@@ -319,9 +362,12 @@ export const useInventoryCountRecords = ({ sessionId, view = 'scans', enabled = 
 
       setRecords(Array.isArray(response.data?.records) ? response.data.records : []);
       setError('');
+      hasLoadedRef.current = true;
     } catch (fetchError) {
       setError(getInventoryErrorMessage(fetchError, 'Unable to load inventory records.'));
-      setRecords([]);
+      if (!hasLoadedRef.current) {
+        setRecords([]);
+      }
       if (isUnauthorizedError(fetchError)) {
         authBlockedRef.current = true;
       }
@@ -334,6 +380,7 @@ export const useInventoryCountRecords = ({ sessionId, view = 'scans', enabled = 
     if (!enabled || !sessionId) {
       setLoading(false);
       authBlockedRef.current = false;
+      hasLoadedRef.current = false;
       return;
     }
 
@@ -345,7 +392,7 @@ export const useInventoryCountRecords = ({ sessionId, view = 'scans', enabled = 
     if (!refreshMs || !enabled || !sessionId || authBlockedRef.current) return undefined;
 
     const timer = window.setInterval(() => {
-      loadRecords();
+      loadRecords({ silent: true });
     }, refreshMs);
 
     return () => window.clearInterval(timer);

@@ -14,6 +14,13 @@ const ACTION_LABELS = {
   not_candidate: 'Mark Not Candidate'
 };
 
+const STATUS_LABELS = {
+  pending: 'Pending Inspector Review',
+  inspector_reviewed: 'Ready for Custodian Decision',
+  candidate: 'Recommended for Disposal',
+  not_candidate: 'Not for Disposal'
+};
+
 const DisposalVerification = ({ userInfo, isActive = true }) => {
   const [records, setRecords] = useState([]);
   const [savingId, setSavingId] = useState(0);
@@ -93,7 +100,7 @@ const DisposalVerification = ({ userInfo, isActive = true }) => {
       <div className="page-header-row">
         <div>
           <h2 className="page-title"><i className="fas fa-recycle"></i> Disposal Verification</h2>
-          <p className="report-subtitle">Property Custodian identifies whether an asset should be recommended as a disposal candidate.</p>
+          <p className="report-subtitle">Review inspector-verified disposal candidates from the active physical count.</p>
         </div>
       </div>
 
@@ -103,6 +110,7 @@ const DisposalVerification = ({ userInfo, isActive = true }) => {
             <th>Asset</th>
             <th>Reason</th>
             <th>Verification Status</th>
+            <th>Inspector Findings</th>
             <th>Validation Remarks</th>
             <th>Verified By</th>
             <th>Updated</th>
@@ -111,13 +119,14 @@ const DisposalVerification = ({ userInfo, isActive = true }) => {
         </thead>
         <tbody>
           {!activeSessionId ? (
-            <tr><td colSpan="7" style={{ textAlign: 'center', padding: '18px' }}>Join or open an assigned session first.</td></tr>
+            <tr><td colSpan="8" style={{ textAlign: 'center', padding: '18px' }}>Open an active inventory session first.</td></tr>
           ) : records.length > 0 ? (
             records.map((item) => (
               <tr key={item.inventory_count_id}>
                 <td>{item.asset_name || item.qr_code_string || 'Unregistered QR'}</td>
                 <td>{item.disposal_reason || item.scan_status_label || 'Condition-based review'}</td>
-                <td>{item.disposal_verification_status || 'pending'}</td>
+                <td>{STATUS_LABELS[item.disposal_verification_status] || item.disposal_verification_status || STATUS_LABELS.pending}</td>
+                <td>{item.condition_verification_remarks || '-'}</td>
                 <td>{item.disposal_verification_remarks || '-'}</td>
                 <td>{item.disposal_verified_by_name || '-'}</td>
                 <td>{formatDateTime(item.updated_at || item.scanned_at)}</td>
@@ -134,7 +143,7 @@ const DisposalVerification = ({ userInfo, isActive = true }) => {
               </tr>
             ))
           ) : (
-            <tr><td colSpan="7" style={{ textAlign: 'center', padding: '18px' }}>No disposal candidates pending review.</td></tr>
+            <tr><td colSpan="8" style={{ textAlign: 'center', padding: '18px' }}>No disposal candidates pending review.</td></tr>
           )}
         </tbody>
       </table>

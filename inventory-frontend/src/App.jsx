@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import Login from './Login';
 import { InventorySessions } from './InventorySessions';
@@ -31,6 +31,7 @@ const DiscrepancyValidation = lazy(() => import('./DiscrepancyValidation'));
 const ConditionVerification = lazy(() => import('./ConditionVerification'));
 const DisposalVerification = lazy(() => import('./DisposalVerification'));
 const InventoryRoleNotifications = lazy(() => import('./InventoryRoleNotifications'));
+const InspectorModule = lazy(() => import('./InspectorModule'));
 
 const KEEP_MOUNTED_PAGES = new Set([
   'dashboard',
@@ -54,7 +55,10 @@ const KEEP_MOUNTED_PAGES = new Set([
   'discrepancyValidation',
   'conditionVerification',
   'disposalVerification',
-  'notifications'
+  'notifications',
+  'inspections',
+  'inspectorAssigned',
+  'inspectorHistory'
 ]);
 
 const safeDate = (value) => {
@@ -129,6 +133,7 @@ function App() {
     last_name: '',
     username: '',
     user_type: '',
+    disabled_pages: [],
     profile_picture: null
   });
   const [notificationOpen, setNotificationOpen] = useState(false);
@@ -139,18 +144,29 @@ function App() {
   const [maintenanceScanLaunchKey, setMaintenanceScanLaunchKey] = useState(0);
   const [maintenanceScanShortcutOpen, setMaintenanceScanShortcutOpen] = useState(false);
   const [issuanceTabTarget, setIssuanceTabTarget] = useState({ tab: 'issued', key: 0 });
+  const [propertyTagTarget, setPropertyTagTarget] = useState({ assetId: '', key: 0 });
 
   const API_URL = LARAVEL_API_URLS.settings;
   const AUTH_API_URL = LARAVEL_API_URLS.auth;
+  const isAdmin = userInfo.user_type === 'Admin';
   const isClerkInventory = userInfo.user_type === 'Clerk Inventory';
+  const isInspector = userInfo.user_type === 'Inspector';
   const canViewMaintenanceLogs = ['Admin', 'End User', 'Technician'].includes(userInfo.user_type);
   const canManageData = canManageDataManagement(userInfo.user_type);
   const canManageUserRecords = canManageUsers(userInfo.user_type);
   const canOpenAuditLogs = canViewAuditLogs(userInfo.user_type);
   const canManageAssets = ['Admin', 'Property Custodian'].includes(userInfo.user_type);
   const canUseInventoryRoutes = ['Admin', 'Property Custodian', 'Clerk Inventory'].includes(userInfo.user_type);
-  const staffNavItems = getStaffNavItems(userInfo.user_type);
-  const showSettingsInSidebar = !isClerkInventory;
+  const disabledPages = useMemo(
+    () => (Array.isArray(userInfo.disabled_pages) ? userInfo.disabled_pages : []),
+    [userInfo.disabled_pages]
+  );
+  const staffNavItems = useMemo(
+    () => getStaffNavItems(userInfo.user_type, disabledPages),
+    [userInfo.user_type, disabledPages]
+  );
+  const showSettingsInSidebar = !isClerkInventory && !isAdmin;
+  const showStaffCommunication = !isAdmin;
   const fullName = `${userInfo.first_name || ''} ${userInfo.last_name || ''}`.trim() || userInfo.username || 'User';
   const roleLabel = userInfo.user_type || 'User';
   const notificationStorageKey = userInfo?.user_id ? getNotificationSeenStorageKey(userInfo.user_id) : '';
@@ -170,6 +186,10 @@ function App() {
       setIssuanceTabTarget({ tab: options.tab, key: Date.now() });
     }
     setCurrentPage(page);
+  };
+  const handleOpenPropertyTag = (assetId) => {
+    setPropertyTagTarget({ assetId: String(assetId || ''), key: Date.now() });
+    setCurrentPage('propertytags');
   };
   const isNavGroupOpen = (item) => {
     if (!Array.isArray(item.children)) return false;
@@ -207,6 +227,7 @@ function App() {
         last_name: '',
         username: '',
         user_type: '',
+        disabled_pages: [],
         profile_picture: null
       });
       localStorage.removeItem('authToken');
@@ -344,6 +365,7 @@ function App() {
               last_name: '',
               username: '',
               user_type: '',
+              disabled_pages: [],
               profile_picture: null
             });
             localStorage.removeItem('authToken');
@@ -373,10 +395,10 @@ function App() {
     if ((!canManageData && currentPage === 'datamanagement')
       || (!canManageUserRecords && currentPage === 'users')
       || (!canOpenAuditLogs && currentPage === 'auditlogs')
-      || !canAccessStaffPage(userInfo.user_type, currentPage)) {
+      || !canAccessStaffPage(userInfo.user_type, currentPage, disabledPages)) {
       setCurrentPage(staffNavItems[0]?.page || 'dashboard');
     }
-  }, [authenticated, canManageData, canManageUserRecords, canOpenAuditLogs, currentPage, staffNavItems, userInfo.user_type]);
+  }, [authenticated, canManageData, canManageUserRecords, canOpenAuditLogs, currentPage, disabledPages, staffNavItems, userInfo.user_type]);
 
   useEffect(() => {
     if (!authenticated) {
@@ -702,6 +724,7 @@ function App() {
       last_name: '',
       username: '',
       user_type: '',
+      disabled_pages: [],
       profile_picture: null
     });
     localStorage.removeItem('authToken');
@@ -737,6 +760,10 @@ function App() {
 
   // Show End User Dashboard for faculty/end users (user_type_id = 3)
   if (userInfo.user_type === 'End User') {
+    const showEndUserRequests = !disabledPages.includes('requests');
+    const showEndUserMessages = !disabledPages.includes('messages');
+    const showEndUserProfile = !disabledPages.includes('profile');
+
     return (
       <div className="app-wrapper">
         {/* TOP HEADER */}
@@ -751,6 +778,133 @@ function App() {
           </div>
           <div className="header-user-controls">
             <div className="user-profile-actions">
+              {showEndUserRequests && (
+                <div className="notification-popover-wrap" ref={notificationWrapRef}>
+                <button
+                  type="button"
+                  className={`header-icon-button ${notificationOpen ? 'active' : ''}`}
+                  title="Notifications"
+                  aria-label="Open notifications"
+                  aria-expanded={notificationOpen}
+                  onClick={toggleNotifications}
+                >
+                  <i className="fas fa-bell"></i>
+                  {unreadNotificationCount > 0 && <span className="header-icon-badge">{Math.min(unreadNotificationCount, 9)}</span>}
+                </button>
+                {notificationOpen && (
+                  <div className="notification-popover" role="dialog" aria-label="Notifications">
+                    <div className="notification-popover-header">
+                      <h3>Notifications</h3>
+                    </div>
+                    <div className="notification-popover-list">
+                      {notificationLoading ? (
+                        <div className="notification-popover-empty">Loading notifications...</div>
+                      ) : notificationItems.length > 0 ? (
+                        notificationItems.map((item) => (
+                          (() => {
+                            const isUnread = !seenNotificationIds.includes(item.id);
+                            return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className={`notification-popover-item ${isUnread ? 'unread' : ''}`}
+                            onClick={() => openNotificationTarget(item.id, true)}
+                          >
+                            <span className={`notification-popover-icon ${item.tone}`}>
+                              <i className={item.tone === 'warning' ? 'fas fa-clipboard-list' : item.tone === 'danger' ? 'fas fa-exclamation-triangle' : item.tone === 'success' ? 'fas fa-box-open' : 'fas fa-comment-alt'}></i>
+                            </span>
+                            <span className="notification-popover-copy">
+                              <strong>
+                                {item.title}
+                                {isUnread && <span className="notification-item-unread-dot"></span>}
+                              </strong>
+                              <span>{item.body}</span>
+                              <small>{formatNotificationDate(item.date)}</small>
+                            </span>
+                          </button>
+                            );
+                          })()
+                        ))
+                      ) : (
+                        <div className="notification-popover-empty">No notifications yet.</div>
+                      )}
+                    </div>
+                    <button type="button" className="notification-popover-footer" onClick={() => openNotificationTarget()}>
+                      View all notifications
+                    </button>
+                  </div>
+                )}
+                </div>
+              )}
+              {showEndUserMessages && (
+                <button
+                  type="button"
+                  className="header-icon-button"
+                  title="Messages"
+                  aria-label="Open messages"
+                  onClick={() => endUserDashboardRef.current?.openMessagesTab()}
+                >
+                  <i className="fas fa-comments"></i>
+                  {unreadMessageCount > 0 && <span className="header-icon-badge">{Math.min(unreadMessageCount, 99)}</span>}
+                </button>
+              )}
+            </div>
+            <div className="user-profile">
+              <div className="text-right">
+                <span className="user-name">{userInfo.first_name} {userInfo.last_name}</span>
+                <span className="user-role">{userInfo.user_type}</span>
+              </div>
+              <button
+                className="avatar-circle"
+                title={showEndUserProfile ? 'User Profile' : 'Profile'}
+                onClick={showEndUserProfile ? () => endUserDashboardRef.current?.openProfileTab() : undefined}
+                style={{
+                  backgroundImage: userInfo.profile_picture ? `url('${userInfo.profile_picture}')` : 'none',
+                  backgroundSize: 'cover',
+                  backgroundPosition: 'center'
+                }}
+              >
+                {!userInfo.profile_picture && <i className="fas fa-user"></i>}
+              </button>
+            </div>
+          </div>
+        </header>
+
+        {/* END USER DASHBOARD */}
+          <div className="main-layout">
+          <DeferredPage minHeight="480px">
+            <EndUserDashboard ref={endUserDashboardRef} userInfo={userInfo} onLogout={handleLogout} onProfileUpdate={handleProfileUpdate} onUnreadMessagesChange={setUnreadMessageCount} />
+          </DeferredPage>
+        </div>
+      </div>
+    );
+  }
+
+  // Show Staff/Admin Dashboard (Property Custodian)
+  return (
+    <div className={`app-wrapper ${isMobileViewport ? 'mobile-shell' : ''}`}>
+      {/* TOP HEADER */}
+      <header className="top-header end-user-header">
+        <button
+          type="button"
+          className={`mobile-nav-toggle ${mobileSidebarOpen ? 'active' : ''}`}
+          onClick={() => setMobileSidebarOpen((prev) => !prev)}
+          aria-label={mobileSidebarOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          aria-expanded={mobileSidebarOpen}
+        >
+          <i className={`fas ${mobileSidebarOpen ? 'fa-times' : 'fa-bars'}`}></i>
+        </button>
+        <div className="header-spacer"></div>
+        <div className="branding-section">
+          <img src="/logo.png" alt="BISU Logo" className="bisu-logo" />
+          <div className="school-name">
+            <h1>BOHOL ISLAND STATE UNIVERSITY - CANDIJAY CAMPUS</h1>
+            <p>Physical Count of Property & Equipment Inventory Management System</p>
+          </div>
+        </div>
+        <div className="header-user-controls">
+          <div className="user-profile-actions">
+            {showStaffCommunication && (
               <div className="notification-popover-wrap" ref={notificationWrapRef}>
                 <button
                   type="button"
@@ -807,148 +961,29 @@ function App() {
                   </div>
                 )}
               </div>
+            )}
+            {showStaffCommunication && (
               <button
                 type="button"
                 className="header-icon-button"
                 title="Messages"
                 aria-label="Open messages"
-                onClick={() => endUserDashboardRef.current?.openMessagesTab()}
+                onClick={() => setCurrentPage('messages')}
               >
                 <i className="fas fa-comments"></i>
                 {unreadMessageCount > 0 && <span className="header-icon-badge">{Math.min(unreadMessageCount, 99)}</span>}
               </button>
-            </div>
-            <div className="user-profile">
-              <div className="text-right">
-                <span className="user-name">{userInfo.first_name} {userInfo.last_name}</span>
-                <span className="user-role">{userInfo.user_type}</span>
-              </div>
-              <button 
-                className="avatar-circle"
-                title="User Profile"
-                onClick={() => endUserDashboardRef.current?.openProfileTab()}
-                style={{
-                  backgroundImage: userInfo.profile_picture ? `url('${userInfo.profile_picture}')` : 'none',
-                  backgroundSize: 'cover',
-                  backgroundPosition: 'center'
-                }}
-              >
-                {!userInfo.profile_picture && <i className="fas fa-user"></i>}
-              </button>
-            </div>
-          </div>
-        </header>
-
-        {/* END USER DASHBOARD */}
-          <div className="main-layout">
-          <DeferredPage minHeight="480px">
-            <EndUserDashboard ref={endUserDashboardRef} userInfo={userInfo} onLogout={handleLogout} onProfileUpdate={handleProfileUpdate} onUnreadMessagesChange={setUnreadMessageCount} />
-          </DeferredPage>
-        </div>
-      </div>
-    );
-  }
-
-  // Show Staff/Admin Dashboard (Property Custodian)
-  return (
-    <div className={`app-wrapper ${isMobileViewport ? 'mobile-shell' : ''}`}>
-      {/* TOP HEADER */}
-      <header className="top-header end-user-header">
-        <button
-          type="button"
-          className={`mobile-nav-toggle ${mobileSidebarOpen ? 'active' : ''}`}
-          onClick={() => setMobileSidebarOpen((prev) => !prev)}
-          aria-label={mobileSidebarOpen ? 'Close navigation menu' : 'Open navigation menu'}
-          aria-expanded={mobileSidebarOpen}
-        >
-          <i className={`fas ${mobileSidebarOpen ? 'fa-times' : 'fa-bars'}`}></i>
-        </button>
-        <div className="header-spacer"></div>
-        <div className="branding-section">
-          <img src="/logo.png" alt="BISU Logo" className="bisu-logo" />
-          <div className="school-name">
-            <h1>BOHOL ISLAND STATE UNIVERSITY - CANDIJAY CAMPUS</h1>
-            <p>Physical Count of Property & Equipment Inventory Management System</p>
-          </div>
-        </div>
-        <div className="header-user-controls">
-          <div className="user-profile-actions">
-            <div className="notification-popover-wrap" ref={notificationWrapRef}>
-              <button
-                type="button"
-                className={`header-icon-button ${notificationOpen ? 'active' : ''}`}
-                title="Notifications"
-                aria-label="Open notifications"
-                aria-expanded={notificationOpen}
-                onClick={toggleNotifications}
-              >
-                <i className="fas fa-bell"></i>
-                {unreadNotificationCount > 0 && <span className="header-icon-badge">{Math.min(unreadNotificationCount, 9)}</span>}
-              </button>
-              {notificationOpen && (
-                <div className="notification-popover" role="dialog" aria-label="Notifications">
-                  <div className="notification-popover-header">
-                    <h3>Notifications</h3>
-                  </div>
-                  <div className="notification-popover-list">
-                    {notificationLoading ? (
-                      <div className="notification-popover-empty">Loading notifications...</div>
-                    ) : notificationItems.length > 0 ? (
-                      notificationItems.map((item) => (
-                        (() => {
-                          const isUnread = !seenNotificationIds.includes(item.id);
-                          return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          className={`notification-popover-item ${isUnread ? 'unread' : ''}`}
-                          onClick={() => openNotificationTarget(item.id, true)}
-                        >
-                          <span className={`notification-popover-icon ${item.tone}`}>
-                            <i className={item.tone === 'warning' ? 'fas fa-clipboard-list' : item.tone === 'danger' ? 'fas fa-exclamation-triangle' : item.tone === 'success' ? 'fas fa-box-open' : 'fas fa-comment-alt'}></i>
-                          </span>
-                          <span className="notification-popover-copy">
-                            <strong>
-                              {item.title}
-                              {isUnread && <span className="notification-item-unread-dot"></span>}
-                            </strong>
-                            <span>{item.body}</span>
-                            <small>{formatNotificationDate(item.date)}</small>
-                          </span>
-                        </button>
-                          );
-                        })()
-                      ))
-                    ) : (
-                      <div className="notification-popover-empty">No notifications yet.</div>
-                    )}
-                  </div>
-                  <button type="button" className="notification-popover-footer" onClick={() => openNotificationTarget()}>
-                    View all notifications
-                  </button>
-                </div>
-              )}
-            </div>
-            <button
-              type="button"
-              className="header-icon-button"
-              title="Messages"
-              aria-label="Open messages"
-              onClick={() => setCurrentPage('messages')}
-            >
-              <i className="fas fa-comments"></i>
-              {unreadMessageCount > 0 && <span className="header-icon-badge">{Math.min(unreadMessageCount, 99)}</span>}
-            </button>
+            )}
           </div>
           <div className="user-profile">
             <div className="text-right">
               <span className="user-name">{userInfo.first_name} {userInfo.last_name}</span>
               <span className="user-role">{userInfo.user_type}</span>
             </div>
-            <button 
+            <button
               className="avatar-circle"
-              onClick={() => setCurrentPage('settings')}
-              title="Click to view profile"
+              onClick={showSettingsInSidebar ? () => setCurrentPage('settings') : undefined}
+              title={showSettingsInSidebar ? 'Click to view profile' : 'Profile'}
               style={{
                 backgroundImage: userInfo.profile_picture ? `url('${userInfo.profile_picture}')` : 'none',
                 backgroundSize: 'cover',
@@ -1052,6 +1087,8 @@ function App() {
               <DeferredPage minHeight="420px">
                 {isClerkInventory ? (
                   <ClerkDashboard onNavigate={setCurrentPage} userInfo={userInfo} isActive={currentPage === 'dashboard'} />
+                ) : isInspector ? (
+                  <InspectorModule userInfo={userInfo} mode="dashboard" isActive={currentPage === 'dashboard'} />
                 ) : (
                   <Dashboard userType={userInfo.user_type} onNavigate={handleDashboardNavigate} />
                 )}
@@ -1072,7 +1109,7 @@ function App() {
           )}
           {visitedPages.has('assets') && (
             <div style={{ display: currentPage === 'assets' ? 'block' : 'none' }}>
-              <DeferredPage><Assets /></DeferredPage>
+              <DeferredPage><Assets onOpenPropertyTag={handleOpenPropertyTag} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('endusers') && (
@@ -1138,6 +1175,21 @@ function App() {
           {currentPage === 'maintenance' && (
             <DeferredPage><Maintenance userType={userInfo.user_type} /></DeferredPage>
           )}
+          {visitedPages.has('inspections') && (
+            <div style={{ display: currentPage === 'inspections' ? 'block' : 'none' }}>
+              <DeferredPage><InspectorModule userInfo={userInfo} mode="manage" isActive={currentPage === 'inspections'} /></DeferredPage>
+            </div>
+          )}
+          {visitedPages.has('inspectorAssigned') && (
+            <div style={{ display: currentPage === 'inspectorAssigned' ? 'block' : 'none' }}>
+              <DeferredPage><InspectorModule userInfo={userInfo} mode="assigned" isActive={currentPage === 'inspectorAssigned'} /></DeferredPage>
+            </div>
+          )}
+          {visitedPages.has('inspectorHistory') && (
+            <div style={{ display: currentPage === 'inspectorHistory' ? 'block' : 'none' }}>
+              <DeferredPage><InspectorModule userInfo={userInfo} mode="history" isActive={currentPage === 'inspectorHistory'} /></DeferredPage>
+            </div>
+          )}
           {maintenanceScanShortcutOpen && currentPage !== 'maintenanceScan' && (
             <DeferredPage>
               <Maintenance
@@ -1169,7 +1221,7 @@ function App() {
           {currentPage === 'alerts' && <DeferredPage><Alerts userType={userInfo.user_type} /></DeferredPage>}
           {visitedPages.has('propertytags') && (
             <div style={{ display: currentPage === 'propertytags' ? 'block' : 'none' }}>
-              <DeferredPage><PropertyTags /></DeferredPage>
+              <DeferredPage><PropertyTags targetAssetId={propertyTagTarget.assetId} targetKey={propertyTagTarget.key} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('settings') && (

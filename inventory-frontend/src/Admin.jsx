@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
+import { STAFF_NAV_ITEMS } from './access';
 
 const TECHNICIAN_SPECIALIZATION_LABELS = {
   it: 'IT Equipment',
@@ -8,6 +9,10 @@ const TECHNICIAN_SPECIALIZATION_LABELS = {
 };
 
 const technicianSpecializationLabel = (value) => TECHNICIAN_SPECIALIZATION_LABELS[value] || 'Unassigned';
+
+const flattenNavItems = (items = []) => items.flatMap((item) => (
+  Array.isArray(item.children) ? flattenNavItems(item.children) : [item]
+));
 
 const Admin = () => {
   const API_URL = LARAVEL_API_URLS.users;
@@ -19,6 +24,9 @@ const Admin = () => {
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
   const [filterText, setFilterText] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
+  const [userPermissions, setUserPermissions] = useState({});
+  const [expandedUserId, setExpandedUserId] = useState('');
+  const [savingUserPermissionId, setSavingUserPermissionId] = useState('');
   const [formData, setFormData] = useState({
     user_id: '',
     first_name: '',
@@ -45,6 +53,7 @@ const Admin = () => {
       if (res.data?.success) {
         setUsers(Array.isArray(res.data.users) ? res.data.users : []);
         setRoles(Array.isArray(res.data.roles) ? res.data.roles : []);
+        setUserPermissions(res.data.user_permissions && typeof res.data.user_permissions === 'object' ? res.data.user_permissions : {});
       }
     } catch (error) {
       showToast(error.response?.data?.error || 'Failed to fetch users', 'error');
@@ -199,6 +208,52 @@ const Admin = () => {
     }));
   };
 
+  const getUserPermissionItems = (user) => flattenNavItems(STAFF_NAV_ITEMS[user.user_type || roleName(user.user_type_id)] || []);
+
+  const toggleUserFunction = (userId, page) => {
+    const userKey = String(userId);
+    if (!userKey) return;
+
+    setUserPermissions((prev) => {
+      const disabled = new Set(prev[userKey] || []);
+      if (disabled.has(page)) {
+        disabled.delete(page);
+      } else {
+        disabled.add(page);
+      }
+
+      return {
+        ...prev,
+        [userKey]: Array.from(disabled)
+      };
+    });
+  };
+
+  const saveUserPermissions = async (userId) => {
+    if (!userId) return;
+
+    try {
+      setSavingUserPermissionId(String(userId));
+      const response = await axios.post(
+        API_URL,
+        {
+          action: 'update_user_permissions',
+          user_id: Number(userId),
+          disabled_pages: userPermissions[String(userId)] || []
+        },
+        { withCredentials: true }
+      );
+
+      setUserPermissions(response.data?.user_permissions || userPermissions);
+      invalidateApiCache(API_URL);
+      showToast('User functions updated', 'success');
+    } catch (error) {
+      showToast(error.response?.data?.error || 'Failed to update user functions', 'error');
+    } finally {
+      setSavingUserPermissionId('');
+    }
+  };
+
   return (
     <div className="app-container admin-page">
       <div className="page-header-row">
@@ -252,27 +307,83 @@ const Admin = () => {
             </thead>
             <tbody>
               {filteredUsers.length > 0 ? (
-                filteredUsers.map((u) => (
-                  <tr key={u.user_id}>
-                    <td className="fw-bold text-dark">{u.username}</td>
-                    <td>{`${u.first_name || ''} ${u.middle_name || ''} ${u.last_name || ''}`.replace(/\s+/g, ' ').trim()}</td>
-                    <td>{u.user_type || roleName(u.user_type_id)}</td>
-                    <td>{(u.user_type || roleName(u.user_type_id)) === 'Technician' ? technicianSpecializationLabel(u.technician_specialization) : '-'}</td>
-                    <td>{u.status_label || (Number(u.status_id) === 16 ? 'Active' : `Status ${u.status_id}`)}</td>
-                    <td>{u.email || '-'}</td>
-                    <td>{u.contact_number || '-'}</td>
-                    <td>
-                      <div className="action-buttons">
-                        <button className="btn-icon btn-edit" onClick={() => handleEdit(u)} title="Edit user">
-                          <i className="fas fa-edit"></i>
-                        </button>
-                        <button className="btn-icon btn-delete" onClick={() => handleDelete(u.user_id)} title="Delete user">
-                          <i className="fas fa-trash"></i>
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                filteredUsers.map((u) => {
+                  const userKey = String(u.user_id);
+                  const userRole = u.user_type || roleName(u.user_type_id);
+                  const canConfigureFunctions = userRole !== 'Admin';
+                  const isExpanded = expandedUserId === userKey;
+                  const permissionItems = getUserPermissionItems(u);
+                  const disabledPages = new Set(userPermissions[userKey] || []);
+                  const isSavingUserPermissions = savingUserPermissionId === userKey;
+
+                  return (
+                    <Fragment key={u.user_id}>
+                      <tr>
+                        <td className="fw-bold text-dark">{u.username}</td>
+                        <td>{`${u.first_name || ''} ${u.middle_name || ''} ${u.last_name || ''}`.replace(/\s+/g, ' ').trim()}</td>
+                        <td>{userRole}</td>
+                        <td>{userRole === 'Technician' ? technicianSpecializationLabel(u.technician_specialization) : '-'}</td>
+                        <td>{u.status_label || (Number(u.status_id) === 16 ? 'Active' : `Status ${u.status_id}`)}</td>
+                        <td>{u.email || '-'}</td>
+                        <td>{u.contact_number || '-'}</td>
+                        <td>
+                          <div className="action-buttons">
+                            <button className="btn-icon btn-edit" onClick={() => handleEdit(u)} title="Edit user">
+                              <i className="fas fa-edit"></i>
+                            </button>
+                            <button
+                              className={`btn-icon btn-more ${isExpanded ? 'active' : ''}`}
+                              onClick={() => setExpandedUserId(isExpanded ? '' : userKey)}
+                              title={canConfigureFunctions ? 'Function settings' : 'Admin functions cannot be changed'}
+                              disabled={!canConfigureFunctions}
+                            >
+                              <i className="fas fa-ellipsis-h"></i>
+                            </button>
+                            <button className="btn-icon btn-delete" onClick={() => handleDelete(u.user_id)} title="Delete user">
+                              <i className="fas fa-trash"></i>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                      {isExpanded && (
+                        <tr className="admin-user-permissions-row">
+                          <td colSpan="8">
+                            <div className="admin-user-permissions-panel">
+                              <div className="admin-user-permissions-head">
+                                <div>
+                                  <h3>Function Settings</h3>
+                                  <p>{u.username} - {userRole}</p>
+                                </div>
+                                <button className="btn btn-green" onClick={() => saveUserPermissions(u.user_id)} disabled={isSavingUserPermissions}>
+                                  {isSavingUserPermissions ? 'Saving...' : 'Save Functions'}
+                                </button>
+                              </div>
+                              <div className="admin-permission-grid">
+                                {permissionItems.map((item) => (
+                                  <label className="admin-permission-option" key={item.page}>
+                                    <input
+                                      type="checkbox"
+                                      checked={!disabledPages.has(item.page)}
+                                      onChange={() => toggleUserFunction(u.user_id, item.page)}
+                                      disabled={isSavingUserPermissions}
+                                    />
+                                    <span>
+                                      <strong><i className={item.icon}></i> {item.label}</strong>
+                                      <small>{disabledPages.has(item.page) ? 'Hidden from this user' : 'Available to this user'}</small>
+                                    </span>
+                                  </label>
+                                ))}
+                                {permissionItems.length === 0 && (
+                                  <div className="admin-permissions-empty">No configurable functions for this user.</div>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })
               ) : (
                 <tr>
                   <td colSpan="8" style={{ textAlign: 'center', padding: '20px', color: '#999' }}>
