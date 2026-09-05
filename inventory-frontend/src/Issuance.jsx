@@ -159,6 +159,15 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
     if (normalizedFund === 'STF') return 'Special Trust Fund (STF)';
     return fundSource || '-';
   };
+  const formatAssetValue = (value) => {
+    const numericValue = Number(value);
+    if (!Number.isFinite(numericValue)) return '-';
+    return numericValue.toLocaleString(undefined, {
+      style: 'currency',
+      currency: 'PHP',
+      minimumFractionDigits: 2
+    });
+  };
 
   // Filter Logic
   const getFilteredList = () => {
@@ -400,6 +409,7 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
                 <th>Description</th>
                 <th>Classification</th>
                 <th>Fund</th>
+                <th>Amount</th>
                 <th>Date Issued</th>
                 <th>Actions</th>
               </tr>
@@ -418,6 +428,7 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
                 <th>Office</th>
                 <th>Classification</th>
                 <th>Fund</th>
+                <th>Amount</th>
                 <th>Condition</th>
                 <th>Action</th>
               </tr>
@@ -447,6 +458,7 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
                     <td>{item.description || item.asset_description || '-'}</td>
                     <td>{getClassificationName(item)}</td>
                     <td>{getFundLabel(item.fund_source)}</td>
+                    <td>{formatAssetValue(item.asset_value)}</td>
                     <td>{item.date_issued ? new Date(item.date_issued).toLocaleDateString() : '-'}</td>
                     <td>
                       <div className="action-buttons">
@@ -464,6 +476,7 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
                     <td>{item.office_name || '-'}</td>
                     <td>{getClassificationName(item)}</td>
                     <td>{getFundLabel(item.fund_source)}</td>
+                    <td>{formatAssetValue(item.asset_value)}</td>
                     <td><span className="badge badge-new">New</span></td>
                     <td>
                       <button 
@@ -486,7 +499,7 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
               </tr>
             )) : (
               <tr>
-                <td colSpan={activeTab === 'issued' ? 8 : 9} className="text-center" style={{padding:'40px', color:'#999'}}>
+                <td colSpan={activeTab === 'issued' ? 9 : 10} className="text-center" style={{padding:'40px', color:'#999'}}>
                   No matching records found.
                 </td>
               </tr>

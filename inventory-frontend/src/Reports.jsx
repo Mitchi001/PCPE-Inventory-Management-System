@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS } from './api';
+import { formatSessionScopePreview, useInventorySessionsData } from './inventoryPanels/inventoryRoleData';
 
 const API_URL = LARAVEL_API_URLS.reports;
 const ALERTS_API_URL = LARAVEL_API_URLS.alerts;
@@ -368,9 +369,121 @@ const buildPhysicalCountSummaryExcel = ({ rows, year, fundCluster, preparedBy, a
   `;
 };
 
-const Reports = ({ userType }) => {
+const buildInventoryCountFormExcel = ({ rows, session }) => {
+  const sessionName = session?.session_name || 'Inventory Session';
+  const scope = formatSessionScopePreview(session || {});
+  const rowHtml = rows.map((row) => {
+    const scanned = Number(row.scan_count || 0) > 0;
+    return `
+      <tr>
+        <td>${escapeHtml(row.asset_name || '-')}</td>
+        <td>${escapeHtml(row.description || row.asset_name || '-')}</td>
+        <td>${escapeHtml(row.property_number || '-')}</td>
+        <td>${escapeHtml(row.property_number || row.qr_code_string || '-')}</td>
+        <td>${escapeHtml(row.unit_of_measure || 'unit')}</td>
+        <td style="text-align:right;">${formatExcelMoney(row.asset_value)}</td>
+        <td style="text-align:center;">1</td>
+        <td style="text-align:center;">${scanned ? 1 : 0}</td>
+        <td>${escapeHtml(row.expected_location_name || '-')}</td>
+        <td>${escapeHtml(row.condition_label || '-')}</td>
+        <td>${escapeHtml(scanned ? 'Scanned' : 'Missing')}</td>
+      </tr>
+    `;
+  }).join('');
+
+  return `
+    <table>
+      <tr><td colspan="11" style="border:none;text-align:center;font-weight:bold;">Bohol Island State University</td></tr>
+      <tr><td colspan="11" style="border:none;text-align:center;">Candijay Campus</td></tr>
+      <tr><td colspan="11" style="border:none;text-align:center;font-weight:bold;">Inventory Count Form</td></tr>
+      <tr><td colspan="11" style="border:none;height:14px;"></td></tr>
+      <tr>
+        <td colspan="7" style="border:none;"><b>Inventory Session:</b> ${escapeHtml(sessionName)}</td>
+        <td colspan="4" style="border:none;text-align:right;"><b>Scope:</b> ${escapeHtml(scope)}</td>
+      </tr>
+      <tr>
+        <th>Article/Item</th>
+        <th>Description</th>
+        <th>Old Property No. Assigned</th>
+        <th>New Property No. Assigned</th>
+        <th>Unit of Measure</th>
+        <th>Unit Value</th>
+        <th>Quantity per Property Card</th>
+        <th>Quantity per Physical Count</th>
+        <th>Location/Whereabouts</th>
+        <th>Condition</th>
+        <th>Remarks</th>
+      </tr>
+      ${rowHtml}
+      <tr><td colspan="11" style="border:none;height:48px;"></td></tr>
+      <tr>
+        <td colspan="4" style="border:none;">Prepared by:</td>
+        <td colspan="3" style="border:none;"></td>
+        <td colspan="4" style="border:none;">Reviewed by:</td>
+      </tr>
+      <tr><td colspan="11" style="border:none;height:44px;"></td></tr>
+      <tr>
+        <td colspan="4" style="border:none;text-align:center;border-top:1px solid #000;">Concerned Inventory Committee Member</td>
+        <td colspan="3" style="border:none;"></td>
+        <td colspan="4" style="border:none;text-align:center;border-top:1px solid #000;">Chairman, Committee Member</td>
+      </tr>
+      <tr><td colspan="11" style="border:none;height:18px;"></td></tr>
+      <tr><td colspan="11" style="border:none;">Date: _______________________</td></tr>
+    </table>
+  `;
+};
+
+const buildDisposalListExcel = ({ rows }) => {
+  const totalValue = rows.reduce((sum, row) => sum + Number(row.asset_value || 0), 0);
+  const rowHtml = rows.map((row, index) => `
+    <tr>
+      <td style="text-align:center;">${index + 1}</td>
+      <td>${escapeHtml(row.article_name || '-')}</td>
+      <td>${escapeHtml(row.description || '-')}</td>
+      <td>${escapeHtml(row.property_number || '-')}</td>
+      <td>${escapeHtml(row.classification_name || '-')}</td>
+      <td style="text-align:right;">${formatExcelMoney(row.asset_value)}</td>
+      <td>${escapeHtml(row.status_label || '-')}</td>
+      <td>${escapeHtml(row.disposal_reason || row.inspector_findings || '-')}</td>
+      <td>${escapeHtml(row.reference_number || row.case_reference_number || row.iirup_number || '-')}</td>
+      <td>${escapeHtml(formatDate(row.date_disposed || row.case_date_disposed))}</td>
+      <td>${escapeHtml(row.disposal_remarks || row.final_remarks || row.validation_remarks || '-')}</td>
+    </tr>
+  `).join('');
+
+  return `
+    <table>
+      <tr><td colspan="11" style="border:none;text-align:center;font-weight:bold;">Bohol Island State University</td></tr>
+      <tr><td colspan="11" style="border:none;text-align:center;">Candijay Campus</td></tr>
+      <tr><td colspan="11" style="border:none;text-align:center;font-weight:bold;">LIST OF ASSETS FOR DISPOSAL / ARCHIVED DISPOSED ASSETS</td></tr>
+      <tr><td colspan="11" style="border:none;height:14px;"></td></tr>
+      <tr>
+        <th>No.</th>
+        <th>Article</th>
+        <th>Description</th>
+        <th>Property Number</th>
+        <th>Classification</th>
+        <th>Amount</th>
+        <th>Status</th>
+        <th>Basis / Reason</th>
+        <th>Reference</th>
+        <th>Date Disposed</th>
+        <th>Remarks</th>
+      </tr>
+      ${rowHtml}
+      <tr>
+        <td colspan="5" style="font-weight:bold;">TOTAL</td>
+        <td style="text-align:right;font-weight:bold;">${formatExcelMoney(totalValue)}</td>
+        <td colspan="5"></td>
+      </tr>
+    </table>
+  `;
+};
+
+const Reports = ({ userType, userInfo, isActive = true }) => {
   const isTechnicianReport = userType === 'Technician';
-  const [activeTab, setActiveTab] = useState(isTechnicianReport ? 'maintenance_history' : 'physical_count_ppe');
+  const isClerkInventoryReport = userType === 'Clerk Inventory';
+  const [activeTab, setActiveTab] = useState(isTechnicianReport ? 'maintenance_history' : (isClerkInventoryReport ? 'inventory_count_form' : 'physical_count_ppe'));
 
   const [physicalRows, setPhysicalRows] = useState([]);
   const [physicalMeta, setPhysicalMeta] = useState(null);
@@ -392,6 +505,35 @@ const Reports = ({ userType }) => {
   const [maintenanceDateFrom, setMaintenanceDateFrom] = useState('');
   const [maintenanceDateTo, setMaintenanceDateTo] = useState('');
   const [maintenanceLocation, setMaintenanceLocation] = useState('all');
+  const [inventoryCountRows, setInventoryCountRows] = useState([]);
+  const [inventoryCountLoading, setInventoryCountLoading] = useState(false);
+  const [inventoryCountError, setInventoryCountError] = useState('');
+  const [inventorySessionFilter, setInventorySessionFilter] = useState(0);
+  const [disposalRows, setDisposalRows] = useState([]);
+  const [disposalMeta, setDisposalMeta] = useState(null);
+  const [disposalClassifications, setDisposalClassifications] = useState([]);
+  const [disposalFundSources, setDisposalFundSources] = useState([]);
+  const [disposalLoading, setDisposalLoading] = useState(false);
+  const [disposalError, setDisposalError] = useState('');
+  const [disposalSearch, setDisposalSearch] = useState('');
+  const [disposalClassificationFilter, setDisposalClassificationFilter] = useState('');
+  const [disposalFundFilter, setDisposalFundFilter] = useState('');
+  const [disposalStatusFilter, setDisposalStatusFilter] = useState('active');
+  const { sessions: inventorySessions, currentSession, joinedSessionId, joinedSession } = useInventorySessionsData(userInfo, {
+    enabled: isClerkInventoryReport && isActive,
+    refreshMs: 15000,
+  });
+  const defaultInventorySessionId = Number(
+    currentSession?.inventory_count_session_id
+    || joinedSession?.inventory_count_session_id
+    || joinedSessionId
+    || 0,
+  );
+  const activeInventorySessionId = Number(inventorySessionFilter || defaultInventorySessionId || 0);
+  const activeInventorySession = inventorySessions.find((session) => Number(session.inventory_count_session_id) === activeInventorySessionId)
+    || currentSession
+    || joinedSession
+    || null;
 
   const fetchPhysicalCountPpe = useCallback(() => {
     setPhysicalLoading(true);
@@ -439,6 +581,62 @@ const Reports = ({ userType }) => {
       .finally(() => setMaintenanceLoading(false));
   }, []);
 
+  const fetchInventoryCountForm = useCallback(() => {
+    if (!activeInventorySessionId) {
+      setInventoryCountRows([]);
+      setInventoryCountLoading(false);
+      setInventoryCountError('');
+      return;
+    }
+
+    setInventoryCountLoading(true);
+    axios
+      .get(LARAVEL_API_URLS.inventorySessions, {
+        withCredentials: true,
+        params: {
+          mode: 'target-assets',
+          session_id: activeInventorySessionId,
+        },
+      })
+      .then((res) => {
+        setInventoryCountError('');
+        setInventoryCountRows(Array.isArray(res.data?.assets) ? res.data.assets : []);
+      })
+      .catch((err) => {
+        setInventoryCountRows([]);
+        setInventoryCountError(err?.response?.data?.message || 'Failed to load inventory count form.');
+      })
+      .finally(() => setInventoryCountLoading(false));
+  }, [activeInventorySessionId]);
+
+  const fetchDisposalList = useCallback(() => {
+    setDisposalLoading(true);
+    axios
+      .get(API_URL, {
+        withCredentials: true,
+        params: {
+          mode: 'disposal_list',
+          search: disposalSearch.trim(),
+          classification_id: disposalClassificationFilter || '',
+          fund_source: disposalFundFilter || '',
+          status: disposalStatusFilter,
+        },
+      })
+      .then((res) => {
+        setDisposalError('');
+        setDisposalRows(Array.isArray(res.data?.rows) ? res.data.rows : []);
+        setDisposalMeta(res.data?.meta || null);
+        setDisposalClassifications(Array.isArray(res.data?.classifications) ? res.data.classifications : []);
+        setDisposalFundSources(Array.isArray(res.data?.fund_sources) ? res.data.fund_sources : []);
+      })
+      .catch((err) => {
+        setDisposalRows([]);
+        setDisposalMeta(null);
+        setDisposalError(err?.response?.data?.message || 'Failed to load disposal list.');
+      })
+      .finally(() => setDisposalLoading(false));
+  }, [disposalClassificationFilter, disposalFundFilter, disposalSearch, disposalStatusFilter]);
+
   useEffect(() => {
     if (!isTechnicianReport) return undefined;
     const timer = window.setTimeout(() => {
@@ -446,6 +644,22 @@ const Reports = ({ userType }) => {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [fetchMaintenanceHistory, isTechnicianReport]);
+
+  useEffect(() => {
+    if (!isClerkInventoryReport || activeTab !== 'inventory_count_form') return undefined;
+    const timer = window.setTimeout(() => {
+      fetchInventoryCountForm();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [activeTab, fetchInventoryCountForm, isClerkInventoryReport]);
+
+  useEffect(() => {
+    if (activeTab !== 'disposal_list') return undefined;
+    const timer = window.setTimeout(() => {
+      fetchDisposalList();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [activeTab, fetchDisposalList]);
 
   useEffect(() => {
     if (activeTab !== 'physical_count_ppe' && activeTab !== 'physical_count_summary') return undefined;
@@ -510,6 +724,27 @@ const Reports = ({ userType }) => {
 
   const handleExport = (mode) => {
     if (mode === 'print') {
+      if (activeTab === 'inventory_count_form') {
+        printExcelHtml(
+          buildInventoryCountFormExcel({
+            rows: inventoryCountRows,
+            session: activeInventorySession,
+          }),
+          `Inventory Count Form ${activeInventorySession?.session_name || ''}`.trim(),
+          'landscape',
+        );
+        return;
+      }
+
+      if (activeTab === 'disposal_list') {
+        printExcelHtml(
+          buildDisposalListExcel({ rows: disposalRows }),
+          'List of Assets for Disposal',
+          'landscape',
+        );
+        return;
+      }
+
       if (activeTab === 'physical_count_ppe') {
         printExcelHtml(
           buildPhysicalCountExcel({
@@ -558,6 +793,25 @@ const Reports = ({ userType }) => {
           row.work_done || '-',
           formatCurrencyPhp(row.repair_cost),
         ]),
+      );
+      return;
+    }
+
+    if (activeTab === 'inventory_count_form') {
+      downloadExcelHtml(
+        `inventory-count-form-${activeInventorySessionId || 'session'}.xls`,
+        buildInventoryCountFormExcel({
+          rows: inventoryCountRows,
+          session: activeInventorySession,
+        }),
+      );
+      return;
+    }
+
+    if (activeTab === 'disposal_list') {
+      downloadExcelHtml(
+        'assets-for-disposal-list.xls',
+        buildDisposalListExcel({ rows: disposalRows }),
       );
       return;
     }
@@ -728,18 +982,39 @@ const Reports = ({ userType }) => {
       <div className="page-header-row">
         <div>
           <h2 className="page-title"><i className="fas fa-chart-pie"></i> Reports</h2>
-          <p className="report-subtitle">Physical count property, plant, and equipment reports</p>
+          <p className="report-subtitle">
+            {isClerkInventoryReport
+              ? 'Inventory count forms prepared from assigned inventory sessions'
+              : 'Physical count property, plant, and equipment reports'}
+          </p>
         </div>
       </div>
 
       <div className="panel report-toolbar-panel">
         <div className="report-tab-switch">
-          <button className={`custom-tab ${activeTab === 'physical_count_ppe' ? 'active' : ''}`} onClick={() => setActiveTab('physical_count_ppe')}>
-            <i className="fas fa-table"></i> Physical Count PPE
-          </button>
-          <button className={`custom-tab ${activeTab === 'physical_count_summary' ? 'active' : ''}`} onClick={() => setActiveTab('physical_count_summary')}>
-            <i className="fas fa-file-alt"></i> Physical Count Summary
-          </button>
+          {isClerkInventoryReport ? (
+            <>
+              <button className={`custom-tab ${activeTab === 'inventory_count_form' ? 'active' : ''}`} onClick={() => setActiveTab('inventory_count_form')}>
+                <i className="fas fa-clipboard-list"></i> Inventory Count Form
+              </button>
+              <button className={`custom-tab ${activeTab === 'disposal_list' ? 'active' : ''}`} onClick={() => setActiveTab('disposal_list')}>
+                <i className="fas fa-archive"></i> Disposal List
+              </button>
+            </>
+          ) : null}
+          {!isClerkInventoryReport ? (
+            <>
+              <button className={`custom-tab ${activeTab === 'physical_count_ppe' ? 'active' : ''}`} onClick={() => setActiveTab('physical_count_ppe')}>
+                <i className="fas fa-table"></i> Physical Count PPE
+              </button>
+              <button className={`custom-tab ${activeTab === 'physical_count_summary' ? 'active' : ''}`} onClick={() => setActiveTab('physical_count_summary')}>
+                <i className="fas fa-file-alt"></i> Physical Count Summary
+              </button>
+              <button className={`custom-tab ${activeTab === 'disposal_list' ? 'active' : ''}`} onClick={() => setActiveTab('disposal_list')}>
+                <i className="fas fa-archive"></i> Disposal List
+              </button>
+            </>
+          ) : null}
         </div>
 
         <div className="report-export-wrap">
@@ -751,6 +1026,177 @@ const Reports = ({ userType }) => {
           </button>
         </div>
       </div>
+
+      {activeTab === 'inventory_count_form' && (
+        <>
+          <div className="panel report-doc-filter-panel">
+            <select className="filter-select report-accountable-input" value={activeInventorySessionId || ''} onChange={(e) => setInventorySessionFilter(Number(e.target.value || 0))}>
+              <option value="">Current Inventory Session</option>
+              {inventorySessions.map((session) => (
+                <option key={session.inventory_count_session_id} value={session.inventory_count_session_id}>
+                  {session.session_name}
+                </option>
+              ))}
+            </select>
+            <button className="btn-reset-light" onClick={fetchInventoryCountForm} disabled={inventoryCountLoading || !activeInventorySessionId}>
+              <i className="fas fa-sync-alt"></i> Refresh
+            </button>
+          </div>
+
+          <div className="panel inventory-count-form-panel">
+            <div className="inventory-count-form-heading">
+              <strong>Bohol Island State University</strong>
+              <span>Candijay Campus</span>
+              <h3>Inventory Count Form</h3>
+            </div>
+            <div className="inventory-count-form-meta">
+              <p><strong>Inventory Session:</strong> {activeInventorySession?.session_name || '-'}</p>
+              <p><strong>Scope:</strong> {activeInventorySession ? formatSessionScopePreview(activeInventorySession) : '-'}</p>
+              <p><strong>Sheet No.:</strong> ____ of ____</p>
+            </div>
+            {inventoryCountError ? <div className="report-error-inline">{inventoryCountError}</div> : null}
+            <div className="table-wrapper rpccppe-table-wrap">
+              <table className="rpccppe-table inventory-count-form-table">
+                <thead>
+                  <tr>
+                    <th>Article/Item</th>
+                    <th>Description</th>
+                    <th>Old Property No. Assigned</th>
+                    <th>New Property No. Assigned</th>
+                    <th>Unit of Measure</th>
+                    <th>Unit Value</th>
+                    <th>Quantity per Property Card</th>
+                    <th>Quantity per Physical Count</th>
+                    <th>Location/Whereabouts</th>
+                    <th>Condition</th>
+                    <th>Remarks</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {!activeInventorySessionId ? (
+                    <tr><td colSpan="11" className="text-center" style={{ padding: 24, color: '#93a0b4' }}>Start or select an inventory session first.</td></tr>
+                  ) : inventoryCountLoading ? (
+                    <tr><td colSpan="11" className="text-center" style={{ padding: 24, color: '#93a0b4' }}>Loading inventory count form...</td></tr>
+                  ) : inventoryCountRows.length > 0 ? inventoryCountRows.map((row) => {
+                    const scanned = Number(row.scan_count || 0) > 0;
+                    return (
+                      <tr key={row.asset_id}>
+                        <td>{row.asset_name || '-'}</td>
+                        <td>{row.description || row.asset_name || '-'}</td>
+                        <td>{row.property_number || '-'}</td>
+                        <td>{row.property_number || row.qr_code_string || '-'}</td>
+                        <td>{row.unit_of_measure || 'unit'}</td>
+                        <td className="numeric">{formatCurrencyPhp(row.asset_value)}</td>
+                        <td className="numeric">1</td>
+                        <td className="numeric">{scanned ? 1 : 0}</td>
+                        <td>{row.expected_location_name || '-'}</td>
+                        <td>{row.condition_label || '-'}</td>
+                        <td>{scanned ? 'Scanned' : 'Missing'}</td>
+                      </tr>
+                    );
+                  }) : (
+                    <tr><td colSpan="11" className="text-center" style={{ padding: 24, color: '#93a0b4' }}>No scoped assets found for this inventory session.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <p className="inventory-count-form-note">
+              Note: For PPE items without Property No., provide in the Remarks column other information such as Serial No./Model No./brief description that can be useful during reconciliation.
+            </p>
+            <div className="inventory-count-form-signatures">
+              <div>
+                <span>Prepared by:</span>
+                <strong>Concerned Inventory Committee Member</strong>
+              </div>
+              <div>
+                <span>Reviewed by:</span>
+                <strong>Chairman, Committee Member</strong>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {activeTab === 'disposal_list' && (
+        <>
+          <div className="report-kpi-grid">
+            <div className="panel report-kpi-card"><p>For Disposal</p><h3>{formatNumber(disposalMeta?.for_disposal || 0)}</h3></div>
+            <div className="panel report-kpi-card"><p>Disposed / Archived</p><h3>{formatNumber(disposalMeta?.disposed || 0)}</h3></div>
+            <div className="panel report-kpi-card"><p>Total Amount</p><h3>{formatCurrencyPhp(disposalMeta?.total_value || 0)}</h3></div>
+          </div>
+
+          <div className="panel report-doc-filter-panel">
+            <div className="search-input-icon report-doc-search">
+              <i className="fas fa-search"></i>
+              <input type="text" placeholder="Search article, property no., reason, or remarks..." value={disposalSearch} onChange={(e) => setDisposalSearch(e.target.value)} />
+            </div>
+            <select className="filter-select" value={disposalStatusFilter} onChange={(e) => setDisposalStatusFilter(e.target.value)}>
+              <option value="active">For Disposal Only</option>
+              <option value="disposed">Disposed / Archived</option>
+              <option value="all">All Disposal Records</option>
+            </select>
+            <select className="filter-select" value={disposalClassificationFilter} onChange={(e) => setDisposalClassificationFilter(e.target.value)}>
+              <option value="">All Classifications</option>
+              {disposalClassifications.map((row) => (
+                <option key={row.classification_id} value={row.classification_id}>{row.classification_name}</option>
+              ))}
+            </select>
+            <select className="filter-select" value={disposalFundFilter} onChange={(e) => setDisposalFundFilter(e.target.value)}>
+              <option value="">All Funds</option>
+              {disposalFundSources.map((fund) => <option key={fund} value={fund}>{fund}</option>)}
+            </select>
+            <button className="btn-reset-light" onClick={() => { setDisposalSearch(''); setDisposalClassificationFilter(''); setDisposalFundFilter(''); setDisposalStatusFilter('active'); }}>
+              <i className="fas fa-sync-alt"></i> Reset
+            </button>
+          </div>
+
+          <div className="panel rpccppe-panel">
+            <div className="rpccppe-heading">
+              <h3>LIST OF ASSETS FOR DISPOSAL / ARCHIVED DISPOSED ASSETS</h3>
+              <span>Prepared by Clerk Inventory for Property Custodian disposal finalization and records.</span>
+            </div>
+            {disposalError ? <div className="report-error-inline">{disposalError}</div> : null}
+            <div className="table-wrapper rpccppe-table-wrap">
+              <table className="rpccppe-table">
+                <thead>
+                  <tr>
+                    <th>No.</th>
+                    <th>Article</th>
+                    <th>Description</th>
+                    <th>Property Number</th>
+                    <th>Classification</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                    <th>Basis / Reason</th>
+                    <th>Reference</th>
+                    <th>Date Disposed</th>
+                    <th>Remarks</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {!disposalLoading && disposalRows.length > 0 ? disposalRows.map((row, index) => (
+                    <tr key={`${row.asset_id}-${row.disposal_case_id || 'asset'}`}>
+                      <td className="center">{index + 1}</td>
+                      <td>{row.article_name || '-'}</td>
+                      <td>{row.description || '-'}</td>
+                      <td>{row.property_number || '-'}</td>
+                      <td>{row.classification_name || '-'}</td>
+                      <td className="numeric">{formatCurrencyPhp(row.asset_value)}</td>
+                      <td>{row.status_label || '-'}</td>
+                      <td>{row.disposal_reason || row.inspector_findings || '-'}</td>
+                      <td>{row.reference_number || row.case_reference_number || row.iirup_number || '-'}</td>
+                      <td>{formatDate(row.date_disposed || row.case_date_disposed)}</td>
+                      <td>{row.disposal_remarks || row.final_remarks || row.validation_remarks || '-'}</td>
+                    </tr>
+                  )) : (
+                    <tr><td colSpan="11" className="text-center" style={{ padding: 24, color: '#93a0b4' }}>{disposalLoading ? 'Loading disposal list...' : 'No disposal records found.'}</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
 
       {(activeTab === 'physical_count_ppe' || activeTab === 'physical_count_summary') && (
         <>

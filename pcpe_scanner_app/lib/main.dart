@@ -7,6 +7,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_service.dart';
 
+part 'app_theme.dart';
+part 'scan_result.dart';
+
 void main() {
   runApp(const PcpeScannerApp());
 }
@@ -57,8 +60,21 @@ class PcpeScannerApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'PCPE Scanner',
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF3B1F82)),
+        colorScheme: ColorScheme.fromSeed(seedColor: _appPrimary),
         useMaterial3: true,
+        scaffoldBackgroundColor: _appBackground,
+        appBarTheme: const AppBarTheme(
+          backgroundColor: _appPrimary,
+          foregroundColor: Colors.white,
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(64, 50),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+        ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
           fillColor: Colors.white,
@@ -113,6 +129,28 @@ NavigationBar _clerkNavigationBar({
         icon: Icon(Icons.history),
         selectedIcon: Icon(Icons.history),
         label: 'History',
+      ),
+    ],
+  );
+}
+
+NavigationBar _inspectorNavigationBar({
+  required int selectedIndex,
+  required ValueChanged<int> onDestinationSelected,
+}) {
+  return NavigationBar(
+    selectedIndex: selectedIndex,
+    onDestinationSelected: onDestinationSelected,
+    destinations: const [
+      NavigationDestination(
+        icon: Icon(Icons.home_outlined),
+        selectedIcon: Icon(Icons.home),
+        label: 'Home',
+      ),
+      NavigationDestination(
+        icon: Icon(Icons.assignment_turned_in_outlined),
+        selectedIcon: Icon(Icons.assignment_turned_in),
+        label: 'Work',
       ),
     ],
   );
@@ -276,10 +314,12 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final ApiService _api = ApiService();
-  final TextEditingController _usernameController =
-      TextEditingController(text: 'clerk_inventory');
-  final TextEditingController _passwordController =
-      TextEditingController(text: 'password123');
+  final TextEditingController _usernameController = TextEditingController(
+    text: 'clerk_inventory',
+  );
+  final TextEditingController _passwordController = TextEditingController(
+    text: 'password123',
+  );
 
   bool _loading = false;
   bool _showPassword = false;
@@ -467,33 +507,62 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ],
                       const SizedBox(height: 20),
-                      FilledButton.icon(
-                        onPressed: _loading ? null : _login,
-                        icon: _loading
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Icon(Icons.login),
-                        label: Text(_loading ? 'Signing in...' : 'Log In'),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final compact = constraints.maxWidth < 140;
+                          final icon = _loading
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.login);
+
+                          if (compact) {
+                            return FilledButton(
+                              onPressed: _loading ? null : _login,
+                              child: icon,
+                            );
+                          }
+
+                          return FilledButton.icon(
+                            onPressed: _loading ? null : _login,
+                            icon: icon,
+                            label: Text(_loading ? 'Signing in...' : 'Log In'),
+                          );
+                        },
                       ),
                       const SizedBox(height: 10),
-                      OutlinedButton.icon(
-                        onPressed: _loading
-                            ? null
-                            : () {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => const HelperJoinScreen(),
-                                  ),
-                                );
-                              },
-                        icon: const Icon(Icons.group_add_outlined),
-                        label: const Text('Join as Helper'),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final compact = constraints.maxWidth < 170;
+
+                          final onPressed = _loading
+                              ? null
+                              : () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => const HelperJoinScreen(),
+                                    ),
+                                  );
+                                };
+
+                          if (compact) {
+                            return OutlinedButton(
+                              onPressed: onPressed,
+                              child: const Icon(Icons.group_add_outlined),
+                            );
+                          }
+
+                          return OutlinedButton.icon(
+                            onPressed: onPressed,
+                            icon: const Icon(Icons.group_add_outlined),
+                            label: const Text('Join as Helper'),
+                          );
+                        },
                       ),
                       const SizedBox(height: 12),
                       TextButton.icon(
@@ -544,7 +613,7 @@ class _HelperJoinScreenState extends State<HelperJoinScreen> {
   final TextEditingController _sessionQrController = TextEditingController();
   final TextEditingController _nameController = TextEditingController();
 
-  bool _scannerOpen = true;
+  bool _scannerOpen = false;
   bool _joining = false;
   String _message = '';
   bool _messageDanger = false;
@@ -563,7 +632,10 @@ class _HelperJoinScreenState extends State<HelperJoinScreen> {
     if (existing != null && existing.isNotEmpty) return existing;
 
     final random = Random.secure();
-    final id = List.generate(24, (_) => random.nextInt(16).toRadixString(16)).join();
+    final id = List.generate(
+      24,
+      (_) => random.nextInt(16).toRadixString(16),
+    ).join();
     await prefs.setString('helper_device_id', id);
     return id;
   }
@@ -619,7 +691,9 @@ class _HelperJoinScreenState extends State<HelperJoinScreen> {
         deviceId: await _deviceId(),
       );
       final token = response['helper_token']?.toString() ?? '';
-      final session = Map<String, dynamic>.from(response['joined_session'] ?? {});
+      final session = Map<String, dynamic>.from(
+        response['joined_session'] ?? {},
+      );
 
       if (token.isEmpty || session.isEmpty) {
         throw const ApiException('Unable to read helper session details.');
@@ -670,8 +744,6 @@ class _HelperJoinScreenState extends State<HelperJoinScreen> {
       return;
     }
 
-    await _scannerController.start();
-    if (!mounted) return;
     setState(() => _scannerOpen = true);
   }
 
@@ -787,9 +859,12 @@ class InspectorHomeScreen extends StatefulWidget {
 
 class _InspectorHomeScreenState extends State<InspectorHomeScreen> {
   final ApiService _api = ApiService();
+  final ScrollController _scrollController = ScrollController();
+  final GlobalKey _assignmentsKey = GlobalKey();
   bool _loading = true;
   String _message = '';
   bool _messageDanger = false;
+  int _selectedIndex = 0;
   Map<String, dynamic> _stats = {};
   List<Map<String, dynamic>> _assignments = [];
 
@@ -797,6 +872,47 @@ class _InspectorHomeScreenState extends State<InspectorHomeScreen> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollHomeToTop() {
+    if (!_scrollController.hasClients) return;
+    _scrollController.animateTo(
+      0,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _scrollToAssignments() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final context = _assignmentsKey.currentContext;
+      if (context == null) return;
+
+      Scrollable.ensureVisible(
+        context,
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic,
+        alignment: 0.08,
+      );
+    });
+  }
+
+  void _handleNavigation(int index) {
+    setState(() => _selectedIndex = index);
+
+    if (index == 0) {
+      _scrollHomeToTop();
+      return;
+    }
+
+    _scrollToAssignments();
   }
 
   Future<void> _load() async {
@@ -815,8 +931,12 @@ class _InspectorHomeScreenState extends State<InspectorHomeScreen> {
         _assignments = (assignments['assignments'] as List? ?? [])
             .whereType<Map>()
             .map((item) => Map<String, dynamic>.from(item))
-            .where((item) => !['Completed', 'Cancelled']
-                .contains(item['status']?.toString() ?? ''))
+            .where(
+              (item) => ![
+                'Completed',
+                'Cancelled',
+              ].contains(item['status']?.toString() ?? ''),
+            )
             .toList();
       });
     } on ApiException catch (error) {
@@ -870,15 +990,16 @@ class _InspectorHomeScreenState extends State<InspectorHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final inspectorName =
+        widget.user['full_name']?.toString() ??
+        widget.user['username']?.toString() ??
+        'Inspector';
+
     return Scaffold(
+      backgroundColor: _appBackground,
       appBar: AppBar(
         title: const Text('Inspector'),
         actions: [
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: _loading ? null : _load,
-            icon: const Icon(Icons.refresh),
-          ),
           IconButton(
             tooltip: 'Log Out',
             onPressed: () => _logout(context),
@@ -886,38 +1007,98 @@ class _InspectorHomeScreenState extends State<InspectorHomeScreen> {
           ),
         ],
       ),
+      bottomNavigationBar: _inspectorNavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: _handleNavigation,
+      ),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          controller: _scrollController,
+          padding: const EdgeInsets.all(18),
           children: [
             Card(
               elevation: 0,
-              color: const Color(0xFF1E3A5F),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(16),
+                side: const BorderSide(color: _appBorder),
               ),
               child: Padding(
                 padding: const EdgeInsets.all(18),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    const Text(
+                      'Signed in as',
+                      style: TextStyle(
+                        color: _appMutedText,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
                     Text(
-                      widget.user['full_name']?.toString() ??
-                          widget.user['username']?.toString() ??
-                          'Inspector',
+                      inspectorName,
                       style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: _appText,
                       ),
                     ),
                     const SizedBox(height: 4),
+                    Text(
+                      widget.user['user_type']?.toString() ?? 'Inspector',
+                      style: const TextStyle(color: _appMutedText),
+                    ),
+                    const SizedBox(height: 12),
+                    const _ModePill(
+                      icon: Icons.verified_user_outlined,
+                      label: 'Inspector Mode',
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Card(
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: const BorderSide(color: _appBorder),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.assignment_turned_in_outlined,
+                          color: _appPrimary,
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text(
+                            'Inspection Work',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: _appText,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Refresh',
+                          onPressed: _loading ? null : _load,
+                          icon: const Icon(Icons.refresh),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
                     const Text(
                       'Assigned inspection work',
-                      style: TextStyle(color: Color(0xFFDDEBFF)),
+                      style: TextStyle(color: _appMutedText),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
@@ -940,13 +1121,14 @@ class _InspectorHomeScreenState extends State<InspectorHomeScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 18),
             if (_message.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: _MessageBox(message: _message, danger: _messageDanger),
               ),
             Row(
+              key: _assignmentsKey,
               children: [
                 const Expanded(
                   child: Text(
@@ -999,8 +1181,12 @@ class _InspectorInspectionScreenState extends State<InspectorInspectionScreen> {
 
   late Map<String, dynamic> _assignment;
   late Map<String, dynamic> _asset;
+  late List<Map<String, dynamic>> _groupAssets;
   late List<Map<String, dynamic>> _conditions;
+  late List<Map<String, dynamic>> _previousInspections;
+  late List<Map<String, dynamic>> _maintenanceHistory;
   String _conditionId = '';
+  bool _assetScanned = false;
   bool _identityVerified = false;
   bool _locationVerified = false;
   bool _conditionVerified = false;
@@ -1009,13 +1195,27 @@ class _InspectorInspectionScreenState extends State<InspectorInspectionScreen> {
   bool _saving = false;
   String _message = '';
   bool _messageDanger = false;
+  _ScanResult? _scanResult;
 
   @override
   void initState() {
     super.initState();
     _assignment = Map<String, dynamic>.from(widget.detail['assignment'] ?? {});
     _asset = Map<String, dynamic>.from(widget.detail['asset'] ?? {});
+    _groupAssets = (widget.detail['group_assets'] as List? ?? [])
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
     _conditions = (widget.detail['conditions'] as List? ?? [])
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+    _previousInspections =
+        (widget.detail['previous_inspections'] as List? ?? [])
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList();
+    _maintenanceHistory = (widget.detail['maintenance_history'] as List? ?? [])
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
@@ -1028,10 +1228,18 @@ class _InspectorInspectionScreenState extends State<InspectorInspectionScreen> {
         {'condition_rate_id': 5, 'condition_label': 'Needs Replacement'},
       ];
     }
-    _conditionId = (_asset['condition_rate_id'] ?? _conditions.first['condition_rate_id'])
-        .toString();
+    _conditionId =
+        (_asset['condition_rate_id'] ?? _conditions.first['condition_rate_id'])
+            .toString();
     _locationController.text = _asset['current_location']?.toString() ?? '';
+    if (_isRegistrationInspection) {
+      _assetScanned = true;
+      _identityVerified = true;
+    }
   }
+
+  bool get _isRegistrationInspection =>
+      (_asset['registration_status']?.toString() ?? '') == 'Pending Inspection';
 
   @override
   void dispose() {
@@ -1047,6 +1255,7 @@ class _InspectorInspectionScreenState extends State<InspectorInspectionScreen> {
     setState(() {
       _scannerOpen = true;
       _scannerPaused = false;
+      _scanResult = null;
     });
     try {
       await _scannerController.start();
@@ -1081,6 +1290,10 @@ class _InspectorInspectionScreenState extends State<InspectorInspectionScreen> {
       setState(() {
         _message = 'Scan or enter the assigned asset QR/property number.';
         _messageDanger = true;
+        _scanResult = _ScanResult.warning(
+          title: 'Asset QR Required',
+          message: _message,
+        );
       });
       return;
     }
@@ -1088,6 +1301,8 @@ class _InspectorInspectionScreenState extends State<InspectorInspectionScreen> {
     setState(() {
       _saving = true;
       _message = '';
+      _messageDanger = false;
+      _scanResult = null;
     });
 
     try {
@@ -1098,28 +1313,37 @@ class _InspectorInspectionScreenState extends State<InspectorInspectionScreen> {
       if (!mounted) return;
       await _scannerController.stop();
       if (!mounted) return;
-      if (response['inspection_completed'] == true) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(response['message']?.toString() ??
-                'QR tag verified. Asset registration is now complete.'),
-          ),
-        );
-        Navigator.of(context).pop(true);
-        return;
-      }
       setState(() {
         _qrController.text = qr;
-        _identityVerified = response['assigned_to_inspector'] == true;
+        _assetScanned = response['assigned_to_inspector'] == true;
+        _identityVerified = _assetScanned;
         _scannerOpen = false;
         _message = response['message']?.toString() ?? 'Asset verified.';
         _messageDanger = response['assigned_to_inspector'] != true;
+        _scanResult = response['assigned_to_inspector'] == true
+            ? _ScanResult.success(
+                title: 'Asset Verified',
+                message: _message,
+              )
+            : _ScanResult.danger(title: 'Wrong Asset', message: _message);
       });
     } on ApiException catch (error) {
       if (!mounted) return;
+      try {
+        await _scannerController.stop();
+      } catch (_) {}
+      if (!mounted) return;
       setState(() {
+        _assetScanned = false;
+        _identityVerified = false;
+        _scannerOpen = false;
+        _scannerPaused = false;
         _message = error.message;
         _messageDanger = true;
+        _scanResult = _ScanResult.danger(
+          title: 'Verification Failed',
+          message: error.message,
+        );
       });
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -1129,27 +1353,72 @@ class _InspectorInspectionScreenState extends State<InspectorInspectionScreen> {
   Future<void> _submit() async {
     final findings = _findingsController.text.trim();
     final remarks = _remarksController.text.trim();
-    final isRegistration =
-        (_asset['registration_status']?.toString() ?? '') == 'Pending Inspection';
+    final isRegistration = _isRegistrationInspection;
     final isApproved =
         _identityVerified && _locationVerified && _conditionVerified;
 
+    if (!_assetScanned && !isRegistration) {
+      setState(() {
+        _message = 'Verify the assigned asset QR before submitting.';
+        _messageDanger = true;
+        _scanResult = _ScanResult.warning(
+          title: 'Asset Scan Required',
+          message: _message,
+        );
+      });
+      return;
+    }
     if (findings.isEmpty) {
       setState(() {
         _message = 'Findings are required.';
         _messageDanger = true;
+        _scanResult = _ScanResult.warning(
+          title: 'Findings Required',
+          message: _message,
+        );
       });
       return;
     }
     if (isRegistration && !isApproved && remarks.isEmpty) {
       setState(() {
-        _message = 'Remarks are required when returning an asset for correction.';
+        _message =
+            'Remarks are required when returning an asset for correction.';
         _messageDanger = true;
+        _scanResult = _ScanResult.warning(
+          title: 'Remarks Required',
+          message: _message,
+        );
       });
       return;
     }
 
-    setState(() => _saving = true);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Submit Inspection?'),
+        content: Text(
+          isApproved
+              ? 'Submit this inspection result as verified?'
+              : 'Some verification checks are not marked. Submit this inspection result with exceptions?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Review'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Submit'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _saving = true;
+      _scanResult = null;
+    });
     try {
       final response = await _api.submitInspection(
         assignmentId: _intValue(_assignment['inspection_assignment_id']),
@@ -1165,7 +1434,9 @@ class _InspectorInspectionScreenState extends State<InspectorInspectionScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(response['message']?.toString() ?? 'Inspection submitted.'),
+          content: Text(
+            response['message']?.toString() ?? 'Inspection submitted.',
+          ),
         ),
       );
       Navigator.of(context).pop(true);
@@ -1174,31 +1445,144 @@ class _InspectorInspectionScreenState extends State<InspectorInspectionScreen> {
       setState(() {
         _message = error.message;
         _messageDanger = true;
+        _scanResult = _ScanResult.danger(
+          title: 'Submission Failed',
+          message: error.message,
+        );
       });
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
+  Widget _buildQrVerificationSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 16),
+        if (_scannerOpen)
+          Card(
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: SizedBox(
+              height: 300,
+              child: Stack(
+                children: [
+                  MobileScanner(
+                    controller: _scannerController,
+                    onDetect: (capture) {
+                      if (_scannerPaused || _saving) return;
+                      String? code;
+                      for (final barcode in capture.barcodes) {
+                        final value = barcode.rawValue;
+                        if (value != null && value.trim().isNotEmpty) {
+                          code = value;
+                          break;
+                        }
+                      }
+                      if (code == null || code.trim().isEmpty) return;
+                      _scannerController.pause();
+                      setState(() => _scannerPaused = true);
+                      _verifyQr(code);
+                    },
+                  ),
+                  const _ScanFrameOverlay(),
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: 12,
+                    child: _ScannerControlBar(
+                      paused: _scannerPaused,
+                      onToggleTorch: _scannerController.toggleTorch,
+                      onSwitchCamera: _scannerController.switchCamera,
+                      onTogglePause: _toggleScannerPause,
+                      onClose: _closeScanner,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          _ScannerClosedCard(
+            onOpen: _openScanner,
+            title: 'Asset QR Scanner',
+            subtitle: 'Scan the assigned asset tag or enter the code below.',
+            buttonLabel: 'Scan',
+          ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _qrController,
+          decoration: InputDecoration(
+            labelText: 'Enter asset QR or property number',
+            prefixIcon: const Icon(Icons.qr_code),
+            suffixIcon: IconButton(
+              onPressed: _saving ? null : () => _verifyQr(),
+              icon: const Icon(Icons.check_circle_outline),
+            ),
+          ),
+          onSubmitted: (_) => _verifyQr(),
+        ),
+        if (_scanResult != null) ...[
+          const SizedBox(height: 12),
+          _ScanResultCard(result: _scanResult!),
+        ] else if (_message.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _MessageBox(message: _message, danger: _messageDanger),
+        ],
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: _saving ? null : () => _verifyQr(),
+          icon: _saving
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : Icon(
+                  Icons.qr_code_scanner,
+                ),
+          label: Text(
+            _saving
+                ? 'Verifying'
+                : 'Verify Assigned Asset',
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final title = _asset['asset_name']?.toString() ?? 'Asset Inspection';
-    final isTagVerification =
-        (_assignment['status']?.toString() ?? '') == 'Awaiting Tag Scan';
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           _InspectorAssetSummary(asset: _asset),
-          if (isTagVerification) ...[
+          const SizedBox(height: 12),
+          _InspectorAssignmentSummary(assignment: _assignment),
+          if (_isRegistrationInspection) ...[
             const SizedBox(height: 12),
             const _MessageBox(
               message:
-                  'Scan the QR code after the approved property tag is attached.',
+                  'Review this new delivery by supplier or PO, then confirm the observed location, condition, and findings.',
+            ),
+          ] else ...[
+            const SizedBox(height: 12),
+            const _MessageBox(
+              message:
+                  'Scan the assigned asset first, then confirm the observed location, condition, and findings.',
             ),
           ],
-          if ((_asset['registration_correction_note']?.toString() ?? '').isNotEmpty)
+          if ((_asset['registration_correction_note']?.toString() ?? '')
+              .isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: _MessageBox(
@@ -1206,180 +1590,162 @@ class _InspectorInspectionScreenState extends State<InspectorInspectionScreen> {
                     "Custodian note: ${_asset['registration_correction_note']}",
               ),
             ),
-          if (isTagVerification) ...[
-          const SizedBox(height: 16),
-          if (_scannerOpen)
-            Card(
-              clipBehavior: Clip.antiAlias,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
+          if (_groupAssets.length > 1) ...[
+            const SizedBox(height: 12),
+            _InspectorDeliveryAssetsSection(assets: _groupAssets),
+          ],
+          ...[
+            const SizedBox(height: 12),
+            _InspectorHistorySection(
+              previousInspections: _previousInspections,
+              maintenanceHistory: _maintenanceHistory,
+            ),
+          ],
+          if (!_isRegistrationInspection) ...[
+            _buildQrVerificationSection(),
+            const SizedBox(height: 14),
+          ] else
+            const SizedBox(height: 14),
+          ...[
+            DropdownButtonFormField<String>(
+              initialValue: _conditionId,
+              decoration: const InputDecoration(
+                labelText: 'Observed Condition',
+                prefixIcon: Icon(Icons.fact_check_outlined),
               ),
-              child: SizedBox(
-                height: 300,
-                child: Stack(
-                  children: [
-                    MobileScanner(
-                      controller: _scannerController,
-                      onDetect: (capture) {
-                        if (_scannerPaused || _saving) return;
-                        String? code;
-                        for (final barcode in capture.barcodes) {
-                          final value = barcode.rawValue;
-                          if (value != null && value.trim().isNotEmpty) {
-                            code = value;
-                            break;
-                          }
-                        }
-                        if (code == null || code.trim().isEmpty) return;
-                        _scannerController.pause();
-                        setState(() => _scannerPaused = true);
-                        _verifyQr(code);
-                      },
-                    ),
-                    const _ScanFrameOverlay(),
-                    Positioned(
-                      left: 12,
-                      right: 12,
-                      bottom: 12,
-                      child: _ScannerControlBar(
-                        paused: _scannerPaused,
-                        onToggleTorch: _scannerController.toggleTorch,
-                        onSwitchCamera: _scannerController.switchCamera,
-                        onTogglePause: _toggleScannerPause,
-                        onClose: _closeScanner,
+              items: _conditions
+                  .map(
+                    (condition) => DropdownMenuItem(
+                      value: condition['condition_rate_id'].toString(),
+                      child: Text(
+                        condition['condition_label']?.toString() ?? '-',
                       ),
                     ),
-                  ],
-                ),
-              ),
-            )
-          else
-            _ScannerClosedCard(onOpen: _openScanner),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _qrController,
-            decoration: InputDecoration(
-              labelText: 'Attached Tag QR / Property Number',
-              prefixIcon: const Icon(Icons.qr_code),
-              suffixIcon: IconButton(
-                onPressed: _saving ? null : () => _verifyQr(),
-                icon: const Icon(Icons.check_circle_outline),
+                  )
+                  .toList(),
+              onChanged: _saving
+                  ? null
+                  : (value) =>
+                        setState(() => _conditionId = value ?? _conditionId),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _locationController,
+              decoration: const InputDecoration(
+                labelText: 'Actual Location',
+                prefixIcon: Icon(Icons.location_on_outlined),
               ),
             ),
-            onSubmitted: (_) => _verifyQr(),
-          ),
-            if (_message.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              _MessageBox(message: _message, danger: _messageDanger),
-            ],
+            const SizedBox(height: 12),
+            CheckboxListTile(
+              value: _identityVerified,
+              onChanged: _isRegistrationInspection && !_saving
+                  ? (value) =>
+                        setState(() => _identityVerified = value ?? false)
+                  : null,
+              title: Text(_isRegistrationInspection ? 'Identity verified' : 'Identity verified by asset scan'),
+              subtitle: Text(
+                _isRegistrationInspection
+                    ? 'Confirmed from supplier/PO delivery documents and physical items.'
+                    : (_assetScanned
+                        ? 'The scanned code matches this assignment.'
+                        : 'Scan the assigned QR or property number first.'),
+              ),
+              controlAffinity: ListTileControlAffinity.leading,
+            ),
+            CheckboxListTile(
+              value: _locationVerified,
+              onChanged: _saving
+                  ? null
+                  : (value) =>
+                        setState(() => _locationVerified = value ?? false),
+              title: const Text('Location verified'),
+              controlAffinity: ListTileControlAffinity.leading,
+            ),
+            CheckboxListTile(
+              value: _conditionVerified,
+              onChanged: _saving
+                  ? null
+                  : (value) =>
+                        setState(() => _conditionVerified = value ?? false),
+              title: const Text('Condition verified'),
+              controlAffinity: ListTileControlAffinity.leading,
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _findingsController,
+              minLines: 3,
+              maxLines: 5,
+              decoration: const InputDecoration(
+                labelText: 'Findings',
+                alignLabelWithHint: true,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _remarksController,
+              minLines: 3,
+              maxLines: 5,
+              decoration: const InputDecoration(
+                labelText: 'Remarks',
+                alignLabelWithHint: true,
+              ),
+            ),
             const SizedBox(height: 18),
-            OutlinedButton.icon(
-              onPressed: _saving ? null : () => _verifyQr(),
+            FilledButton.icon(
+              onPressed: _saving ? null : _submit,
               icon: _saving
                   ? const SizedBox(
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.verified_outlined),
-              label: Text(_saving ? 'Verifying' : 'Verify Tag QR'),
+                  : const Icon(Icons.send),
+              label: Text(_saving ? 'Submitting' : 'Submit Inspection'),
             ),
-            const SizedBox(height: 8),
-            TextButton(
-              onPressed: _saving ? null : () => Navigator.of(context).pop(),
-              child: const Text('Close'),
-            ),
-          ] else ...[
-          const SizedBox(height: 14),
-          DropdownButtonFormField<String>(
-            value: _conditionId,
-            decoration: const InputDecoration(
-              labelText: 'Observed Condition',
-              prefixIcon: Icon(Icons.fact_check_outlined),
-            ),
-            items: _conditions
-                .map(
-                  (condition) => DropdownMenuItem(
-                    value: condition['condition_rate_id'].toString(),
-                    child: Text(condition['condition_label']?.toString() ?? '-'),
-                  ),
-                )
-                .toList(),
-            onChanged: _saving
-                ? null
-                : (value) => setState(() => _conditionId = value ?? _conditionId),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _locationController,
-            decoration: const InputDecoration(
-              labelText: 'Actual Location',
-              prefixIcon: Icon(Icons.location_on_outlined),
-            ),
-          ),
-          const SizedBox(height: 12),
-          CheckboxListTile(
-            value: _identityVerified,
-            onChanged: _saving
-                ? null
-                : (value) => setState(() => _identityVerified = value ?? false),
-            title: const Text('Identity verified'),
-            controlAffinity: ListTileControlAffinity.leading,
-          ),
-          CheckboxListTile(
-            value: _locationVerified,
-            onChanged: _saving
-                ? null
-                : (value) => setState(() => _locationVerified = value ?? false),
-            title: const Text('Location verified'),
-            controlAffinity: ListTileControlAffinity.leading,
-          ),
-          CheckboxListTile(
-            value: _conditionVerified,
-            onChanged: _saving
-                ? null
-                : (value) => setState(() => _conditionVerified = value ?? false),
-            title: const Text('Condition verified'),
-            controlAffinity: ListTileControlAffinity.leading,
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _findingsController,
-            minLines: 3,
-            maxLines: 5,
-            decoration: const InputDecoration(
-              labelText: 'Findings',
-              alignLabelWithHint: true,
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _remarksController,
-            minLines: 3,
-            maxLines: 5,
-            decoration: const InputDecoration(
-              labelText: 'Remarks',
-              alignLabelWithHint: true,
-            ),
-          ),
-          if (_message.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            _MessageBox(message: _message, danger: _messageDanger),
-          ],
-          const SizedBox(height: 18),
-          FilledButton.icon(
-            onPressed: _saving ? null : _submit,
-            icon: _saving
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.send),
-            label: Text(_saving ? 'Submitting' : 'Submit Inspection'),
-          ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+class _InspectorDeliveryAssetsSection extends StatelessWidget {
+  const _InspectorDeliveryAssetsSection({required this.assets});
+
+  final List<Map<String, dynamic>> assets;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Delivery Assets',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            ...assets.map((asset) {
+              final propertyNumber =
+                  asset['property_number']?.toString() ??
+                  'Asset #${asset['asset_id']}';
+              final name = asset['asset_name']?.toString() ?? 'Unnamed Asset';
+              final serial = asset['serial_number']?.toString() ?? '';
+              return ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.inventory_2_outlined),
+                title: Text(propertyNumber),
+                subtitle: Text(
+                  [name, if (serial.isNotEmpty) 'SN: $serial'].join(' - '),
+                ),
+              );
+            }),
+          ],
+        ),
       ),
     );
   }
@@ -1457,9 +1823,7 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
     final first = widget.user['first_name']?.toString() ?? '';
     final last = widget.user['last_name']?.toString() ?? '';
     final name = '$first $last'.trim();
-    return name.isEmpty
-        ? widget.user['username']?.toString() ?? 'Clerk'
-        : name;
+    return name.isEmpty ? widget.user['username']?.toString() ?? 'Clerk' : name;
   }
 
   String get _joinedSessionName {
@@ -1499,19 +1863,21 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
       return;
     }
 
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => AssetScannerScreen(
-          session: _joinedSession!,
-          selectedNavIndex: 2,
-        ),
-      ),
-    ).then((_) {
-      if (!mounted) return;
-      setState(() => _selectedIndex = 0);
-      _scrollHomeToTop();
-      _loadCurrentSession();
-    });
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(
+            builder: (_) => AssetScannerScreen(
+              session: _joinedSession!,
+              selectedNavIndex: 2,
+            ),
+          ),
+        )
+        .then((_) {
+          if (!mounted) return;
+          setState(() => _selectedIndex = 0);
+          _scrollHomeToTop();
+          _loadCurrentSession();
+        });
   }
 
   void _openRecentScans() {
@@ -1522,18 +1888,20 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
       return;
     }
 
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => RecentScansScreen(
-          session: _joinedSession!,
-          selectedNavIndex: 3,
-        ),
-      ),
-    ).then((_) {
-      if (!mounted) return;
-      setState(() => _selectedIndex = 0);
-      _scrollHomeToTop();
-    });
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(
+            builder: (_) => RecentScansScreen(
+              session: _joinedSession!,
+              selectedNavIndex: 3,
+            ),
+          ),
+        )
+        .then((_) {
+          if (!mounted) return;
+          setState(() => _selectedIndex = 0);
+          _scrollHomeToTop();
+        });
   }
 
   void _handleNavigation(int index) {
@@ -1584,146 +1952,150 @@ class _ScannerHomeScreenState extends State<ScannerHomeScreen> {
           controller: _scrollController,
           padding: const EdgeInsets.all(18),
           children: [
-          Card(
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: Color(0xFFE2E8F0)),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Signed in as',
-                    style: TextStyle(
-                      color: Color(0xFF64748B),
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _fullName,
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF1E293B),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                      Text(
-                        widget.user['user_type']?.toString() ?? 'Clerk Inventory',
-                        style: const TextStyle(color: Color(0xFF64748B)),
-                      ),
-                      const SizedBox(height: 12),
-                      const _ModePill(
-                        icon: Icons.inventory_2_outlined,
-                        label: 'Inventory Mode',
-                      ),
-                    ],
-                  ),
-                ),
-          ),
-          const SizedBox(height: 12),
-          Card(
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: Color(0xFFE2E8F0)),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.assignment_turned_in_outlined,
-                        color: Color(0xFF3B1F82),
-                      ),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: Text(
-                          'Current Session',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF1E293B),
-                          ),
-                        ),
-                      ),
-                      if (_loadingSession)
-                        const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      IconButton(
-                        onPressed: _loadingSession ? null : _loadCurrentSession,
-                        icon: const Icon(Icons.refresh),
-                        tooltip: 'Refresh',
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    _joinedSessionName,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF1E293B),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _sessionError.isNotEmpty
-                        ? _sessionError
-                        : _joinedSessionScope,
-                    style: TextStyle(
-                      color: _sessionError.isNotEmpty
-                          ? const Color(0xFFB91C1C)
-                          : const Color(0xFF64748B),
-                    ),
-                  ),
-                  if (_joinedSession != null) ...[
-                    const SizedBox(height: 12),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: LinearProgressIndicator(
-                        minHeight: 8,
-                        value:
-                            _doubleValue(_joinedSession!['completion_percent']) /
-                                100,
-                        backgroundColor: const Color(0xFFE2E8F0),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '${_intValue(_joinedSession!['unique_scanned_assets'])}/${_intValue(_joinedSession!['target_assets'])} counted (${_doubleValue(_joinedSession!['completion_percent']).toStringAsFixed(1)}%)',
-                      style: const TextStyle(
-                        color: Color(0xFF475569),
+            Card(
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Signed in as',
+                      style: TextStyle(
+                        color: Color(0xFF64748B),
                         fontWeight: FontWeight.w700,
                       ),
                     ),
+                    const SizedBox(height: 6),
+                    Text(
+                      _fullName,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF1E293B),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      widget.user['user_type']?.toString() ?? 'Clerk Inventory',
+                      style: const TextStyle(color: Color(0xFF64748B)),
+                    ),
+                    const SizedBox(height: 12),
+                    const _ModePill(
+                      icon: Icons.inventory_2_outlined,
+                      label: 'Inventory Mode',
+                    ),
                   ],
-                ],
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 12),
-          _HomeActionCard(
-            icon: Icons.link,
-            title: 'Join Inventory Session',
-            subtitle: 'Choose the active session assigned to you.',
-            onTap: _openJoinSession,
-          ),
-          _HomeActionCard(
-            icon: Icons.list_alt,
-            title: 'Recent Scans',
-            subtitle: 'View scans saved by you and your assigned team.',
-            onTap: _openRecentScans,
-          ),
+            const SizedBox(height: 12),
+            Card(
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.assignment_turned_in_outlined,
+                          color: Color(0xFF3B1F82),
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text(
+                            'Current Session',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF1E293B),
+                            ),
+                          ),
+                        ),
+                        if (_loadingSession)
+                          const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        IconButton(
+                          onPressed: _loadingSession
+                              ? null
+                              : _loadCurrentSession,
+                          icon: const Icon(Icons.refresh),
+                          tooltip: 'Refresh',
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      _joinedSessionName,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF1E293B),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _sessionError.isNotEmpty
+                          ? _sessionError
+                          : _joinedSessionScope,
+                      style: TextStyle(
+                        color: _sessionError.isNotEmpty
+                            ? const Color(0xFFB91C1C)
+                            : const Color(0xFF64748B),
+                      ),
+                    ),
+                    if (_joinedSession != null) ...[
+                      const SizedBox(height: 12),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          minHeight: 8,
+                          value:
+                              _doubleValue(
+                                _joinedSession!['completion_percent'],
+                              ) /
+                              100,
+                          backgroundColor: const Color(0xFFE2E8F0),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '${_intValue(_joinedSession!['unique_scanned_assets'])}/${_intValue(_joinedSession!['target_assets'])} counted (${_doubleValue(_joinedSession!['completion_percent']).toStringAsFixed(1)}%)',
+                        style: const TextStyle(
+                          color: Color(0xFF475569),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            _HomeActionCard(
+              icon: Icons.link,
+              title: 'Join Inventory Session',
+              subtitle: 'Choose the active session assigned to you.',
+              onTap: _openJoinSession,
+            ),
+            _HomeActionCard(
+              icon: Icons.list_alt,
+              title: 'Recent Scans',
+              subtitle: 'View scans saved by you and your assigned team.',
+              onTap: _openRecentScans,
+            ),
           ],
         ),
       ),
@@ -1787,9 +2159,9 @@ class _TechnicianHomeScreenState extends State<TechnicianHomeScreen> {
       setState(() {
         _logs = rawLogs is List
             ? rawLogs
-                .whereType<Map>()
-                .map((item) => Map<String, dynamic>.from(item))
-                .toList()
+                  .whereType<Map>()
+                  .map((item) => Map<String, dynamic>.from(item))
+                  .toList()
             : [];
       });
     } on ApiException catch (error) {
@@ -1812,7 +2184,9 @@ class _TechnicianHomeScreenState extends State<TechnicianHomeScreen> {
   }
 
   List<Map<String, dynamic>> get _resolvedLogs {
-    return _logs.where((log) => _maintenanceStatus(log) == 'resolved').toList();
+    return _logs
+        .where((log) => ['resolved', 'beyond_repair'].contains(_maintenanceStatus(log)))
+        .toList();
   }
 
   String get _fullName {
@@ -1847,7 +2221,9 @@ class _TechnicianHomeScreenState extends State<TechnicianHomeScreen> {
 
   Future<void> _openMaintenanceScanner() async {
     await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const TechnicianMaintenanceScanScreen()),
+      MaterialPageRoute(
+        builder: (_) => const TechnicianMaintenanceScanScreen(),
+      ),
     );
     if (!mounted) return;
     setState(() => _selectedIndex = 0);
@@ -1959,171 +2335,173 @@ class _TechnicianHomeScreenState extends State<TechnicianHomeScreen> {
           controller: _scrollController,
           padding: const EdgeInsets.all(18),
           children: [
-          Card(
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: Color(0xFFE2E8F0)),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Signed in as',
-                    style: TextStyle(
-                      color: Color(0xFF64748B),
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _fullName,
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF1E293B),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _role,
-                    style: const TextStyle(color: Color(0xFF64748B)),
-                  ),
-                  const SizedBox(height: 12),
-                  const _ModePill(
-                    icon: Icons.build_circle_outlined,
-                    label: 'Technician Mode',
-                  ),
-                ],
+            Card(
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: const BorderSide(color: Color(0xFFE2E8F0)),
               ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Card(
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: Color(0xFFE2E8F0)),
-            ),
-            child: const Padding(
-              padding: EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.build_circle_outlined,
-                        color: Color(0xFF3B1F82),
-                      ),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Technician Workspace',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF1E293B),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 10),
-                  Text(
-                    'Use this dashboard for assigned maintenance work, asset verification, and repair status updates.',
-                    style: TextStyle(color: Color(0xFF64748B)),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 18),
-          Card(
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: Color(0xFFE2E8F0)),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.assignment_turned_in_outlined,
-                        color: Color(0xFF3B1F82),
-                      ),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: Text(
-                          'Maintenance Summary',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF1E293B),
-                          ),
-                        ),
-                      ),
-                      if (_loading)
-                        const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      IconButton(
-                        onPressed: _loading ? null : _loadMaintenance,
-                        icon: const Icon(Icons.refresh),
-                        tooltip: 'Refresh',
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  if (_error.isNotEmpty)
-                    Text(
-                      _error,
-                      style: const TextStyle(color: Color(0xFFB91C1C)),
-                    )
-                  else
-                    Text(
-                      '${_assignedLogs.length} assigned, ${_resolvedLogs.length} resolved',
-                      style: const TextStyle(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Signed in as',
+                      style: TextStyle(
                         color: Color(0xFF64748B),
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                ],
+                    const SizedBox(height: 6),
+                    Text(
+                      _fullName,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF1E293B),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _role,
+                      style: const TextStyle(color: Color(0xFF64748B)),
+                    ),
+                    const SizedBox(height: 12),
+                    const _ModePill(
+                      icon: Icons.build_circle_outlined,
+                      label: 'Technician Mode',
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 18),
-          _HomeActionCard(
-            icon: Icons.assignment_outlined,
-            title: 'Assigned Maintenance',
-            subtitle: 'View scheduled and ongoing repairs assigned to you.',
-            onTap: _openAssignedMaintenance,
-          ),
-          _HomeActionCard(
-            icon: Icons.qr_code_scanner,
-            title: 'Scan Maintenance Asset',
-            subtitle: 'Scan an asset QR before starting or updating repair work.',
-            onTap: _openMaintenanceScanner,
-          ),
-          _HomeActionCard(
-            icon: Icons.fact_check_outlined,
-            title: 'Update Repair Status',
-            subtitle: 'Mark maintenance work as ongoing, repaired, or reviewed.',
-            onTap: _openRepairStatus,
-          ),
-          _HomeActionCard(
-            icon: Icons.history,
-            title: 'Maintenance Logs',
-            subtitle: 'Review completed work and previous technician notes.',
-            onTap: _openMaintenanceLogs,
-          ),
-        ],
+            const SizedBox(height: 12),
+            Card(
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              child: const Padding(
+                padding: EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.build_circle_outlined,
+                          color: Color(0xFF3B1F82),
+                        ),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Technician Workspace',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF1E293B),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: 10),
+                    Text(
+                      'Use this dashboard for assigned maintenance work, asset verification, and repair status updates.',
+                      style: TextStyle(color: Color(0xFF64748B)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Card(
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.assignment_turned_in_outlined,
+                          color: Color(0xFF3B1F82),
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text(
+                            'Maintenance Summary',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF1E293B),
+                            ),
+                          ),
+                        ),
+                        if (_loading)
+                          const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        IconButton(
+                          onPressed: _loading ? null : _loadMaintenance,
+                          icon: const Icon(Icons.refresh),
+                          tooltip: 'Refresh',
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    if (_error.isNotEmpty)
+                      Text(
+                        _error,
+                        style: const TextStyle(color: Color(0xFFB91C1C)),
+                      )
+                    else
+                      Text(
+                        '${_assignedLogs.length} assigned, ${_resolvedLogs.length} resolved',
+                        style: const TextStyle(
+                          color: Color(0xFF64748B),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            _HomeActionCard(
+              icon: Icons.assignment_outlined,
+              title: 'Assigned Maintenance',
+              subtitle: 'View scheduled and ongoing repairs assigned to you.',
+              onTap: _openAssignedMaintenance,
+            ),
+            _HomeActionCard(
+              icon: Icons.qr_code_scanner,
+              title: 'Scan Maintenance Asset',
+              subtitle:
+                  'Scan an asset QR before starting or updating repair work.',
+              onTap: _openMaintenanceScanner,
+            ),
+            _HomeActionCard(
+              icon: Icons.fact_check_outlined,
+              title: 'Update Repair Status',
+              subtitle:
+                  'Mark maintenance work as ongoing, repaired, or reviewed.',
+              onTap: _openRepairStatus,
+            ),
+            _HomeActionCard(
+              icon: Icons.history,
+              title: 'Maintenance Logs',
+              subtitle: 'Review completed work and previous technician notes.',
+              onTap: _openMaintenanceLogs,
+            ),
+          ],
         ),
       ),
     );
@@ -2185,7 +2563,9 @@ class _TechnicianMaintenanceListScreenState
   List<Map<String, dynamic>> _resolvedMaintenanceLogs(
     List<Map<String, dynamic>> logs,
   ) {
-    return logs.where((log) => _maintenanceStatus(log) == 'resolved').toList();
+    return logs
+        .where((log) => ['resolved', 'beyond_repair'].contains(_maintenanceStatus(log)))
+        .toList();
   }
 
   Future<List<Map<String, dynamic>>> _loadMaintenanceLogsForNav() async {
@@ -2194,9 +2574,9 @@ class _TechnicianMaintenanceListScreenState
 
     return rawLogs is List
         ? rawLogs
-            .whereType<Map>()
-            .map((item) => Map<String, dynamic>.from(item))
-            .toList()
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList()
         : [];
   }
 
@@ -2279,17 +2659,20 @@ class _TechnicianMaintenanceListScreenState
     final id = _intValue(updatedLog['maintenance_log_id']);
     setState(() {
       _logs = _logs
-          .map((log) => _intValue(log['maintenance_log_id']) == id
-              ? {...log, ...updatedLog}
-              : log)
+          .map(
+            (log) => _intValue(log['maintenance_log_id']) == id
+                ? {...log, ...updatedLog}
+                : log,
+          )
           .where((log) {
-        final status = _maintenanceStatus(log);
-        return widget.showResolved
-            ? status == 'resolved'
-            : status == 'scheduled' ||
-                status == 'ongoing' ||
-                status == 'requested';
-      }).toList();
+            final status = _maintenanceStatus(log);
+            return widget.showResolved
+                ? ['resolved', 'beyond_repair'].contains(status)
+                : status == 'scheduled' ||
+                      status == 'ongoing' ||
+                      status == 'requested';
+          })
+          .toList();
     });
   }
 
@@ -2387,6 +2770,7 @@ class _TechnicianMaintenanceScanScreenState
   bool _loadingNavigation = false;
   String _message = '';
   bool _messageDanger = false;
+  _ScanResult? _scanResult;
   Map<String, dynamic>? _match;
   Map<String, dynamic>? _assetDetails;
   Map<String, dynamic>? _maintenanceCandidate;
@@ -2429,7 +2813,9 @@ class _TechnicianMaintenanceScanScreenState
   List<Map<String, dynamic>> _resolvedMaintenanceLogs(
     List<Map<String, dynamic>> logs,
   ) {
-    return logs.where((log) => _maintenanceStatus(log) == 'resolved').toList();
+    return logs
+        .where((log) => ['resolved', 'beyond_repair'].contains(_maintenanceStatus(log)))
+        .toList();
   }
 
   Future<List<Map<String, dynamic>>> _loadMaintenanceLogsForNav() async {
@@ -2438,9 +2824,9 @@ class _TechnicianMaintenanceScanScreenState
 
     return rawLogs is List
         ? rawLogs
-            .whereType<Map>()
-            .map((item) => Map<String, dynamic>.from(item))
-            .toList()
+              .whereType<Map>()
+              .map((item) => Map<String, dynamic>.from(item))
+              .toList()
         : [];
   }
 
@@ -2490,6 +2876,7 @@ class _TechnicianMaintenanceScanScreenState
       _scannerPaused = false;
       _message = '';
       _messageDanger = false;
+      _scanResult = null;
     });
   }
 
@@ -2535,6 +2922,10 @@ class _TechnicianMaintenanceScanScreenState
       setState(() {
         _message = 'Scan a QR code or enter a property number.';
         _messageDanger = true;
+        _scanResult = _ScanResult.warning(
+          title: 'QR Required',
+          message: _message,
+        );
       });
       return;
     }
@@ -2544,6 +2935,7 @@ class _TechnicianMaintenanceScanScreenState
       _verifying = true;
       _message = '';
       _messageDanger = false;
+      _scanResult = null;
     });
 
     try {
@@ -2557,7 +2949,8 @@ class _TechnicianMaintenanceScanScreenState
             ? Map<String, dynamic>.from(responseAsset)
             : null;
         final canCreateMaintenance =
-            _scanMode == 'maintenance' && response['can_create_maintenance'] == true;
+            _scanMode == 'maintenance' &&
+            response['can_create_maintenance'] == true;
         final reason = response['reason']?.toString() ?? '';
 
         _assetDetails = _scanMode == 'details' && response['asset'] is Map
@@ -2571,15 +2964,43 @@ class _TechnicianMaintenanceScanScreenState
         if (_scanMode == 'details' && response['matched'] == true) {
           _message = '';
           _messageDanger = false;
+          _scanResult = _ScanResult.success(
+            title: 'Asset Found',
+            message: 'Asset details loaded.',
+          );
         } else {
-          _message = response['message']?.toString() ??
+          _message =
+              response['message']?.toString() ??
               (_scanMode == 'details'
                   ? 'Unable to load asset details.'
                   : 'Scanned asset matches assigned maintenance.');
-          _messageDanger = _scanMode == 'details' ||
+          _messageDanger =
+              _scanMode == 'details' ||
               (_scanMode == 'maintenance' &&
                   response['matched'] != true &&
                   reason != 'no_active_maintenance');
+          if (_scanMode == 'maintenance' && response['matched'] == true) {
+            _scanResult = _ScanResult.success(
+              title: 'Maintenance Matched',
+              message: _message,
+            );
+          } else if (_scanMode == 'maintenance' &&
+              reason == 'no_active_maintenance') {
+            _scanResult = _ScanResult.warning(
+              title: 'No Active Maintenance',
+              message: _message,
+              detail: canCreateMaintenance
+                  ? 'You can start a repair or checkup for this asset.'
+                  : null,
+            );
+          } else {
+            _scanResult = _ScanResult.danger(
+              title: _scanMode == 'details'
+                  ? 'Asset Not Found'
+                  : 'Maintenance Not Matched',
+              message: _message,
+            );
+          }
         }
       });
       _scrollToResult();
@@ -2591,6 +3012,10 @@ class _TechnicianMaintenanceScanScreenState
         _maintenanceCandidate = null;
         _message = error.message;
         _messageDanger = true;
+        _scanResult = _ScanResult.danger(
+          title: 'Scan Failed',
+          message: error.message,
+        );
       });
     } finally {
       if (mounted) {
@@ -2606,7 +3031,10 @@ class _TechnicianMaintenanceScanScreenState
     final logId = _intValue(log['maintenance_log_id']);
     if (logId <= 0) return;
 
-    setState(() => _verifying = true);
+    setState(() {
+      _verifying = true;
+      _scanResult = null;
+    });
     try {
       await _api.updateMaintenanceStatus(
         maintenanceLogId: logId,
@@ -2616,9 +3044,16 @@ class _TechnicianMaintenanceScanScreenState
       setState(() {
         _message = 'Maintenance started.';
         _messageDanger = false;
+        _scanResult = _ScanResult.success(
+          title: 'Maintenance Started',
+          message: _message,
+        );
         _match = {
           ...?_match,
-          'maintenance_log': {...Map<String, dynamic>.from(log), 'maintenance_status': 'ongoing'},
+          'maintenance_log': {
+            ...Map<String, dynamic>.from(log),
+            'maintenance_status': 'ongoing',
+          },
           'can_start': false,
           'can_resolve': true,
         };
@@ -2628,6 +3063,10 @@ class _TechnicianMaintenanceScanScreenState
       setState(() {
         _message = error.message;
         _messageDanger = true;
+        _scanResult = _ScanResult.danger(
+          title: 'Unable to Start',
+          message: error.message,
+        );
       });
     } finally {
       if (mounted) {
@@ -2643,13 +3082,21 @@ class _TechnicianMaintenanceScanScreenState
     final assetId = _intValue(asset['asset_id']);
     if (assetId <= 0) {
       setState(() {
-        _message = 'Unable to start maintenance because the asset id is missing.';
+        _message =
+            'Unable to start maintenance because the asset id is missing.';
         _messageDanger = true;
+        _scanResult = _ScanResult.danger(
+          title: 'Missing Asset ID',
+          message: _message,
+        );
       });
       return;
     }
 
-    setState(() => _verifying = true);
+    setState(() {
+      _verifying = true;
+      _scanResult = null;
+    });
     try {
       final created = await _api.createTechnicianMaintenance(
         assetId: assetId,
@@ -2663,9 +3110,16 @@ class _TechnicianMaintenanceScanScreenState
         _match = verified['matched'] == true ? verified : null;
         _maintenanceCandidate = null;
         _assetDetails = null;
-        _message = created['message']?.toString() ??
+        _message =
+            created['message']?.toString() ??
             '${maintenanceType == 'checkup' ? 'Checkup' : 'Repair'} started.';
         _messageDanger = false;
+        _scanResult = _ScanResult.success(
+          title: maintenanceType == 'checkup'
+              ? 'Checkup Started'
+              : 'Repair Started',
+          message: _message,
+        );
       });
       _scrollToResult();
     } on ApiException catch (error) {
@@ -2673,6 +3127,10 @@ class _TechnicianMaintenanceScanScreenState
       setState(() {
         _message = error.message;
         _messageDanger = true;
+        _scanResult = _ScanResult.danger(
+          title: 'Unable to Start',
+          message: error.message,
+        );
       });
     } finally {
       if (mounted) {
@@ -2687,9 +3145,8 @@ class _TechnicianMaintenanceScanScreenState
 
     final updated = await Navigator.of(context).push<Map<String, dynamic>>(
       MaterialPageRoute(
-        builder: (_) => ResolveMaintenanceScreen(
-          log: Map<String, dynamic>.from(log),
-        ),
+        builder: (_) =>
+            ResolveMaintenanceScreen(log: Map<String, dynamic>.from(log)),
       ),
     );
 
@@ -2697,6 +3154,10 @@ class _TechnicianMaintenanceScanScreenState
     setState(() {
       _message = 'Maintenance marked as resolved.';
       _messageDanger = false;
+      _scanResult = _ScanResult.success(
+        title: 'Maintenance Resolved',
+        message: _message,
+      );
       _match = {
         ...?_match,
         'maintenance_log': updated,
@@ -2770,6 +3231,7 @@ class _TechnicianMaintenanceScanScreenState
                 _scanMode = selection.first;
                 _message = '';
                 _messageDanger = false;
+                _scanResult = null;
                 _match = null;
                 _assetDetails = null;
                 _maintenanceCandidate = null;
@@ -2886,7 +3348,9 @@ class _TechnicianMaintenanceScanScreenState
                             ),
                             IconButton(
                               onPressed: _toggleScannerPause,
-                              icon: Icon(_scannerPaused ? Icons.play_arrow : Icons.pause),
+                              icon: Icon(
+                                _scannerPaused ? Icons.play_arrow : Icons.pause,
+                              ),
                               color: Colors.white,
                               tooltip: _scannerPaused ? 'Resume' : 'Pause',
                             ),
@@ -2926,7 +3390,10 @@ class _TechnicianMaintenanceScanScreenState
             ),
           ),
           SizedBox(key: _resultKey),
-          if (_message.isNotEmpty) ...[
+          if (_scanResult != null) ...[
+            const SizedBox(height: 14),
+            _ScanResultCard(result: _scanResult!),
+          ] else if (_message.isNotEmpty) ...[
             const SizedBox(height: 14),
             _MessageBox(message: _message, danger: _messageDanger),
           ],
@@ -3047,14 +3514,14 @@ class _MaintenanceLogCard extends StatelessWidget {
       );
       onChanged({...log, 'maintenance_status': 'ongoing'});
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Maintenance started.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Maintenance started.')));
     } on ApiException catch (error) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.message)));
     }
   }
 
@@ -3071,13 +3538,15 @@ class _MaintenanceLogCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final status = _maintenanceStatus(log);
-    final title = log['asset_name']?.toString() ??
+    final title =
+        log['asset_name']?.toString() ??
         log['property_number']?.toString() ??
         'Maintenance Asset';
     final propertyNumber = log['property_number']?.toString() ?? '-';
     final fault = log['fault_type']?.toString() ?? 'Maintenance';
     final scheduledDate = log['maintenance_date']?.toString() ?? '-';
-    final canStart = showActions && (status == 'scheduled' || status == 'requested');
+    final canStart =
+        showActions && (status == 'scheduled' || status == 'requested');
     final canResolve = showActions && status == 'ongoing';
 
     return Card(
@@ -3124,7 +3593,10 @@ class _MaintenanceLogCard extends StatelessWidget {
               value: log['technician_name']?.toString() ?? '-',
             ),
             if ((log['work_done']?.toString() ?? '').trim().isNotEmpty)
-              _PreviewLine(label: 'Work Done', value: log['work_done'].toString()),
+              _PreviewLine(
+                label: 'Work Done',
+                value: log['work_done'].toString(),
+              ),
             if ((log['remarks']?.toString() ?? '').trim().isNotEmpty)
               _PreviewLine(label: 'Remarks', value: log['remarks'].toString()),
             if (canStart || canResolve) ...[
@@ -3162,7 +3634,8 @@ class _TechnicianAssetDetailsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = asset['asset_name']?.toString() ??
+    final title =
+        asset['asset_name']?.toString() ??
         asset['article_name']?.toString() ??
         asset['description']?.toString() ??
         'Asset Details';
@@ -3245,7 +3718,8 @@ class _TechnicianAssetDetailsCard extends StatelessWidget {
             ),
             _PreviewLine(
               label: 'Category',
-              value: asset['category_name']?.toString() ??
+              value:
+                  asset['category_name']?.toString() ??
                   asset['classification_name']?.toString() ??
                   '-',
             ),
@@ -3289,11 +3763,7 @@ class _AssetImageFallback extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
-            Icons.image_outlined,
-            color: Color(0xFF3B1F82),
-            size: 42,
-          ),
+          const Icon(Icons.image_outlined, color: Color(0xFF3B1F82), size: 42),
           const SizedBox(height: 8),
           Text(
             label,
@@ -3314,7 +3784,8 @@ class ResolveMaintenanceScreen extends StatefulWidget {
   final Map<String, dynamic> log;
 
   @override
-  State<ResolveMaintenanceScreen> createState() => _ResolveMaintenanceScreenState();
+  State<ResolveMaintenanceScreen> createState() =>
+      _ResolveMaintenanceScreenState();
 }
 
 class _ResolveMaintenanceScreenState extends State<ResolveMaintenanceScreen> {
@@ -3326,6 +3797,7 @@ class _ResolveMaintenanceScreenState extends State<ResolveMaintenanceScreen> {
 
   bool _saving = false;
   String _dateResolved = _todayDateString();
+  String _maintenanceOutcome = 'resolved';
   String _error = '';
 
   @override
@@ -3355,6 +3827,7 @@ class _ResolveMaintenanceScreenState extends State<ResolveMaintenanceScreen> {
         workDone: workDone,
         dateResolved: _dateResolved,
         repairCost: double.tryParse(_costController.text.trim()) ?? 0,
+        maintenanceStatus: _maintenanceOutcome,
         followUpMaintenanceDate: _followUpController.text.trim(),
         remarks: _remarksController.text.trim(),
       );
@@ -3362,7 +3835,7 @@ class _ResolveMaintenanceScreenState extends State<ResolveMaintenanceScreen> {
       if (!mounted) return;
       Navigator.of(context).pop({
         ...widget.log,
-        'maintenance_status': 'resolved',
+        'maintenance_status': _maintenanceOutcome,
         'work_done': workDone,
         'resolved_at': _dateResolved,
         'repair_cost': double.tryParse(_costController.text.trim()) ?? 0,
@@ -3405,6 +3878,27 @@ class _ResolveMaintenanceScreenState extends State<ResolveMaintenanceScreen> {
               labelText: 'Work Done',
               alignLabelWithHint: true,
             ),
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            value: _maintenanceOutcome,
+            decoration: const InputDecoration(
+              labelText: 'Repair Outcome',
+              prefixIcon: Icon(Icons.task_alt),
+            ),
+            items: const [
+              DropdownMenuItem(value: 'resolved', child: Text('Resolved')),
+              DropdownMenuItem(
+                value: 'beyond_repair',
+                child: Text('Beyond Repair'),
+              ),
+            ],
+            onChanged: _saving
+                ? null
+                : (value) {
+                    if (value == null) return;
+                    setState(() => _maintenanceOutcome = value);
+                  },
           ),
           const SizedBox(height: 12),
           TextField(
@@ -3508,6 +4002,7 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
 
   Map<String, dynamic>? _preview;
   Map<String, dynamic>? _lastSavedScan;
+  _ScanResult? _scanResult;
   bool _scannerOpen = false;
   bool _scannerPaused = false;
   bool _cameraBusy = false;
@@ -3572,10 +4067,8 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
       case 3:
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(
-            builder: (_) => RecentScansScreen(
-              session: widget.session,
-              selectedNavIndex: 3,
-            ),
+            builder: (_) =>
+                RecentScansScreen(session: widget.session, selectedNavIndex: 3),
           ),
         );
         break;
@@ -3590,6 +4083,7 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
       if (!silent) {
         _message = '';
         _messageDanger = false;
+        _scanResult = null;
       }
     });
 
@@ -3624,9 +4118,18 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
       if (!silent && synced > 0) {
         _message = '$synced queued scan${synced == 1 ? '' : 's'} synced.';
         _messageDanger = false;
+        _scanResult = _ScanResult.success(
+          title: 'Queued Scans Synced',
+          message: _message,
+        );
       } else if (!silent && remaining.isNotEmpty) {
-        _message = 'Still offline. ${remaining.length} scan${remaining.length == 1 ? '' : 's'} pending.';
+        _message =
+            'Still offline. ${remaining.length} scan${remaining.length == 1 ? '' : 's'} pending.';
         _messageDanger = true;
+        _scanResult = _ScanResult.warning(
+          title: 'Still Offline',
+          message: _message,
+        );
       }
     });
   }
@@ -3637,6 +4140,10 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
       setState(() {
         _message = 'Scan a QR code or enter a property number.';
         _messageDanger = true;
+        _scanResult = _ScanResult.danger(
+          title: 'Nothing to Scan',
+          message: _message,
+        );
       });
       return;
     }
@@ -3646,6 +4153,7 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
       _previewing = true;
       _message = '';
       _messageDanger = false;
+      _scanResult = null;
     });
 
     try {
@@ -3662,6 +4170,26 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
         _scannerOpen = false;
         _message = response['status_label']?.toString() ?? 'Ready to scan';
         _messageDanger = false;
+        final duplicate = _intValue(response['is_duplicate']) == 1;
+        final found = response['asset_found'] == true;
+        _scanResult = duplicate
+            ? _ScanResult.warning(
+                title: 'Already Scanned',
+                message: 'This asset was already counted in this session.',
+                detail:
+                    'Scanned by ${response['duplicate_scanned_by'] ?? 'another user'} at ${response['duplicate_scanned_at'] ?? '-'}.',
+              )
+            : found
+            ? _ScanResult.success(
+                title: 'Asset Found',
+                message: 'Review the details, then confirm the scan.',
+              )
+            : _ScanResult.danger(
+                title: 'Asset Not Found',
+                message:
+                    response['message']?.toString() ??
+                    'This code does not match an asset in the session.',
+              );
       });
     } on ApiException catch (error) {
       if (!mounted) return;
@@ -3669,6 +4197,10 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
         _preview = null;
         _message = error.message;
         _messageDanger = true;
+        _scanResult = _ScanResult.danger(
+          title: 'Preview Failed',
+          message: error.message,
+        );
       });
     } finally {
       if (mounted) {
@@ -3683,6 +4215,10 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
       setState(() {
         _message = 'Preview the asset before confirming the scan.';
         _messageDanger = true;
+        _scanResult = _ScanResult.warning(
+          title: 'Preview Required',
+          message: _message,
+        );
       });
       return;
     }
@@ -3716,6 +4252,7 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
       _saving = true;
       _message = '';
       _messageDanger = false;
+      _scanResult = null;
     });
 
     final offlinePayload = {
@@ -3751,12 +4288,21 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
         _conditionId = '2';
         _message = response['message']?.toString() ?? 'Scan saved.';
         _messageDanger = false;
+        _scanResult = _ScanResult.success(
+          title: 'Scan Saved',
+          message: _message,
+          detail: response['scan_status_label']?.toString(),
+        );
       });
     } on ApiException catch (error) {
       if (!mounted) return;
       setState(() {
         _message = error.message;
         _messageDanger = true;
+        _scanResult = _ScanResult.danger(
+          title: 'Scan Not Saved',
+          message: error.message,
+        );
       });
     } catch (_) {
       await OfflineScanQueue.enqueue(offlinePayload);
@@ -3775,6 +4321,11 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
         _conditionId = '2';
         _message = 'No connection. Scan saved offline and will sync later.';
         _messageDanger = false;
+        _scanResult = _ScanResult.warning(
+          title: 'Saved Offline',
+          message: _message,
+          detail: 'It will sync automatically when the API is reachable.',
+        );
       });
     } finally {
       if (mounted) {
@@ -3820,6 +4371,7 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
     setState(() {
       _scannerOpen = true;
       _scannerPaused = false;
+      _scanResult = null;
     });
   }
 
@@ -3846,7 +4398,8 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
   Widget build(BuildContext context) {
     final sessionName =
         widget.session['session_name']?.toString() ?? 'Inventory Session';
-    final scope = widget.session['scope_label']?.toString() ??
+    final scope =
+        widget.session['scope_label']?.toString() ??
         widget.session['scope_value']?.toString() ??
         '-';
 
@@ -3915,6 +4468,7 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
                   _lastSavedScan = null;
                   _message = '';
                   _messageDanger = false;
+                  _scanResult = null;
                   _scannerOpen = true;
                 });
               },
@@ -4001,7 +4555,10 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
               ),
             ),
           ),
-          if (_message.isNotEmpty) ...[
+          if (_scanResult != null) ...[
+            const SizedBox(height: 12),
+            _ScanResultCard(result: _scanResult!),
+          ] else if (_message.isNotEmpty) ...[
             const SizedBox(height: 12),
             _MessageBox(message: _message, danger: _messageDanger),
           ],
@@ -4072,9 +4629,17 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
 }
 
 class _ScannerClosedCard extends StatelessWidget {
-  const _ScannerClosedCard({required this.onOpen});
+  const _ScannerClosedCard({
+    required this.onOpen,
+    this.title = 'Phone Camera Scanner',
+    this.subtitle = 'Open the camera or enter the QR value manually.',
+    this.buttonLabel = 'Open',
+  });
 
   final VoidCallback onOpen;
+  final String title;
+  final String subtitle;
+  final String buttonLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -4086,22 +4651,22 @@ class _ScannerClosedCard extends StatelessWidget {
         padding: const EdgeInsets.all(18),
         child: Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Phone Camera Scanner',
-                    style: TextStyle(
+                    title,
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  SizedBox(height: 6),
+                  const SizedBox(height: 6),
                   Text(
-                    'Open the camera or enter the QR value manually.',
-                    style: TextStyle(color: Color(0xFFDDEBFF)),
+                    subtitle,
+                    style: const TextStyle(color: Color(0xFFDDEBFF)),
                   ),
                 ],
               ),
@@ -4109,7 +4674,7 @@ class _ScannerClosedCard extends StatelessWidget {
             FilledButton.icon(
               onPressed: onOpen,
               icon: const Icon(Icons.photo_camera),
-              label: const Text('Open'),
+              label: Text(buttonLabel),
             ),
           ],
         ),
@@ -4189,11 +4754,7 @@ class _ScannerControlBar extends StatelessWidget {
             label: paused ? 'Resume' : 'Pause',
             onTap: onTogglePause,
           ),
-          _ScannerIconButton(
-            icon: Icons.close,
-            label: 'Close',
-            onTap: onClose,
-          ),
+          _ScannerIconButton(icon: Icons.close, label: 'Close', onTap: onClose),
         ],
       ),
     );
@@ -4413,9 +4974,9 @@ class _RecentScansScreenState extends State<RecentScansScreen> {
       setState(() {
         _records = rawRecords is List
             ? rawRecords
-                .whereType<Map>()
-                .map((item) => Map<String, dynamic>.from(item))
-                .toList()
+                  .whereType<Map>()
+                  .map((item) => Map<String, dynamic>.from(item))
+                  .toList()
             : [];
         _pendingRecords = pendingQueue
             .where((item) => _intValue(item['session_id']) == sessionId)
@@ -4480,9 +5041,11 @@ class _RecentScansScreenState extends State<RecentScansScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        title: Text((widget.helperToken ?? '').isNotEmpty
-            ? 'Helper Recent Scans'
-            : 'Recent Scans'),
+        title: Text(
+          (widget.helperToken ?? '').isNotEmpty
+              ? 'Helper Recent Scans'
+              : 'Recent Scans',
+        ),
         backgroundColor: const Color(0xFF3B1F82),
         foregroundColor: Colors.white,
         actions: [
@@ -4533,11 +5096,12 @@ class _RecentScansScreenState extends State<RecentScansScreen> {
               const _MessageBox(
                 message: 'No scans yet. Scan an asset to start the feed.',
               )
-            else
-              ...[
-                ..._pendingRecords.map((record) => _RecentScanCard(record: record)),
-                ..._records.map((record) => _RecentScanCard(record: record)),
-              ],
+            else ...[
+              ..._pendingRecords.map(
+                (record) => _RecentScanCard(record: record),
+              ),
+              ..._records.map((record) => _RecentScanCard(record: record)),
+            ],
           ],
         ),
       ),
@@ -4552,10 +5116,12 @@ class _RecentScanCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = record['asset_name']?.toString() ??
+    final title =
+        record['asset_name']?.toString() ??
         record['qr_code_string']?.toString() ??
         '-';
-    final propertyNumber = record['property_number']?.toString() ??
+    final propertyNumber =
+        record['property_number']?.toString() ??
         record['qr_code_string']?.toString() ??
         '-';
     final status = record['scan_status_label']?.toString() ?? 'Scanned';
@@ -4643,8 +5209,8 @@ class _AssetPreviewCard extends StatelessWidget {
           color: duplicate
               ? const Color(0xFFF59E0B)
               : found
-                  ? const Color(0xFF86EFAC)
-                  : const Color(0xFFFCA5A5),
+              ? const Color(0xFF86EFAC)
+              : const Color(0xFFFCA5A5),
         ),
       ),
       child: Padding(
@@ -4717,7 +5283,7 @@ class _PreviewLine extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 130,
+            width: 150,
             child: Text(
               label,
               style: const TextStyle(
@@ -4786,9 +5352,9 @@ class _JoinSessionScreenState extends State<JoinSessionScreen> {
       setState(() {
         _sessions = rawSessions is List
             ? rawSessions
-                .whereType<Map>()
-                .map((item) => Map<String, dynamic>.from(item))
-                .toList()
+                  .whereType<Map>()
+                  .map((item) => Map<String, dynamic>.from(item))
+                  .toList()
             : [];
         _joinedSessionId = _intValue(response['joined_session_id']);
       });
@@ -4816,9 +5382,9 @@ class _JoinSessionScreenState extends State<JoinSessionScreen> {
       final joined = response['joined_session'];
 
       if (!mounted) return;
-      Navigator.of(context).pop(
-        joined is Map ? Map<String, dynamic>.from(joined) : session,
-      );
+      Navigator.of(
+        context,
+      ).pop(joined is Map ? Map<String, dynamic>.from(joined) : session);
     } on ApiException catch (error) {
       if (!mounted) return;
       setState(() => _error = error.message);
@@ -4833,7 +5399,8 @@ class _JoinSessionScreenState extends State<JoinSessionScreen> {
     if (_currentSession != null) return _currentSession;
 
     for (final session in _sessions) {
-      if (_intValue(session['inventory_count_session_id']) == _joinedSessionId) {
+      if (_intValue(session['inventory_count_session_id']) ==
+          _joinedSessionId) {
         return session;
       }
     }
@@ -4859,10 +5426,8 @@ class _JoinSessionScreenState extends State<JoinSessionScreen> {
 
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(
-            builder: (_) => AssetScannerScreen(
-              session: session,
-              selectedNavIndex: 2,
-            ),
+            builder: (_) =>
+                AssetScannerScreen(session: session, selectedNavIndex: 2),
           ),
         );
         break;
@@ -4870,17 +5435,17 @@ class _JoinSessionScreenState extends State<JoinSessionScreen> {
         final session = _activeSession;
         if (session == null) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Join a session before viewing scans.')),
+            const SnackBar(
+              content: Text('Join a session before viewing scans.'),
+            ),
           );
           return;
         }
 
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(
-            builder: (_) => RecentScansScreen(
-              session: session,
-              selectedNavIndex: 3,
-            ),
+            builder: (_) =>
+                RecentScansScreen(session: session, selectedNavIndex: 3),
           ),
         );
         break;
@@ -4939,15 +5504,18 @@ class _JoinSessionScreenState extends State<JoinSessionScreen> {
               )
             else if (_sessions.isEmpty)
               const _MessageBox(
-                message: 'No assigned sessions found. Ask the custodian to assign you to a session.',
+                message:
+                    'No assigned sessions found. Ask the custodian to assign you to a session.',
               )
             else
               ..._sessions.map(
                 (session) => _SessionCard(
                   session: session,
-                  joined: _intValue(session['inventory_count_session_id']) ==
+                  joined:
+                      _intValue(session['inventory_count_session_id']) ==
                       _joinedSessionId,
-                  joining: _joiningSessionId ==
+                  joining:
+                      _joiningSessionId ==
                       _intValue(session['inventory_count_session_id']),
                   onJoin: () => _joinSession(session),
                 ),
@@ -4975,14 +5543,17 @@ class _SessionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final status = session['status_label']?.toString() ?? 'Planned';
-    final sessionName = session['session_name']?.toString() ?? 'Inventory Session';
-    final scope = session['scope_label']?.toString() ??
+    final sessionName =
+        session['session_name']?.toString() ?? 'Inventory Session';
+    final scope =
+        session['scope_label']?.toString() ??
         session['scope_value']?.toString() ??
         '-';
     final percent = _doubleValue(session['completion_percent']);
     final counted = _intValue(session['unique_scanned_assets']);
     final target = _intValue(session['target_assets']);
-    final canJoin = _intValue(session['status_id']) == 12 ||
+    final canJoin =
+        _intValue(session['status_id']) == 12 ||
         _intValue(session['status_id']) == 13;
 
     return Card(
@@ -5049,7 +5620,11 @@ class _SessionCard extends StatelessWidget {
                       )
                     : Icon(joined ? Icons.check_circle : Icons.login),
                 label: Text(
-                  joining ? 'Joining...' : joined ? 'Use This Session' : 'Join Session',
+                  joining
+                      ? 'Joining...'
+                      : joined
+                      ? 'Use This Session'
+                      : 'Join Session',
                 ),
               ),
             ),
@@ -5068,23 +5643,25 @@ class _StatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final normalized = status.toLowerCase();
-    final isGood = normalized == 'ongoing' ||
+    final isGood =
+        normalized == 'ongoing' ||
         normalized == 'joined' ||
         normalized == 'matched' ||
         normalized == 'saved';
-    final isWarning = normalized.contains('duplicate') ||
+    final isWarning =
+        normalized.contains('duplicate') ||
         normalized.contains('mismatch') ||
         normalized.contains('unregistered');
     final Color background = isGood
         ? const Color(0xFFDCFCE7)
         : isWarning
-            ? const Color(0xFFFEF3C7)
-            : const Color(0xFFDBEAFE);
+        ? const Color(0xFFFEF3C7)
+        : const Color(0xFFDBEAFE);
     final Color foreground = isGood
         ? const Color(0xFF166534)
         : isWarning
-            ? const Color(0xFF92400E)
-            : const Color(0xFF1D4ED8);
+        ? const Color(0xFF92400E)
+        : const Color(0xFF1D4ED8);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -5138,9 +5715,17 @@ int _intValue(Object? value) {
 }
 
 String _maintenanceStatus(Map<String, dynamic> log) {
-  final status = log['maintenance_status']?.toString().trim().toLowerCase() ?? '';
+  final status =
+      log['maintenance_status']?.toString().trim().toLowerCase() ?? '';
   if (status == 'reported') return 'requested';
-  if (['requested', 'scheduled', 'ongoing', 'resolved', 'declined'].contains(status)) {
+  if ([
+    'requested',
+    'scheduled',
+    'ongoing',
+    'resolved',
+    'beyond_repair',
+    'declined',
+  ].contains(status)) {
     return status;
   }
   return 'requested';
@@ -5154,6 +5739,8 @@ String _maintenanceStatusLabel(String status) {
       return 'Ongoing';
     case 'resolved':
       return 'Resolved';
+    case 'beyond_repair':
+      return 'Beyond Repair';
     case 'declined':
       return 'Declined';
     default:
@@ -5177,6 +5764,21 @@ double _doubleValue(Object? value) {
   return double.tryParse(value?.toString() ?? '') ?? 0;
 }
 
+String _formatPhpAmount(Object? value) {
+  final amount = _doubleValue(value);
+  if (amount <= 0) return '-';
+  final whole = amount.truncate().toString();
+  final buffer = StringBuffer();
+  for (var i = 0; i < whole.length; i++) {
+    if (i > 0 && (whole.length - i) % 3 == 0) {
+      buffer.write(',');
+    }
+    buffer.write(whole[i]);
+  }
+  final cents = ((amount - amount.truncate()) * 100).round();
+  return 'PHP ${buffer.toString()}.${cents.toString().padLeft(2, '0')}';
+}
+
 class _InspectorStatPill extends StatelessWidget {
   const _InspectorStatPill({required this.label, required this.value});
 
@@ -5188,15 +5790,12 @@ class _InspectorStatPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.14),
+        color: _appTint,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         '$label $value',
-        style: const TextStyle(
-          color: Colors.white,
-          fontWeight: FontWeight.w800,
-        ),
+        style: const TextStyle(color: _appPrimary, fontWeight: FontWeight.w800),
       ),
     );
   }
@@ -5214,12 +5813,13 @@ class _InspectorAssignmentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final status = assignment['status']?.toString() ?? 'Assigned';
+    final reason = assignment['reason_for_inspection']?.toString().trim() ?? '';
     return Card(
       elevation: 0,
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
+        side: const BorderSide(color: _appBorder),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -5230,8 +5830,8 @@ class _InspectorAssignmentCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const CircleAvatar(
-                  backgroundColor: Color(0xFFEDE9FE),
-                  foregroundColor: Color(0xFF3B1F82),
+                  backgroundColor: _appTint,
+                  foregroundColor: _appPrimary,
                   child: Icon(Icons.verified_user_outlined),
                 ),
                 const SizedBox(width: 12),
@@ -5250,10 +5850,13 @@ class _InspectorAssignmentCard extends StatelessWidget {
                       const SizedBox(height: 3),
                       Text(
                         [
-                          assignment['property_number']?.toString(),
-                          assignment['current_location']?.toString(),
-                        ].whereType<String>().where((value) => value.isNotEmpty).join(' - '),
-                        style: const TextStyle(color: Color(0xFF64748B)),
+                              assignment['property_number']?.toString(),
+                              assignment['current_location']?.toString(),
+                            ]
+                            .whereType<String>()
+                            .where((value) => value.isNotEmpty)
+                            .join(' - '),
+                        style: const TextStyle(color: _appMutedText),
                       ),
                     ],
                   ),
@@ -5262,6 +5865,10 @@ class _InspectorAssignmentCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
+            if (reason.isNotEmpty) ...[
+              _PreviewLine(label: 'Reason', value: reason),
+              const SizedBox(height: 4),
+            ],
             Wrap(
               spacing: 16,
               runSpacing: 8,
@@ -5288,15 +5895,249 @@ class _InspectorAssignmentCard extends StatelessWidget {
               child: FilledButton.icon(
                 onPressed: onInspect,
                 icon: const Icon(Icons.fact_check_outlined),
-                label: Text(status == 'Awaiting Tag Scan'
-                    ? 'Verify Tag'
-                    : status == 'In Progress'
-                        ? 'Continue Inspection'
-                        : 'Inspect'),
+                label: Text(
+                  status == 'In Progress'
+                      ? 'Continue Inspection'
+                      : 'Inspect',
+                ),
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _InspectorAssignmentSummary extends StatelessWidget {
+  const _InspectorAssignmentSummary({required this.assignment});
+
+  final Map<String, dynamic> assignment;
+
+  @override
+  Widget build(BuildContext context) {
+    final reason = assignment['reason_for_inspection']?.toString().trim() ?? '';
+    final status = assignment['status']?.toString() ?? 'Assigned';
+
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: _appBorder),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.assignment_outlined, color: _appPrimary),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'Assignment Details',
+                    style: TextStyle(
+                      color: _appText,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+                _StatusPill(status: status),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _PreviewLine(
+              label: 'Reason',
+              value: reason.isEmpty ? 'No reason provided.' : reason,
+            ),
+            _PreviewLine(
+              label: 'Priority',
+              value: assignment['priority']?.toString() ?? 'Normal',
+            ),
+            _PreviewLine(
+              label: 'Assigned By',
+              value: assignment['assigned_by_name']?.toString() ?? '-',
+            ),
+            _PreviewLine(
+              label: 'Assigned Date',
+              value: (assignment['assigned_date']?.toString() ?? '-')
+                  .split(' ')
+                  .first,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _InspectorHistorySection extends StatelessWidget {
+  const _InspectorHistorySection({
+    required this.previousInspections,
+    required this.maintenanceHistory,
+  });
+
+  final List<Map<String, dynamic>> previousInspections;
+  final List<Map<String, dynamic>> maintenanceHistory;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasInspections = previousInspections.isNotEmpty;
+    final hasMaintenance = maintenanceHistory.isNotEmpty;
+
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: _appBorder),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.history, color: _appPrimary),
+                SizedBox(width: 10),
+                Text(
+                  'Asset History',
+                  style: TextStyle(
+                    color: _appText,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Previous Inspections',
+              style: TextStyle(
+                color: hasInspections ? _appText : _appMutedText,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (hasInspections)
+              ...previousInspections
+                  .take(3)
+                  .map(
+                    (record) => _InspectorHistoryItem(
+                      icon: Icons.fact_check_outlined,
+                      title:
+                          record['observed_condition_label']?.toString() ??
+                          'Inspection',
+                      subtitle: record['findings']?.toString() ?? '-',
+                      meta: (record['inspection_date']?.toString() ?? '-')
+                          .split(' ')
+                          .first,
+                    ),
+                  )
+            else
+              const Text(
+                'No previous inspection records.',
+                style: TextStyle(color: _appMutedText),
+              ),
+            const SizedBox(height: 14),
+            Text(
+              'Maintenance History',
+              style: TextStyle(
+                color: hasMaintenance ? _appText : _appMutedText,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (hasMaintenance)
+              ...maintenanceHistory
+                  .take(3)
+                  .map(
+                    (log) => _InspectorHistoryItem(
+                      icon: Icons.build_outlined,
+                      title:
+                          log['maintenance_type']?.toString() ??
+                          log['maintenance_status']?.toString() ??
+                          'Maintenance',
+                      subtitle:
+                          log['remarks']?.toString() ??
+                          log['work_done']?.toString() ??
+                          '-',
+                      meta:
+                          (log['maintenance_date']?.toString() ??
+                                  log['created_at']?.toString() ??
+                                  '-')
+                              .split(' ')
+                              .first,
+                    ),
+                  )
+            else
+              const Text(
+                'No maintenance records.',
+                style: TextStyle(color: _appMutedText),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _InspectorHistoryItem extends StatelessWidget {
+  const _InspectorHistoryItem({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.meta,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final String meta;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: _appMutedText, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title.isEmpty ? '-' : title,
+                  style: const TextStyle(
+                    color: _appText,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle.isEmpty ? '-' : subtitle,
+                  style: const TextStyle(color: _appMutedText),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            meta.isEmpty ? '-' : meta,
+            style: const TextStyle(
+              color: _appMutedText,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -5321,10 +6162,7 @@ class _InspectorMiniFact extends StatelessWidget {
             fontWeight: FontWeight.w700,
           ),
         ),
-        Text(
-          value,
-          style: const TextStyle(fontWeight: FontWeight.w900),
-        ),
+        Text(value, style: const TextStyle(fontWeight: FontWeight.w900)),
       ],
     );
   }
@@ -5339,14 +6177,28 @@ class _InspectorEmptyCard extends StatelessWidget {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
+        side: const BorderSide(color: _appBorder),
       ),
       child: const Padding(
-        padding: EdgeInsets.all(18),
+        padding: EdgeInsets.all(20),
         child: Center(
-          child: Text(
-            'No active inspection assignments.',
-            style: TextStyle(color: Color(0xFF64748B)),
+          child: Column(
+            children: [
+              Icon(
+                Icons.assignment_late_outlined,
+                color: _appMutedText,
+                size: 34,
+              ),
+              SizedBox(height: 8),
+              Text(
+                'No active inspection assignments.',
+                style: TextStyle(
+                  color: _appMutedText,
+                  fontWeight: FontWeight.w700,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ],
           ),
         ),
       ),
@@ -5398,6 +6250,10 @@ class _InspectorAssetSummary extends StatelessWidget {
               value: asset['condition_label']?.toString() ?? '-',
             ),
             _PreviewLine(
+              label: 'Amount',
+              value: _formatPhpAmount(asset['asset_value']),
+            ),
+            _PreviewLine(
               label: 'Current Location',
               value: asset['current_location']?.toString() ?? '-',
             ),
@@ -5436,16 +6292,16 @@ class _HomeActionCard extends StatelessWidget {
       ),
       child: ListTile(
         onTap: onTap,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 10,
+        ),
         leading: CircleAvatar(
           backgroundColor: const Color(0xFFEDE9FE),
           foregroundColor: const Color(0xFF3B1F82),
           child: Icon(icon),
         ),
-        title: Text(
-          title,
-          style: const TextStyle(fontWeight: FontWeight.w800),
-        ),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
         subtitle: Text(subtitle),
         trailing: const Icon(Icons.chevron_right),
       ),
@@ -5464,18 +6320,18 @@ class _ModePill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFFEDE9FE),
+        color: _appTint,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 16, color: const Color(0xFF3B1F82)),
+          Icon(icon, size: 16, color: _appPrimary),
           const SizedBox(width: 6),
           Text(
             label,
             style: const TextStyle(
-              color: Color(0xFF3B1F82),
+              color: _appPrimary,
               fontWeight: FontWeight.w800,
             ),
           ),

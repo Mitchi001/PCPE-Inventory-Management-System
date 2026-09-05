@@ -45,7 +45,7 @@ const InspectorReview = ({ userInfo, isActive = true }) => {
       <InventoryPageHeader
         icon="fas fa-clipboard-check"
         title="Physical Count Review"
-        subtitle="Review each inventory count session before property custodian validation begins."
+        subtitle="Review inventory count sessions and open discrepancy queues that need inspector verification."
         actions={(
           <button type="button" className="btn btn-gray" onClick={refresh} disabled={loading}>
             <i className="fas fa-rotate-right"></i> Refresh
@@ -129,7 +129,7 @@ const InspectorReview = ({ userInfo, isActive = true }) => {
 
               <div className="inventory-review-metrics">
                 <span>Clerk: <strong>{selectedSession.assigned_clerk_name || '-'}</strong></span>
-                <span>Review Role: <strong>Property Custodian</strong></span>
+                <span>Review Role: <strong>Inspector</strong></span>
               </div>
 
               <div className="inventory-detail-list" style={{ marginTop: '18px' }}>

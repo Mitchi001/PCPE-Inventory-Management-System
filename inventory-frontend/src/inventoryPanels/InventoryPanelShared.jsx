@@ -82,7 +82,19 @@ export const InventoryPageHeader = ({ icon, title, subtitle, actions }) => (
 export const InventorySummaryCards = ({ cards }) => (
   <div className="custodian-kpi-grid inventory-role-kpi-grid">
     {cards.map((card) => (
-      <div className="custodian-kpi-card inventory-kpi-card" key={card.key}>
+      <div
+        className={`custodian-kpi-card inventory-kpi-card ${card.tone || ''} ${card.onClick ? 'is-clickable' : ''} ${card.active ? 'is-active' : ''}`}
+        key={card.key}
+        role={card.onClick ? 'button' : undefined}
+        tabIndex={card.onClick ? 0 : undefined}
+        onClick={card.onClick}
+        onKeyDown={card.onClick ? (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            card.onClick();
+          }
+        } : undefined}
+      >
         <div className="custodian-kpi-head">
           <div>
             <p>{card.title}</p>
@@ -166,11 +178,23 @@ export const InventoryConfirmModal = ({
   );
 };
 
-export const InventoryEmptyState = ({ icon, title, description }) => (
+export const InventoryEmptyState = ({ icon, title, description, onIconClick, iconLabel }) => (
   <div className="inventory-empty-state">
-    <span className="inventory-empty-icon">
-      <i className={icon}></i>
-    </span>
+    {onIconClick ? (
+      <button
+        type="button"
+        className="inventory-empty-icon inventory-empty-icon-button"
+        onClick={onIconClick}
+        aria-label={iconLabel || title}
+        title={iconLabel || title}
+      >
+        <i className={icon}></i>
+      </button>
+    ) : (
+      <span className="inventory-empty-icon">
+        <i className={icon}></i>
+      </span>
+    )}
     <h3>{title}</h3>
     <p>{description}</p>
   </div>

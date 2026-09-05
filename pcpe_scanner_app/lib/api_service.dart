@@ -488,12 +488,14 @@ class ApiService {
     required String workDone,
     required String dateResolved,
     required double repairCost,
+    String maintenanceStatus = 'resolved',
     String followUpMaintenanceDate = '',
     String remarks = '',
   }) async {
     return _postAlertAction({
       'action': 'resolve_maintenance_log',
       'maintenance_log_id': maintenanceLogId,
+      'maintenance_status': maintenanceStatus,
       'work_done': workDone,
       'date_resolved': dateResolved,
       'repair_cost': repairCost,

@@ -1,0 +1,39 @@
+.return-workflow { margin-top:18px; }
+.return-stage-tabs { display:grid; grid-template-columns:repeat(5,minmax(130px,1fr)); gap:10px; overflow-x:auto; padding:2px; }
+.return-stage-tabs button { display:flex; justify-content:space-between; align-items:center; gap:12px; border:1px solid #dce3ef; background:white; color:#506078; padding:20px 16px; border-radius:10px; cursor:pointer; font:inherit; font-size:13px; }
+.return-stage-tabs button.active { border-color:#675296; background:#f1edf9; color:#3b276d; box-shadow:inset 0 -3px #59428c; }
+.return-stage-tabs strong { font-size:23px; }
+.return-workflow-toolbar { display:flex; gap:16px; align-items:flex-end; margin:20px 0 12px; }
+.return-workflow-toolbar label { display:flex; flex-direction:column; gap:7px; color:#58677d; font-size:12px; }
+.return-workflow-toolbar label:first-child { flex:1; }
+.return-workflow-toolbar input,.return-workflow-toolbar select { background:white; color:#2b3d56; border:1px solid #d8e0ec; padding:12px; border-radius:8px; font:inherit; font-size:14px; }
+.return-workflow-caption { color:#65758a; font-size:12px; line-height:1.6; }
+.return-workflow-card { padding:22px; background:white; border:1px solid #dfe5ee; border-radius:12px; margin:16px 0; }
+.return-workflow-card-head { display:flex; justify-content:space-between; gap:16px; align-items:flex-start; }
+.return-workflow-card-head p { margin:0 0 8px; font-size:11px; color:#758298; }
+.return-workflow-card h3 { margin:0; color:#253650; font-size:19px; }
+.return-workflow-card h3 span { display:inline-block; color:#6c7b91; font-size:13px; margin-left:10px; font-weight:400; }
+.return-stage-badge { font-size:12px; padding:7px 11px; border-radius:20px; background:#fff2d6; color:#825500; white-space:nowrap; }
+.return-stage-badge.stage-disposed { background:#edf0f5; color:#55647b; }
+.return-stage-badge.stage-declined { background:#fdebee; color:#a73147; }
+.return-stage-badge.stage-inspected { background:#e6f5ed; color:#267651; }
+.return-workflow-card dl { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:20px 0; }
+.return-workflow-card dt { font-size:12px; color:#738096; margin-bottom:5px; }
+.return-workflow-card dd { margin:0; font-size:14px; color:#33435b; overflow-wrap:anywhere; }
+.return-workflow-reason { grid-column:1/-1; }
+.return-workflow-dates { display:flex; flex-wrap:wrap; gap:20px; font-size:11px; color:#77849a; }
+.return-workflow-dates strong { display:block; margin-top:5px; color:#485a73; font-weight:500; }
+.return-workflow-card footer { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-top:20px; padding-top:16px; border-top:1px solid #edf0f5; }
+.return-workflow-card footer>span { font-size:12px; color:#65778f; }
+.return-workflow-card footer>div { display:flex; gap:8px; flex-wrap:wrap; }
+.return-workflow-empty { display:flex; flex-direction:column; align-items:center; padding:50px 20px; background:white; border:1px dashed #d6deeb; border-radius:12px; color:#65758c; text-align:center; gap:12px; }
+.return-workflow-empty>i { font-size:28px; color:#8d80b0; }
+.return-workflow-empty p { margin:0; font-size:13px; }
+.return-workflow button:focus-visible { outline:3px solid #aa9acb; outline-offset:3px; }
+.return-disposal-overlay { position:fixed; inset:0; z-index:1450; background:#f5f6fb; overflow:auto; padding:16px; }
+.return-inspection-preview { max-height:85vh; overflow:auto; }
+.return-inspection-entry { background:#f5f7fb; border:1px solid #e0e6ef; border-radius:10px; padding:16px; margin-top:16px; }
+.return-inspection-entry dl { display:grid; gap:14px; }
+.return-inspection-entry dt { font-size:12px; color:#65768c; }
+.return-inspection-entry dd { margin:5px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+@media(max-width:750px) { .return-stage-tabs { grid-template-columns:repeat(5,170px); } .return-workflow-toolbar { flex-wrap:wrap; } .return-workflow-toolbar label:first-child { flex-basis:100%; } .return-workflow-card-head { flex-direction:column; } .return-workflow-card dl { grid-template-columns:1fr; } }

@@ -268,7 +268,7 @@ const buildEscalationSummary = (asset) => {
 };
 
 const Alerts = ({ userType }) => {
-  const canManage = userType === 'Admin' || userType === 'Property Custodian';
+  const canManage = userType === 'Property Custodian';
   const [loading, setLoading] = useState(true);
   const [assets, setAssets] = useState([]);
   const [stats, setStats] = useState({
@@ -290,14 +290,15 @@ const Alerts = ({ userType }) => {
   const [physicalCountFrequency, setPhysicalCountFrequency] = useState('Annual');
   const [aiAssistant, setAiAssistant] = useState({
     enabled: false,
-    provider: 'GitHub Models',
-    model: 'microsoft/phi-4',
+    provider: 'OpenAI',
+    model: 'gpt-5-mini',
     mode: 'supplementary'
   });
   const [aiNarratives, setAiNarratives] = useState({});
   const [aiLoadingByAsset, setAiLoadingByAsset] = useState({});
   const [aiErrorByAsset, setAiErrorByAsset] = useState({});
   const [pendingNarrativeScrollAssetId, setPendingNarrativeScrollAssetId] = useState(null);
+  const [showLifecycleRules, setShowLifecycleRules] = useState(false);
   const narrativeSectionRef = useRef(null);
 
   const fetchNearEol = async ({ silent = false, autoRun = false, useCache = false } = {}) => {
@@ -322,8 +323,8 @@ const Alerts = ({ userType }) => {
       );
       setAiAssistant({
         enabled: Boolean(res.data?.ai_assistant?.enabled),
-        provider: String(res.data?.ai_assistant?.provider || 'GitHub Models'),
-        model: String(res.data?.ai_assistant?.model || 'microsoft/phi-4'),
+        provider: String(res.data?.ai_assistant?.provider || 'OpenAI'),
+        model: String(res.data?.ai_assistant?.model || 'gpt-5-mini'),
         mode: String(res.data?.ai_assistant?.mode || 'supplementary')
       });
     } catch (err) {
@@ -364,15 +365,15 @@ const Alerts = ({ userType }) => {
           risk_escalation: String(narrative.risk_escalation || '').trim(),
           risk_basis: String(narrative.risk_basis || '').trim(),
           recommendation: String(narrative.recommendation || '').trim(),
-          source: String(narrative.source || 'phi-4'),
-          model: String(narrative.model || aiAssistant.model || 'microsoft/phi-4'),
+          source: String(narrative.source || 'ai'),
+          model: String(narrative.model || aiAssistant.model || 'gpt-5-mini'),
           generated_at: String(narrative.generated_at || '')
         }
       }));
     } catch (err) {
       setAiErrorByAsset((prev) => ({
         ...prev,
-        [assetId]: err?.response?.data?.message || 'Phi-4 could not generate a narrative right now.'
+        [assetId]: err?.response?.data?.message || 'The AI provider could not generate a narrative right now.'
       }));
     } finally {
       setAiLoadingByAsset((prev) => ({ ...prev, [assetId]: false }));
@@ -615,23 +616,40 @@ const Alerts = ({ userType }) => {
 
       <section className="near-eol-panel">
         <div className="near-eol-panel-header">
-          <h3><i className="fas fa-cog"></i> Rule-Based Life-Used Logic</h3>
-          <p>Base lifecycle starts with useful life progress. Final risk is then escalated only when supporting condition, repair, physical-count, or status signals are present.</p>
+          <div className="near-eol-panel-title-row">
+            <h3><i className="fas fa-cog"></i> Rule-Based Life-Used Logic</h3>
+            <button
+              type="button"
+              className="near-eol-info-toggle"
+              aria-label={`${showLifecycleRules ? 'Hide' : 'Show'} rule-based life-used logic`}
+              aria-expanded={showLifecycleRules}
+              aria-controls="near-eol-rule-logic"
+              title={`${showLifecycleRules ? 'Hide' : 'Show'} rule-based life-used logic`}
+              onClick={() => setShowLifecycleRules((current) => !current)}
+            >
+              <i className="fas fa-info"></i>
+            </button>
+          </div>
+          {showLifecycleRules && (
+            <p>Base lifecycle starts with useful life progress. Final risk is then escalated only when supporting condition, repair, physical-count, or status signals are present.</p>
+          )}
         </div>
-        <div className="near-eol-rule-grid">
-          <article className="near-eol-rule-card">
-            <h4>Base Life-Used Status</h4>
-            <p>Normal: &lt;80% | Warning: 80-99% | Critical: =100% | Overdue: &gt;100%</p>
-          </article>
-          <article className="near-eol-rule-card">
-            <h4>Escalation Rules</h4>
-            <p>Poor/fair condition, frequent repairs, physical-count mismatch/missing, and issuance-status inconsistency raise concern and trigger inspection alerts.</p>
-          </article>
-          <article className="near-eol-rule-card">
-            <h4>Final Risk Levels</h4>
-            <p>Normal, Warning, Critical, Overdue (capped at Overdue)</p>
-          </article>
-        </div>
+        {showLifecycleRules && (
+          <div className="near-eol-rule-grid" id="near-eol-rule-logic">
+            <article className="near-eol-rule-card">
+              <h4>Base Life-Used Status</h4>
+              <p>Normal: &lt;80% | Warning: 80-99% | Critical: =100% | Overdue: &gt;100%</p>
+            </article>
+            <article className="near-eol-rule-card">
+              <h4>Escalation Rules</h4>
+              <p>Poor/fair condition, frequent repairs, physical-count mismatch/missing, and issuance-status inconsistency raise concern and trigger inspection alerts.</p>
+            </article>
+            <article className="near-eol-rule-card">
+              <h4>Final Risk Levels</h4>
+              <p>Normal, Warning, Critical, Overdue (capped at Overdue)</p>
+            </article>
+          </div>
+        )}
       </section>
 
       <section className="near-eol-panel">
@@ -653,9 +671,6 @@ const Alerts = ({ userType }) => {
             <span className="near-eol-mini-pill critical">{assetOverviewCounts.critical} Critical</span>
             <span className="near-eol-mini-pill overdue">{assetOverviewCounts.overdue} Overdue</span>
           </div>
-          <button type="button" className="btn btn-navy" onClick={() => window.print()}>
-            <i className="fas fa-print"></i> Print Report
-          </button>
         </div>
 
         {activeTab === 'assets' && (

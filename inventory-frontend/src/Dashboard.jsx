@@ -38,6 +38,15 @@ const Dashboard = ({ userType, onNavigate }) => {
       poor: [],
       condemned: []
     },
+    attention_summary: {
+      poor_condition_assets: 0,
+      condemned_assets: 0,
+      maintenance_assets: 0,
+      issued_over_90_days: 0,
+      pending_inspections: 0,
+      disposal_candidates: 0
+    },
+    top_accountable_users: [],
     recent_issuance_records: []
   });
   const [adminData, setAdminData] = useState({
@@ -231,6 +240,20 @@ const Dashboard = ({ userType, onNavigate }) => {
   const BAR_PLOT_HEIGHT = 180;
   const BAR_LABEL_SPACE = 36;
   const recentIssuance = Array.isArray(stats.recent_issuance_records) ? stats.recent_issuance_records : [];
+  const topAccountableUsers = Array.isArray(stats.top_accountable_users) ? stats.top_accountable_users : [];
+  const attentionSummary = stats.attention_summary || {};
+  const poorConditionCount = Number(attentionSummary.poor_condition_assets || conditionMonitor.poor || 0);
+  const condemnedCount = Number(attentionSummary.condemned_assets || conditionMonitor.condemned || 0);
+  const maintenanceCount = Number(attentionSummary.maintenance_assets || stats.maintenance_assets || 0);
+  const oldIssuedCount = Number(attentionSummary.issued_over_90_days || 0);
+  const pendingInspectionCount = Number(attentionSummary.pending_inspections || 0);
+  const disposalCandidateCount = Number(attentionSummary.disposal_candidates || 0);
+  const issuedPercent = Number(stats.total_assets || 0) > 0 ? Math.round((Number(stats.issued_assets || 0) / Number(stats.total_assets || 0)) * 100) : 0;
+  const availablePercent = Number(stats.total_assets || 0) > 0 ? Math.round((Number(stats.available_assets || 0) / Number(stats.total_assets || 0)) * 100) : 0;
+  const healthyAssets = conditionMonitor.new + conditionMonitor.good;
+  const healthPercent = totalMonitor > 0 ? Math.round((healthyAssets / totalMonitor) * 100) : 0;
+  const attentionTotal = poorConditionCount + condemnedCount + maintenanceCount + oldIssuedCount + pendingInspectionCount + disposalCandidateCount;
+  const formatDate = (value) => value ? new Date(value).toLocaleDateString() : '-';
 
   const summaryCards = [
     {
@@ -239,7 +262,9 @@ const Dashboard = ({ userType, onNavigate }) => {
       value: Number(stats.total_assets || 0),
       icon: 'fas fa-cube',
       tone: 'navy',
-      percent: 100
+      percent: 100,
+      caption: `${healthPercent}% in new or good condition`,
+      page: 'assets'
     },
     {
       key: 'issued',
@@ -247,7 +272,10 @@ const Dashboard = ({ userType, onNavigate }) => {
       value: Number(stats.issued_assets || 0),
       icon: 'fas fa-exchange-alt',
       tone: 'blue',
-      percent: Number(stats.total_assets || 0) > 0 ? Math.round((Number(stats.issued_assets || 0) / Number(stats.total_assets || 0)) * 100) : 0
+      percent: issuedPercent,
+      caption: `${issuedPercent}% currently accountable`,
+      page: 'issuance',
+      options: { tab: 'issued' }
     },
     {
       key: 'available',
@@ -255,8 +283,27 @@ const Dashboard = ({ userType, onNavigate }) => {
       value: Number(stats.available_assets || 0),
       icon: 'fas fa-check-circle',
       tone: 'green',
-      percent: Number(stats.total_assets || 0) > 0 ? Math.round((Number(stats.available_assets || 0) / Number(stats.total_assets || 0)) * 100) : 0
+      percent: availablePercent,
+      caption: `${availablePercent}% ready for issuance`,
+      page: 'issuance',
+      options: { tab: 'available' }
     }
+  ];
+
+  const attentionCards = [
+    { key: 'inspections', label: 'Pending Inspections', value: pendingInspectionCount, icon: 'fas fa-user-check', tone: 'blue', page: 'inspections' },
+    { key: 'old-issued', label: 'Issued Over 90 Days', value: oldIssuedCount, icon: 'fas fa-calendar-day', tone: 'yellow', page: 'issuance', options: { tab: 'issued' } },
+    { key: 'poor', label: 'Poor Condition', value: poorConditionCount, icon: 'fas fa-exclamation-triangle', tone: 'orange', page: 'assets' },
+    { key: 'disposal', label: 'Disposal Candidates', value: disposalCandidateCount + condemnedCount, icon: 'fas fa-clipboard-check', tone: 'red', page: 'disposalVerification' }
+  ];
+
+  const quickActions = [
+    { label: 'Add Asset', icon: 'fas fa-plus', page: 'assets', options: { action: 'add' } },
+    { label: 'Issue Asset', icon: 'fas fa-exchange-alt', page: 'issuance', options: { tab: 'available' } },
+    { label: 'Verify Tags', icon: 'fas fa-tags', page: 'propertytags' },
+    { label: 'Start Inspection', icon: 'fas fa-user-check', page: 'inspections' },
+    { label: 'Review Disposal', icon: 'fas fa-clipboard-list', page: 'disposalVerification' },
+    { label: 'Reports', icon: 'fas fa-file-alt', page: 'reports' }
   ];
 
   return (
@@ -267,17 +314,29 @@ const Dashboard = ({ userType, onNavigate }) => {
       </div>
 
       <div className="custodian-hero">
-        <h2>Property Custodian Dashboard</h2>
-        <p>Manage assets, issuance records, and end-user accountability.</p>
+        <div>
+          <h2>Property Custodian Dashboard</h2>
+          <p>Manage assets, issuance records, and end-user accountability.</p>
+        </div>
+        <div className="custodian-hero-status">
+          <span>{attentionTotal}</span>
+          <small>items need attention</small>
+        </div>
       </div>
 
       <div className="custodian-kpi-grid">
         {summaryCards.map((card) => (
-          <div className="custodian-kpi-card" key={card.key}>
+          <button
+            type="button"
+            className="custodian-kpi-card custodian-kpi-button"
+            key={card.key}
+            onClick={() => onNavigate?.(card.page, card.options || {})}
+          >
             <div className="custodian-kpi-head">
               <div>
                 <p>{card.title}</p>
                 <h3>{card.value}</h3>
+                <small>{card.caption}</small>
               </div>
               <span className={`custodian-kpi-icon ${card.tone}`}>
                 <i className={card.icon}></i>
@@ -286,8 +345,57 @@ const Dashboard = ({ userType, onNavigate }) => {
             <div className="custodian-kpi-track">
               <span className={`custodian-kpi-fill ${card.tone}`} style={{ width: `${Math.min(100, Math.max(0, card.percent))}%` }}></span>
             </div>
-          </div>
+          </button>
         ))}
+      </div>
+
+      <div className="custodian-action-grid">
+        <div className="custodian-panel custodian-attention-panel">
+          <div className="custodian-section-head">
+            <div>
+              <h3>Needs Attention</h3>
+              <p>Priority checks for daily custodial work</p>
+            </div>
+            <span className={`custodian-attention-total ${attentionTotal > 0 ? 'has-items' : ''}`}>{attentionTotal}</span>
+          </div>
+          <div className="custodian-attention-list">
+            {attentionCards.map((item) => (
+              <button
+                type="button"
+                className={`custodian-attention-item ${item.tone}`}
+                key={item.key}
+                onClick={() => onNavigate?.(item.page, item.options || {})}
+              >
+                <span className="custodian-attention-icon"><i className={item.icon}></i></span>
+                <span>{item.label}</span>
+                <strong>{item.value}</strong>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="custodian-panel custodian-quick-panel">
+          <div className="custodian-section-head">
+            <div>
+              <h3>Quick Actions</h3>
+              <p>Jump straight into common workflows</p>
+            </div>
+          </div>
+          <div className="custodian-quick-actions">
+            {quickActions.map((action) => (
+              <button
+                type="button"
+                className="custodian-quick-action"
+                key={action.label}
+                onClick={() => onNavigate?.(action.page, action.options || {})}
+                title={action.label}
+              >
+                <i className={action.icon}></i>
+                <span>{action.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
       <div className="custodian-visual-grid">
@@ -434,6 +542,44 @@ const Dashboard = ({ userType, onNavigate }) => {
         </div>
       </div>
 
+      <div className="custodian-lower-grid">
+        <div className="custodian-panel">
+          <div className="custodian-section-head">
+            <div>
+              <h3>Accountability Overview</h3>
+              <p>End users with the most active issued assets</p>
+            </div>
+          </div>
+          <div className="custodian-accountability-list">
+            {topAccountableUsers.length > 0 ? (
+              topAccountableUsers.map((user, index) => {
+                const count = Number(user.issued_count || 0);
+                const width = Number(stats.issued_assets || 0) > 0 ? Math.max(8, Math.round((count / Number(stats.issued_assets || 0)) * 100)) : 0;
+                return (
+                  <button
+                    type="button"
+                    className="custodian-accountability-item"
+                    key={`${user.user_id || user.full_name}-${index}`}
+                    onClick={() => onNavigate?.('issuance', { tab: 'issued' })}
+                  >
+                    <span className="custodian-accountability-rank">{index + 1}</span>
+                    <span className="custodian-accountability-main">
+                      <strong>{user.full_name || 'Unassigned user'}</strong>
+                      <small>Since {formatDate(user.earliest_issue_date)}</small>
+                      <span className="custodian-accountability-track">
+                        <span style={{ width: `${Math.min(100, width)}%` }}></span>
+                      </span>
+                    </span>
+                    <b>{count}</b>
+                  </button>
+                );
+              })
+            ) : (
+              <p className="custodian-empty">No active accountability records.</p>
+            )}
+          </div>
+        </div>
+
       <div className="custodian-panel custodian-records-panel">
         <div className="custodian-records-head">
           <h3>Recent Issuance Records</h3>
@@ -447,7 +593,9 @@ const Dashboard = ({ userType, onNavigate }) => {
               <tr>
                 <th>Reference No.</th>
                 <th>Type</th>
+                <th>Asset</th>
                 <th>Issued To</th>
+                <th>Office</th>
                 <th>Date Issued</th>
                 <th>Status</th>
               </tr>
@@ -458,19 +606,22 @@ const Dashboard = ({ userType, onNavigate }) => {
                   <tr key={`${item.reference_no || 'ref'}-${index}`}>
                     <td className="ref-no">{item.reference_no || '-'}</td>
                     <td><span className="type-pill">{item.reference_type || 'Issuance'}</span></td>
+                    <td>{item.asset_name || '-'}</td>
                     <td>{item.issued_to || '-'}</td>
-                    <td>{item.date_issued ? new Date(item.date_issued).toLocaleDateString() : '-'}</td>
+                    <td>{item.office_name || '-'}</td>
+                    <td>{formatDate(item.date_issued)}</td>
                     <td><span className="status-pill">{item.status_label || 'Active'}</span></td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan="5" className="custodian-empty-row">No issuance records found.</td>
+                  <td colSpan="7" className="custodian-empty-row">No issuance records found.</td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
+      </div>
       </div>
     </div>
   );

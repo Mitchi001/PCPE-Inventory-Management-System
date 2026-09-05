@@ -79,7 +79,7 @@ const TechnicianDashboard = ({ onNavigate }) => {
           <p>Review today&apos;s work, track ongoing repairs, and complete assigned maintenance from one focused view.</p>
         </div>
         <button type="button" className="btn btn-navy" onClick={() => onNavigate?.('maintenance')}>
-          <i className="fas fa-calendar-check"></i> Open Calendar
+          <i className="fas fa-list-check"></i> Open Work Queue
         </button>
       </section>
 

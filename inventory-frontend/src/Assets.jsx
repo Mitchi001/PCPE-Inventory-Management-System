@@ -157,8 +157,9 @@ const createEmptyFormData = (defaultUnitMeasure = null) => ({
   condition: 'New'
 });
 
-const Assets = ({ onOpenPropertyTag }) => {
+const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 }) => {
   const [assets, setAssets] = useState([]);
+  const [archivedAssets, setArchivedAssets] = useState([]);
   const [registrationAssets, setRegistrationAssets] = useState([]);
   const [assetViewMode, setAssetViewMode] = useState('registered');
   const [filterText, setFilterText] = useState('');
@@ -199,7 +200,8 @@ const Assets = ({ onOpenPropertyTag }) => {
           offices: res.data.offices || [],
           locations: res.data.locations || []
         };
-        setAssets(res.data.assets);
+        setAssets(res.data.assets.filter((asset) => Number(asset.status_id) !== 7));
+        setArchivedAssets(res.data.archived_assets || res.data.assets.filter((asset) => Number(asset.status_id) === 7));
         setRegistrationAssets(res.data.registration_assets || []);
         setFundOptions((prev) => mergeFundOptions(
           prev.map((row) => row.value),
@@ -218,6 +220,11 @@ const Assets = ({ onOpenPropertyTag }) => {
 
   useEffect(() => {
     void fetchData();
+  }, [fetchData]);
+  useEffect(() => {
+    const refreshAssets = () => { void fetchData(false); };
+    window.addEventListener('assets:changed', refreshAssets);
+    return () => window.removeEventListener('assets:changed', refreshAssets);
   }, [fetchData]);
 
   useEffect(() => {
@@ -406,6 +413,8 @@ const Assets = ({ onOpenPropertyTag }) => {
   const getStatusMeta = (statusId) => {
     if (String(statusId) === '2') return { label: 'Issued', className: 'badge-issued' };
     if (String(statusId) === '4') return { label: 'Maintenance', className: 'badge-maintenance' };
+    if (String(statusId) === '5') return { label: 'For Disposal', className: 'badge-maintenance' };
+    if (String(statusId) === '7') return { label: 'Disposed / Archived', className: 'badge-issued' };
     return { label: 'In Stock', className: 'badge-stock' };
   };
   const getRegistrationStatusMeta = (status) => {
@@ -446,7 +455,7 @@ const Assets = ({ onOpenPropertyTag }) => {
   const isPairUnitMeasure = selectedUnitMeasureName === 'pair';
   const canConfigureLineDetails = hasValidQuantity && hasSelectedUnitMeasure;
 
-  const displayedAssets = assetViewMode === 'registered'
+  const displayedAssets = assetViewMode === 'archive' ? archivedAssets : assetViewMode === 'registered'
     ? assets
     : registrationAssets.filter((item) => {
         const status = String(item.registration_status || '').toLowerCase();
@@ -619,6 +628,14 @@ const Assets = ({ onOpenPropertyTag }) => {
     }
     setModalOpen(true);
   };
+
+  useEffect(() => {
+    if (!initialActionKey) return;
+
+    if (initialAction === 'add') {
+      openForm();
+    }
+  }, [initialAction, initialActionKey]);
 
   const removeDeliveryItem = (index) => setDeliveryItems((prev) => prev.filter((_, i) => i !== index));
 
@@ -1070,9 +1087,9 @@ const Assets = ({ onOpenPropertyTag }) => {
       </div>
 
       <div className="asset-view-tabs" role="tablist" aria-label="Asset registration views">
-        <button type="button" className={assetViewMode === 'registered' ? 'active' : ''} onClick={() => setAssetViewMode('registered')}>
+        <button type="button" className={assetViewMode === 'registered' ? 'active' : ''} onClick={() => { setAssetViewMode('registered'); setStatusFilter(''); setInspectionFilter(''); }}>
           <i className="fas fa-boxes"></i>
-          <span>Registered Assets</span>
+          <span>Active Assets</span>
           <strong>{assets.length}</strong>
         </button>
         <button type="button" className={assetViewMode === 'pending' ? 'active' : ''} onClick={() => setAssetViewMode('pending')}>
@@ -1085,8 +1102,12 @@ const Assets = ({ onOpenPropertyTag }) => {
           <span>Returned for Correction</span>
           <strong>{returnedRegistrationCount}</strong>
         </button>
+        <button type="button" className={assetViewMode === 'archive' ? 'active' : ''} onClick={() => { setAssetViewMode('archive'); setStatusFilter(''); setInspectionFilter(''); }}>
+          <i className="fas fa-archive" aria-hidden="true"></i><span>Archive</span><strong>{archivedAssets.length}</strong>
+        </button>
       </div>
 
+      {assetViewMode === 'archive' && <p className="report-subtitle" role="status">Disposed assets are kept here for reference. Records are read-only; inspection and disposal history remain available in Asset Disposal.</p>}
       <div className="filter-bar">
         <button className="btn-reset" onClick={() => { setFilterText(''); setFundFilter(''); setClassificationFilter(''); setOfficeFilter(''); setStatusFilter(''); setInspectionFilter(''); }}>
           <i className="fas fa-sync-alt"></i> Reset Filters
@@ -1152,7 +1173,7 @@ const Assets = ({ onOpenPropertyTag }) => {
                 <td>{item.office_name || '-'}</td>
                 <td>{item.location_name || '-'}</td>
                 <td>
-                  {assetViewMode === 'registered' ? (
+                  {['registered', 'archive'].includes(assetViewMode) ? (
                     <span className={`badge ${getStatusMeta(item.status_id).className}`}>{getStatusMeta(item.status_id).label}</span>
                   ) : (
                     <span className={`inspection-status asset-registration-chip ${getRegistrationStatusMeta(item.registration_status).className}`}>

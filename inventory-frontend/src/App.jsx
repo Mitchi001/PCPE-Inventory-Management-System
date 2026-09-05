@@ -4,6 +4,7 @@ import Login from './Login';
 import { InventorySessions } from './InventorySessions';
 import { addAuthExpiredListener, installUnauthorizedInterceptor, LARAVEL_API_URLS, getCachedApi, prefetchApi } from './api';
 import { canAccessStaffPage, canManageDataManagement, canManageUsers, canViewAuditLogs, getStaffNavItems } from './access';
+import { buildInventoryNotifications } from './inventoryPanels/inventoryRoleData';
 import './App.css';
 
 const Dashboard = lazy(() => import('./Dashboard'));
@@ -45,7 +46,6 @@ const KEEP_MOUNTED_PAGES = new Set([
   'settings',
   'propertytags',
   'technicianDashboard',
-  'maintenanceScan',
   'inventorySessions',
   'clerkInventorySessions',
   'physicalCount',
@@ -60,6 +60,17 @@ const KEEP_MOUNTED_PAGES = new Set([
   'inspectorAssigned',
   'inspectorHistory'
 ]);
+
+const MAINTENANCE_TAB_BY_PAGE = {
+  maintenance: '',
+  maintenanceWork: 'work',
+  maintenanceRequests: 'requests',
+  maintenanceCalendar: 'calendar',
+  maintenanceAssigned: 'scheduledWork',
+  maintenanceWorkload: 'workload'
+};
+
+const isTechnicianLikeRole = (role = '') => String(role || '').toLowerCase().includes('technician');
 
 const safeDate = (value) => {
   if (!value) return '';
@@ -141,22 +152,24 @@ function App() {
   const [notificationItems, setNotificationItems] = useState([]);
   const [seenNotificationIds, setSeenNotificationIds] = useState([]);
   const [unreadMessageCount, setUnreadMessageCount] = useState(0);
-  const [maintenanceScanLaunchKey, setMaintenanceScanLaunchKey] = useState(0);
-  const [maintenanceScanShortcutOpen, setMaintenanceScanShortcutOpen] = useState(false);
   const [issuanceTabTarget, setIssuanceTabTarget] = useState({ tab: 'issued', key: 0 });
   const [propertyTagTarget, setPropertyTagTarget] = useState({ assetId: '', key: 0 });
+  const [scannedAssetsTarget, setScannedAssetsTarget] = useState({ view: '', key: 0 });
+  const [discrepancyPreviewTarget, setDiscrepancyPreviewTarget] = useState({ issue: '', key: 0 });
+  const [assetActionTarget, setAssetActionTarget] = useState({ action: '', key: 0 });
 
   const API_URL = LARAVEL_API_URLS.settings;
   const AUTH_API_URL = LARAVEL_API_URLS.auth;
   const isAdmin = userInfo.user_type === 'Admin';
   const isClerkInventory = userInfo.user_type === 'Clerk Inventory';
   const isInspector = userInfo.user_type === 'Inspector';
-  const canViewMaintenanceLogs = ['Admin', 'End User', 'Technician'].includes(userInfo.user_type);
+  const canViewMaintenanceLogs = userInfo.user_type === 'End User' || userInfo.user_type === 'Property Custodian' || isTechnicianLikeRole(userInfo.user_type);
   const canManageData = canManageDataManagement(userInfo.user_type);
   const canManageUserRecords = canManageUsers(userInfo.user_type);
   const canOpenAuditLogs = canViewAuditLogs(userInfo.user_type);
-  const canManageAssets = ['Admin', 'Property Custodian'].includes(userInfo.user_type);
-  const canUseInventoryRoutes = ['Admin', 'Property Custodian', 'Clerk Inventory'].includes(userInfo.user_type);
+  const canManageAssets = userInfo.user_type === 'Property Custodian';
+  const canUseInventoryRoutes = ['Property Custodian', 'Clerk Inventory', 'Inspector'].includes(userInfo.user_type);
+  const canGenerateInventoryReports = userInfo.user_type === 'Property Custodian' || userInfo.user_type === 'Clerk Inventory';
   const disabledPages = useMemo(
     () => (Array.isArray(userInfo.disabled_pages) ? userInfo.disabled_pages : []),
     [userInfo.disabled_pages]
@@ -165,25 +178,29 @@ function App() {
     () => getStaffNavItems(userInfo.user_type, disabledPages),
     [userInfo.user_type, disabledPages]
   );
-  const showSettingsInSidebar = !isClerkInventory && !isAdmin;
+  const showSettingsInSidebar = !isAdmin;
   const showStaffCommunication = !isAdmin;
   const fullName = `${userInfo.first_name || ''} ${userInfo.last_name || ''}`.trim() || userInfo.username || 'User';
   const roleLabel = userInfo.user_type || 'User';
   const notificationStorageKey = userInfo?.user_id ? getNotificationSeenStorageKey(userInfo.user_id) : '';
   const unreadNotificationCount = notificationItems.filter((item) => !seenNotificationIds.includes(item.id)).length;
+  const currentMaintenanceTab = MAINTENANCE_TAB_BY_PAGE[currentPage] || '';
   const isNavItemActive = (item) => item.page === currentPage || (Array.isArray(item.children) && item.children.some((child) => isNavItemActive(child)));
   const handleNavSelection = (page) => {
-    if (page === 'maintenanceScan') {
-      setMaintenanceScanShortcutOpen(true);
-      setMaintenanceScanLaunchKey(Date.now());
-      setMobileSidebarOpen(false);
-      return;
-    }
     setCurrentPage(page);
   };
   const handleDashboardNavigate = (page, options = {}) => {
     if (page === 'issuance' && options.tab) {
       setIssuanceTabTarget({ tab: options.tab, key: Date.now() });
+    }
+    if (page === 'scannedAssets' && options.view) {
+      setScannedAssetsTarget({ view: options.view, key: Date.now() });
+    }
+    if (page === 'discrepancyPreview' && options.issue) {
+      setDiscrepancyPreviewTarget({ issue: options.issue, key: Date.now() });
+    }
+    if (page === 'assets' && options.action) {
+      setAssetActionTarget({ action: options.action, key: Date.now() });
     }
     setCurrentPage(page);
   };
@@ -200,6 +217,9 @@ function App() {
   };
   const toggleNavGroup = (item) => {
     if (!Array.isArray(item.children)) return;
+    if (item.page === 'maintenance' && item.children[0]?.page) {
+      setCurrentPage(item.children[0].page);
+    }
     if (sidebarCollapsed) {
       setCurrentPage(item.children[0]?.page || 'dashboard');
       return;
@@ -428,13 +448,16 @@ function App() {
     const requests = [
       [LARAVEL_API_URLS.settings, { withCredentials: true }],
       [LARAVEL_API_URLS.issuance, { withCredentials: true }],
-      [LARAVEL_API_URLS.reports, { withCredentials: true, params: { mode: 'summary' } }],
       [LARAVEL_API_URLS.messages, { withCredentials: true }],
       [LARAVEL_API_URLS.alerts, { withCredentials: true, params: { auto_run: 1 } }],
     ];
 
     if (canManageAssets) {
       requests.push([LARAVEL_API_URLS.assets, { withCredentials: true }]);
+    }
+
+    if (canGenerateInventoryReports) {
+      requests.push([LARAVEL_API_URLS.reports, { withCredentials: true, params: { mode: 'summary' } }]);
     }
 
     if (canViewMaintenanceLogs) {
@@ -463,10 +486,10 @@ function App() {
     }
 
     if (canManageUserRecords) {
-      requests.push(
-        [LARAVEL_API_URLS.users, { withCredentials: true }],
-        [LARAVEL_API_URLS.endUsers, { withCredentials: true }],
-      );
+      requests.push([LARAVEL_API_URLS.users, { withCredentials: true }]);
+      if (isAdmin) {
+        requests.push([LARAVEL_API_URLS.endUsers, { withCredentials: true }]);
+      }
     } else {
       requests.push([LARAVEL_API_URLS.dashboard, { withCredentials: true }]);
     }
@@ -478,7 +501,7 @@ function App() {
     }, 150);
 
     return () => window.clearTimeout(timer);
-  }, [authenticated, canManageAssets, canManageData, canManageUserRecords, canUseInventoryRoutes, canViewMaintenanceLogs]);
+  }, [authenticated, canGenerateInventoryReports, canManageAssets, canManageData, canManageUserRecords, canUseInventoryRoutes, canViewMaintenanceLogs, isAdmin]);
 
   useEffect(() => {
     if (!authenticated) {
@@ -492,14 +515,6 @@ function App() {
     const fetchNotifications = async () => {
       setNotificationLoading(true);
       try {
-        if (isClerkInventory) {
-          if (isMounted) {
-            setNotificationItems([]);
-            setUnreadMessageCount(0);
-          }
-          return;
-        }
-
         if (userInfo.user_type === 'End User') {
           const currentUserId = Number(userInfo?.user_id || 0);
           const [alertsResponse, messagesResponse, issuanceResponse] = await Promise.all([
@@ -529,7 +544,7 @@ function App() {
               const bodyByStatus = {
                 requested: `Your ${requestType.toLowerCase()} request for ${assetLabel} has been submitted and is pending review.`,
                 scheduled: `${assetLabel} has been scheduled for staff review.`,
-                ongoing: `${assetLabel} is currently being processed by the Property Custodian.`,
+                ongoing: `${assetLabel} is currently being processed by the Head Technician.`,
                 resolved: `${assetLabel} request has been approved or completed.`,
                 declined: `${assetLabel} request was declined.`
               };
@@ -539,7 +554,8 @@ function App() {
                 title,
                 body: bodyByStatus[status] || `${assetLabel} has a new update.`,
                 date: log.created_at || log.maintenance_date,
-                tone: status === 'declined' ? 'danger' : status === 'resolved' || status === 'ongoing' ? 'info' : 'warning'
+                tone: status === 'declined' ? 'danger' : status === 'resolved' || status === 'ongoing' ? 'info' : 'warning',
+                target: { type: 'endUserRequests' }
               };
             });
 
@@ -550,7 +566,8 @@ function App() {
               title: 'Unread Message',
               body: `${contact.unread_count} unread message(s) from ${(contact.full_name || '').trim() || 'a contact'}.`,
               date: contact.last_message_at || '',
-              tone: 'info'
+              tone: 'info',
+              target: { page: 'messages' }
             }));
 
           const assignmentNotifications = issuedAssets
@@ -561,7 +578,8 @@ function App() {
               title: 'Asset Assigned to You',
               body: `${asset.asset_name || 'Asset'} (${asset.property_number || '-'}) is under your accountability${asset.accountability_reference_number ? ` via ${asset.accountability_reference_number}` : ''}.`,
               date: asset.date_issued,
-              tone: 'success'
+              tone: 'success',
+              target: { type: 'endUserAssets' }
             }));
 
           const nextItems = [...requestNotifications, ...messageNotifications, ...assignmentNotifications]
@@ -575,23 +593,40 @@ function App() {
           return;
         }
 
-        const [alertsResponse, maintenanceResponse, messagesResponse] = await Promise.all([
-          getCachedApi(LARAVEL_API_URLS.alerts, {
-            withCredentials: true,
-            params: { auto_run: 1 }
-          }),
+        const [alertsResponse, maintenanceResponse, messagesResponse, assetsResponse, inventoryMonitorResponse, inventorySessionsResponse] = await Promise.all([
+          isClerkInventory
+            ? Promise.resolve({ data: { risk_assets: [] } })
+            : getCachedApi(LARAVEL_API_URLS.alerts, {
+              withCredentials: true,
+              params: { auto_run: 1 }
+            }),
           canViewMaintenanceLogs
             ? getCachedApi(LARAVEL_API_URLS.alerts, {
               withCredentials: true,
               params: { action: 'maintenance_logs', limit: 200 }
             })
             : Promise.resolve({ data: { maintenance_logs: [] } }),
-          getCachedApi(LARAVEL_API_URLS.messages, { withCredentials: true })
+          getCachedApi(LARAVEL_API_URLS.messages, { withCredentials: true }),
+          canManageAssets
+            ? getCachedApi(LARAVEL_API_URLS.assets, { withCredentials: true })
+            : Promise.resolve({ data: { assets: [], registration_assets: [] } }),
+          canUseInventoryRoutes
+            ? getCachedApi(LARAVEL_API_URLS.inventorySessions, {
+              withCredentials: true,
+              params: { mode: 'monitor' }
+            })
+            : Promise.resolve({ data: {} }),
+          canUseInventoryRoutes
+            ? getCachedApi(LARAVEL_API_URLS.inventorySessions, { withCredentials: true })
+            : Promise.resolve({ data: { sessions: [] } })
         ]);
 
         const riskAssets = Array.isArray(alertsResponse.data?.risk_assets) ? alertsResponse.data.risk_assets : [];
         const maintenanceLogs = Array.isArray(maintenanceResponse.data?.maintenance_logs) ? maintenanceResponse.data.maintenance_logs : [];
         const messageContacts = Array.isArray(messagesResponse.data?.users) ? messagesResponse.data.users : [];
+        const registrationAssets = Array.isArray(assetsResponse.data?.registration_assets) ? assetsResponse.data.registration_assets : [];
+        const inventoryMonitor = inventoryMonitorResponse.data || {};
+        const inventorySessions = Array.isArray(inventorySessionsResponse.data?.sessions) ? inventorySessionsResponse.data.sessions : [];
         const unreadMessagesTotal = messageContacts.reduce((sum, contact) => sum + Number(contact.unread_count || 0), 0);
 
         const unreadMessageItems = messageContacts
@@ -601,7 +636,8 @@ function App() {
             title: 'Unread Message',
             body: `${contact.unread_count} unread message(s) from ${(contact.full_name || '').trim() || 'a contact'}.`,
             date: contact.last_message_at || '',
-            tone: 'info'
+            tone: 'info',
+            target: { page: 'messages' }
           }));
 
         const pendingRequestItems = maintenanceLogs
@@ -617,7 +653,8 @@ function App() {
               title: `${requestType} Request Update`,
               body: `${assetLabel} currently has ${statusText} ${requestType.toLowerCase()} maintenance.`,
               date: log.created_at || log.maintenance_date,
-              tone: 'warning'
+              tone: 'warning',
+              target: { page: 'maintenanceRequests' }
             };
           });
 
@@ -628,10 +665,79 @@ function App() {
             title: 'Asset Needs Attention',
             body: `${asset.asset_name || 'Asset'} (${asset.property_number || '-'}) is flagged as ${String(asset.risk_level || 'at risk').replace(/_/g, ' ')}.`,
             date: asset.last_maintenance_date || asset.acquisition_date || '',
-            tone: asset.risk_level === 'critical_condition' || Number(asset.life_percent || 0) >= 100 ? 'danger' : 'info'
+            tone: asset.risk_level === 'critical_condition' || Number(asset.life_percent || 0) >= 100 ? 'danger' : 'info',
+            target: { page: 'alerts' }
           }));
 
-        const nextItems = [...unreadMessageItems, ...pendingRequestItems, ...criticalAssetItems]
+        const readyForTagging = registrationAssets.filter((asset) => String(asset.registration_status || '').toLowerCase() === 'ready for tagging');
+        const pendingInspection = registrationAssets.filter((asset) => String(asset.registration_status || '').toLowerCase() === 'pending inspection');
+        const returnedForCorrection = registrationAssets.filter((asset) => String(asset.registration_status || '').toLowerCase() === 'returned for correction');
+        const pendingValidationCount = Number(inventoryMonitor.stats?.pending_validation || 0);
+        const discrepancyCount = Number(inventoryMonitor.stats?.discrepancies || 0);
+        const currentInventorySession = inventoryMonitor.joined_session || inventoryMonitor.current_session || null;
+        const currentInventoryStatusId = Number(currentInventorySession?.status_id || 0);
+
+        const custodianAssetItems = userInfo.user_type === 'Property Custodian'
+          ? [
+              readyForTagging.length > 0 ? {
+                id: 'custodian-ready-tags',
+                title: 'Assets Ready for Tagging',
+                body: `${readyForTagging.length} approved asset${readyForTagging.length === 1 ? '' : 's'} can be printed as property tags.`,
+                date: readyForTagging[0]?.updated_at || readyForTagging[0]?.created_at || '',
+                tone: 'success',
+                target: { page: 'propertytags' }
+              } : null,
+              pendingInspection.length > 0 ? {
+                id: 'custodian-pending-inspections',
+                title: 'Pending Inspection',
+                body: `${pendingInspection.length} asset${pendingInspection.length === 1 ? '' : 's'} waiting for inspection assignment or completion.`,
+                date: pendingInspection[0]?.updated_at || pendingInspection[0]?.created_at || '',
+                tone: 'warning',
+                target: { page: 'inspections' }
+              } : null,
+              returnedForCorrection.length > 0 ? {
+                id: 'custodian-returned-assets',
+                title: 'Returned for Correction',
+                body: `${returnedForCorrection.length} asset record${returnedForCorrection.length === 1 ? '' : 's'} need correction before tagging.`,
+                date: returnedForCorrection[0]?.updated_at || returnedForCorrection[0]?.created_at || '',
+                tone: 'danger',
+                target: { page: 'assets' }
+              } : null,
+              pendingValidationCount > 0 ? {
+                id: 'custodian-discrepancy-review',
+                title: 'Discrepancy Review Needed',
+                body: `${pendingValidationCount} inventory discrepancy item${pendingValidationCount === 1 ? '' : 's'} pending validation.`,
+                date: currentInventorySession?.updated_at || currentInventorySession?.started_at || '',
+                tone: 'warning',
+                target: { page: 'discrepancyValidation' }
+              } : null
+            ].filter(Boolean)
+          : [];
+
+        const clerkInventoryItems = isClerkInventory
+          ? buildInventoryNotifications({
+              role: 'clerk',
+              joinedSession: currentInventorySession,
+              records: Array.isArray(inventoryMonitor.latest_scans) ? inventoryMonitor.latest_scans : [],
+              discrepancies: Array.isArray(inventoryMonitor.discrepancies) ? inventoryMonitor.discrepancies : [],
+              sessions: inventorySessions
+            }).map((item) => ({
+              ...item,
+              target: item.id?.startsWith('discrepancy-')
+                ? { page: 'discrepancyPreview', options: { issue: 'all' } }
+                : item.id?.startsWith('record-')
+                  ? { page: 'scannedAssets', options: { view: 'scanLog' } }
+                  : { page: currentInventoryStatusId === 16 ? 'clerkInventorySessions' : 'scannedAssets', options: { view: 'scanLog' } }
+            }))
+          : [];
+
+        const nextItems = [
+          ...unreadMessageItems,
+          ...custodianAssetItems,
+          ...clerkInventoryItems,
+          ...(isClerkInventory ? [] : pendingRequestItems),
+          ...(isClerkInventory ? [] : criticalAssetItems)
+        ]
           .sort((left, right) => String(safeDate(right.date)).localeCompare(String(safeDate(left.date))))
           .slice(0, 5);
 
@@ -656,7 +762,7 @@ function App() {
     return () => {
       isMounted = false;
     };
-  }, [authenticated, canViewMaintenanceLogs, isClerkInventory, userInfo?.user_id, userInfo?.user_type]);
+  }, [authenticated, canManageAssets, canUseInventoryRoutes, canViewMaintenanceLogs, isClerkInventory, userInfo?.user_id, userInfo?.user_type]);
 
   const markNotificationsSeen = (ids = []) => {
     if (!notificationStorageKey || ids.length === 0) return;
@@ -666,11 +772,27 @@ function App() {
     localStorage.setItem(notificationStorageKey, JSON.stringify(nextSeenIds));
   };
 
-  const openNotificationTarget = (notificationId, markAsSeen = false) => {
+  const openNotificationTarget = (notification = null, markAsSeen = false) => {
+    const notificationId = typeof notification === 'object' ? notification?.id : notification;
+    const target = typeof notification === 'object' ? notification?.target : null;
+
     if (markAsSeen && notificationId) {
       markNotificationsSeen([notificationId]);
     }
+
     setNotificationOpen(false);
+    if (target?.type === 'endUserRequests') {
+      endUserDashboardRef.current?.openRequestsTab();
+      return;
+    }
+    if (target?.type === 'endUserAssets') {
+      endUserDashboardRef.current?.openAssetsTab?.();
+      return;
+    }
+    if (target?.page) {
+      handleDashboardNavigate(target.page, target.options || {});
+      return;
+    }
     if (userInfo.user_type === 'End User') {
       endUserDashboardRef.current?.openRequestsTab();
       return;
@@ -808,10 +930,10 @@ function App() {
                             key={item.id}
                             type="button"
                             className={`notification-popover-item ${isUnread ? 'unread' : ''}`}
-                            onClick={() => openNotificationTarget(item.id, true)}
+                            onClick={() => openNotificationTarget(item, true)}
                           >
                             <span className={`notification-popover-icon ${item.tone}`}>
-                              <i className={item.tone === 'warning' ? 'fas fa-clipboard-list' : item.tone === 'danger' ? 'fas fa-exclamation-triangle' : item.tone === 'success' ? 'fas fa-box-open' : 'fas fa-comment-alt'}></i>
+                              <i className={item.tone === 'warning' || item.tone === 'yellow' ? 'fas fa-clipboard-list' : item.tone === 'danger' ? 'fas fa-exclamation-triangle' : item.tone === 'success' ? 'fas fa-box-open' : 'fas fa-comment-alt'}></i>
                             </span>
                             <span className="notification-popover-copy">
                               <strong>
@@ -934,10 +1056,10 @@ function App() {
                             key={item.id}
                             type="button"
                             className={`notification-popover-item ${isUnread ? 'unread' : ''}`}
-                            onClick={() => openNotificationTarget(item.id, true)}
+                            onClick={() => openNotificationTarget(item, true)}
                           >
                             <span className={`notification-popover-icon ${item.tone}`}>
-                              <i className={item.tone === 'warning' ? 'fas fa-clipboard-list' : item.tone === 'danger' ? 'fas fa-exclamation-triangle' : item.tone === 'success' ? 'fas fa-box-open' : 'fas fa-comment-alt'}></i>
+                              <i className={item.tone === 'warning' || item.tone === 'yellow' ? 'fas fa-clipboard-list' : item.tone === 'danger' ? 'fas fa-exclamation-triangle' : item.tone === 'success' ? 'fas fa-box-open' : 'fas fa-comment-alt'}></i>
                             </span>
                             <span className="notification-popover-copy">
                               <strong>
@@ -1056,7 +1178,7 @@ function App() {
               ) : (
                 <li key={item.page}>
                   <button
-                    className={(item.page === 'maintenanceScan' ? maintenanceScanShortcutOpen : currentPage === item.page) ? 'active' : ''}
+                    className={currentPage === item.page ? 'active' : ''}
                     onClick={() => handleNavSelection(item.page)}
                     title={item.label}
                   >
@@ -1086,7 +1208,7 @@ function App() {
             <div style={{ display: currentPage === 'dashboard' ? 'block' : 'none' }}>
               <DeferredPage minHeight="420px">
                 {isClerkInventory ? (
-                  <ClerkDashboard onNavigate={setCurrentPage} userInfo={userInfo} isActive={currentPage === 'dashboard'} />
+                  <ClerkDashboard onNavigate={handleDashboardNavigate} userInfo={userInfo} isActive={currentPage === 'dashboard'} />
                 ) : isInspector ? (
                   <InspectorModule userInfo={userInfo} mode="dashboard" isActive={currentPage === 'dashboard'} />
                 ) : (
@@ -1095,7 +1217,7 @@ function App() {
               </DeferredPage>
             </div>
           )}
-          {visitedPages.has('technicianDashboard') && userInfo.user_type === 'Technician' && (
+          {visitedPages.has('technicianDashboard') && isTechnicianLikeRole(userInfo.user_type) && (
             <div style={{ display: currentPage === 'technicianDashboard' ? 'block' : 'none' }}>
               <DeferredPage minHeight="420px">
                 <TechnicianDashboard onNavigate={setCurrentPage} />
@@ -1109,7 +1231,7 @@ function App() {
           )}
           {visitedPages.has('assets') && (
             <div style={{ display: currentPage === 'assets' ? 'block' : 'none' }}>
-              <DeferredPage><Assets onOpenPropertyTag={handleOpenPropertyTag} /></DeferredPage>
+              <DeferredPage><Assets onOpenPropertyTag={handleOpenPropertyTag} initialAction={assetActionTarget.action} initialActionKey={assetActionTarget.key} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('endusers') && (
@@ -1144,12 +1266,12 @@ function App() {
           )}
           {visitedPages.has('scannedAssets') && (
             <div style={{ display: currentPage === 'scannedAssets' ? 'block' : 'none' }}>
-              <DeferredPage><ScannedAssets userInfo={userInfo} isActive={currentPage === 'scannedAssets'} /></DeferredPage>
+              <DeferredPage><ScannedAssets onNavigate={handleDashboardNavigate} userInfo={userInfo} isActive={currentPage === 'scannedAssets'} initialView={scannedAssetsTarget.view} initialViewKey={scannedAssetsTarget.key} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('discrepancyPreview') && (
             <div style={{ display: currentPage === 'discrepancyPreview' ? 'block' : 'none' }}>
-              <DeferredPage><DiscrepancyPreview userInfo={userInfo} isActive={currentPage === 'discrepancyPreview'} /></DeferredPage>
+              <DeferredPage><DiscrepancyPreview userInfo={userInfo} isActive={currentPage === 'discrepancyPreview'} initialIssue={discrepancyPreviewTarget.issue} initialIssueKey={discrepancyPreviewTarget.key} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('physicalCountReview') && (
@@ -1172,8 +1294,8 @@ function App() {
               <DeferredPage><DisposalVerification userInfo={userInfo} isActive={currentPage === 'disposalVerification'} /></DeferredPage>
             </div>
           )}
-          {currentPage === 'maintenance' && (
-            <DeferredPage><Maintenance userType={userInfo.user_type} /></DeferredPage>
+          {Object.prototype.hasOwnProperty.call(MAINTENANCE_TAB_BY_PAGE, currentPage) && (
+            <DeferredPage><Maintenance userType={userInfo.user_type} initialTab={currentMaintenanceTab} /></DeferredPage>
           )}
           {visitedPages.has('inspections') && (
             <div style={{ display: currentPage === 'inspections' ? 'block' : 'none' }}>
@@ -1190,20 +1312,10 @@ function App() {
               <DeferredPage><InspectorModule userInfo={userInfo} mode="history" isActive={currentPage === 'inspectorHistory'} /></DeferredPage>
             </div>
           )}
-          {maintenanceScanShortcutOpen && currentPage !== 'maintenanceScan' && (
-            <DeferredPage>
-              <Maintenance
-                userType={userInfo.user_type}
-                scanLaunchKey={maintenanceScanLaunchKey}
-                scannerOnly
-                onScannerClose={() => setMaintenanceScanShortcutOpen(false)}
-              />
-            </DeferredPage>
-          )}
-          {visitedPages.has('reports') && (
+          {visitedPages.has('reports') && canGenerateInventoryReports && (
             <div style={{ display: currentPage === 'reports' ? 'block' : 'none' }}>
               <DeferredPage>
-                <Reports userType={userInfo.user_type} />
+                <Reports userType={userInfo.user_type} userInfo={userInfo} isActive={currentPage === 'reports'} />
               </DeferredPage>
             </div>
           )}

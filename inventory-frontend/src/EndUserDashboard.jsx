@@ -34,7 +34,6 @@ const REQUEST_TYPE_META = {
 const END_USER_NAV_ITEMS = [
   { page: 'overview', label: 'Dashboard', icon: 'fas fa-th-large' },
   { page: 'assets', label: 'My Assets', icon: 'fas fa-boxes' },
-  { page: 'documents', label: 'My Documents', icon: 'fas fa-folder-open' },
   { page: 'messages', label: 'Messages', icon: 'fas fa-comments' },
   { page: 'requests', label: 'Requests & Alerts', icon: 'far fa-bell' },
   { page: 'profile', label: 'Profile & Settings', icon: 'fas fa-cog', footer: true }
@@ -94,9 +93,13 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
     () => END_USER_NAV_ITEMS.filter((item) => !disabledPageSet.has(item.page)),
     [disabledPageSet]
   );
+  const availablePageSet = useMemo(
+    () => new Set(availableNavItems.map((item) => item.page)),
+    [availableNavItems]
+  );
   const primaryNavItems = availableNavItems.filter((item) => !item.footer);
   const profileNavItem = availableNavItems.find((item) => item.page === 'profile');
-  const canOpenTab = useCallback((page) => !disabledPageSet.has(page), [disabledPageSet]);
+  const canOpenTab = useCallback((page) => availablePageSet.has(page), [availablePageSet]);
   const openTab = useCallback((page) => {
     if (canOpenTab(page)) {
       setActiveTab(page);
@@ -119,6 +122,9 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
     },
     openMessagesTab: () => {
       openTab('messages');
+    },
+    openAssetsTab: () => {
+      openTab('assets');
     },
     openRequestsTab: () => {
       openTab('requests');
@@ -350,6 +356,10 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
   });
 
   const selectedAsset = filteredIssuedAssets.find((asset) => Number(asset.issuance_id || asset.asset_id) === Number(selectedAssetId)) || null;
+  const pendingRequestStatuses = ['requested', 'scheduled', 'ongoing'];
+  const pendingRequestCount = Object.values(assetRequestStatusByAssetId).filter((status) =>
+    pendingRequestStatuses.includes(String(status || '').trim().toLowerCase())
+  ).length;
   useEffect(() => {
     const existsInList = filteredIssuedAssets.some((asset) => Number(asset.issuance_id || asset.asset_id) === Number(selectedAssetId));
     if (!existsInList) {
@@ -370,9 +380,15 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
 
   const currentAssetRequestMeta = REQUEST_TYPE_META[assetRequestForm.request_type];
   const selectedAssetRequestStatus = selectedAsset ? assetRequestStatusByAssetId[Number(selectedAsset.asset_id || 0)] || '' : '';
-  const hasPendingAssetRequest = ['requested', 'scheduled', 'ongoing'].includes(selectedAssetRequestStatus);
+  const hasPendingAssetRequest = pendingRequestStatuses.includes(selectedAssetRequestStatus);
 
-  const openAssetRequestModal = () => {
+  const openAssetRequestModal = (asset = selectedAsset) => {
+    const targetAsset = asset && (asset.asset_id || asset.issuance_id) ? asset : selectedAsset;
+
+    if (targetAsset) {
+      setAssetListTab('active');
+      setSelectedAssetId(targetAsset.issuance_id || targetAsset.asset_id);
+    }
     setAssetRequestErrors({});
     setAssetRequestForm({
       request_type: 'repair',
@@ -530,6 +546,9 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
   const welcomeSubtitle = normalizedPosition && normalizedOffice && normalizedPosition !== normalizedOffice
     ? `${userPosition} | ${userOffice}`
     : '';
+  const welcomeSummary = activeIssuedAssets.length > 0
+    ? `You currently have ${activeIssuedAssets.length} issued asset${activeIssuedAssets.length === 1 ? '' : 's'}. ${pendingRequestCount > 0 ? `${pendingRequestCount} request${pendingRequestCount === 1 ? ' is' : 's are'} waiting for action.` : 'No pending requests right now.'}`
+    : 'No assets are currently issued to your account.';
   const returnedCount = returnedIssuedAssets.length;
   const activeAssetValue = activeIssuedAssets.reduce((sum, asset) => sum + Number(asset.asset_value || 0), 0);
   const accountabilityDocuments = useMemo(() => {
@@ -613,11 +632,11 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
       tone: 'blue'
     },
     {
-      key: 'docs',
-      title: 'Active Docs',
-      value: activeDocuments.length,
-      icon: 'far fa-file-alt',
-      tone: 'green'
+      key: 'pending-requests',
+      title: 'Pending Requests',
+      value: pendingRequestCount,
+      icon: 'far fa-bell',
+      tone: 'orange'
     },
     {
       key: 'returned',
@@ -734,8 +753,22 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
             </div>
 
             <div className="enduser-overview-welcome">
-              <h1>Welcome, {firstName}!</h1>
-              {welcomeSubtitle && <p>{welcomeSubtitle}</p>}
+              <div>
+                <h1>Welcome, {firstName}!</h1>
+                <p>{welcomeSummary}</p>
+                {welcomeSubtitle && <span>{welcomeSubtitle}</span>}
+              </div>
+              <div className="enduser-overview-quick-actions" aria-label="End user quick actions">
+                <button type="button" onClick={() => openTab('assets')}>
+                  <i className="fas fa-boxes"></i> My Assets
+                </button>
+                <button type="button" onClick={() => openTab('requests')}>
+                  <i className="far fa-bell"></i> Requests
+                </button>
+                <button type="button" onClick={() => openTab('messages')}>
+                  <i className="fas fa-comments"></i> Message
+                </button>
+              </div>
             </div>
 
             <div className="enduser-overview-stat-grid">
@@ -765,9 +798,12 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
                     <thead>
                       <tr>
                         <th>Property No.</th>
-                          <th>Article</th>
+                        <th>Article</th>
+                        <th>Office / Location</th>
                         <th>Condition</th>
+                        <th>Date Issued</th>
                         <th>Status</th>
+                        <th>Action</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -776,29 +812,44 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
                           const conditionId = toConditionId(asset.condition_id);
                           const conditionLabel = getConditionLabel(conditionId);
                           const conditionTone = conditionId <= 2 ? 'good' : conditionId === 3 ? 'fair' : 'poor';
+                          const requestStatus = assetRequestStatusByAssetId[Number(asset.asset_id || 0)] || '';
+                          const hasActiveRequest = pendingRequestStatuses.includes(requestStatus);
 
                           return (
                             <tr key={asset.asset_id}>
                               <td className="property-cell">{asset.property_number || '-'}</td>
                               <td>{asset.asset_name || '-'}</td>
+                              <td>{asset.office_name || asset.location_name || '-'}</td>
                               <td>
                                 <span className={`enduser-condition-pill ${conditionTone}`}>
                                   <span className="dot"></span>
                                   {conditionLabel}
                                 </span>
                               </td>
+                              <td>{formatDate(asset.date_issued)}</td>
                               <td>
                                 <span className="enduser-status-pill">
                                   <span className="dot"></span>
-                                  Issued
+                                  {hasActiveRequest ? 'Request Pending' : 'Issued'}
                                 </span>
+                              </td>
+                              <td>
+                                <button
+                                  type="button"
+                                  className="enduser-table-action"
+                                  onClick={() => openAssetRequestModal(asset)}
+                                  disabled={hasActiveRequest}
+                                >
+                                  <i className={hasActiveRequest ? 'fas fa-clock' : 'fas fa-wrench'}></i>
+                                  {hasActiveRequest ? 'Pending' : 'Request'}
+                                </button>
                               </td>
                             </tr>
                           );
                         })
                       ) : (
                         <tr>
-                          <td colSpan={4} className="enduser-overview-empty">No assets issued yet.</td>
+                          <td colSpan={7} className="enduser-overview-empty">No assets issued yet.</td>
                         </tr>
                       )}
                     </tbody>
@@ -937,7 +988,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
                       <button
                         type="button"
                         className="btn btn-warning enduser-asset-request-btn"
-                        onClick={openAssetRequestModal}
+                        onClick={() => openAssetRequestModal(selectedAsset)}
                       >
                         <i className="fas fa-wrench"></i> Request
                       </button>

@@ -4,7 +4,68 @@ import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const formatDate = (value) => value ? new Date(value).toLocaleDateString() : '-';
-const isManagerRole = (role) => ['Admin', 'Property Custodian'].includes(role);
+const formatCurrencyPhp = (value) => {
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return '-';
+  return amount.toLocaleString(undefined, {
+    style: 'currency',
+    currency: 'PHP',
+    minimumFractionDigits: 2
+  });
+};
+const isManagerRole = (role) => role === 'Property Custodian';
+const isDeliveryInspection = (item) => Number(item?.group_asset_count || 0) > 1 || String(item?.inspection_scope || '') === 'Delivery';
+const isReturnInspection = (item) => {
+  const scope = String(item?.inspection_scope || '').trim().toLowerCase();
+  const reason = String(item?.reason_for_inspection || '').trim().toLowerCase();
+  return scope === 'return' || reason.includes('returned asset');
+};
+const assignmentTitle = (item) => {
+  if (isReturnInspection(item)) return `Returned Asset Inspection - ${item.asset_name || 'Unnamed Asset'}`;
+  if (!isDeliveryInspection(item)) return item.asset_name || 'Unnamed Asset';
+  const supplier = item.supplier_name || 'Delivery Inspection';
+  const po = item.po_number ? `PO ${item.po_number}` : (item.delivery_code || '');
+  return [supplier, po].filter(Boolean).join(' - ');
+};
+const assignmentSubtitle = (item) => {
+  if (!isDeliveryInspection(item)) return `${item.property_number || `Asset #${item.asset_id}`} - ${item.current_location || '-'}`;
+  const count = Number(item.group_asset_count || 0);
+  return `${count || 1} asset${count === 1 ? '' : 's'}${item.delivery_code ? ` - ${item.delivery_code}` : ''}`;
+};
+const latestReturnRequest = (records = []) => {
+  return [...records]
+    .filter((row) => String(row?.maintenance_type || '').toLowerCase().includes('return'))
+    .sort((a, b) => String(b.created_at || b.maintenance_date || '').localeCompare(String(a.created_at || a.maintenance_date || '')))[0] || null;
+};
+const returnOutcomeFromCondition = (conditionId) => {
+  const id = Number(conditionId || 0);
+  if (id >= 5) {
+    return {
+      label: 'For Disposal Review',
+      detail: 'Submitting this will hold the asset from issuance and create a disposal review case. The Property Custodian decides whether to approve disposal.',
+      tone: 'danger'
+    };
+  }
+  if (id === 4) {
+    return {
+      label: 'For Repair',
+      detail: 'Submitting this will keep the returned asset in maintenance/repair status.',
+      tone: 'warning'
+    };
+  }
+  if (id > 0) {
+    return {
+      label: 'Available Again',
+      detail: 'Submitting this will return the asset to available/in-stock status.',
+      tone: 'success'
+    };
+  }
+  return {
+    label: 'Select Return Condition',
+    detail: 'The next asset status will appear after choosing the returned asset condition.',
+    tone: 'neutral'
+  };
+};
 
 const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
   const API_URL = LARAVEL_API_URLS.inspections;
@@ -125,7 +186,7 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
   const visibleAssignments = useMemo(() => {
     const q = search.trim().toLowerCase();
     return assignments.filter((item) => {
-      const matchesSearch = !q || `${item.property_number || ''} ${item.asset_name || ''} ${item.serial_number || ''} ${item.current_location || ''} ${item.inspector_name || ''}`.toLowerCase().includes(q);
+      const matchesSearch = !q || `${item.property_number || ''} ${item.asset_name || ''} ${item.serial_number || ''} ${item.current_location || ''} ${item.inspector_name || ''} ${item.supplier_name || ''} ${item.po_number || ''} ${item.delivery_code || ''}`.toLowerCase().includes(q);
       const matchesStatus = statusFilter ? String(item.status || '') === statusFilter : true;
       const matchesPriority = priorityFilter ? String(item.priority || '') === priorityFilter : true;
       return matchesSearch && matchesStatus && matchesPriority;
@@ -142,6 +203,7 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
       });
       const nextDetail = res.data;
       setDetail(nextDetail);
+      setConditions(Array.isArray(nextDetail.conditions) ? nextDetail.conditions : []);
       setForm({
         inspection_date: today(),
         observed_location: nextDetail.asset?.current_location || '',
@@ -178,7 +240,7 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
   };
 
   const inspectAssignment = async (assignment) => {
-    if (['Completed', 'Cancelled', 'Awaiting Tag Scan'].includes(assignment.status) || assignment.status === 'In Progress') {
+    if (['Completed', 'Cancelled'].includes(assignment.status) || assignment.status === 'In Progress') {
       await loadDetail(assignment);
       return;
     }
@@ -188,7 +250,15 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
 
   const submitInspection = async (event) => {
     event.preventDefault();
-    if (!detail?.assignment) return;
+    if (!detail?.assignment || saving) return;
+    if (['Completed', 'Cancelled'].includes(String(detail.assignment.status || ''))) {
+      showMessage('This inspection is already closed.', 'error');
+      setDetail(null);
+      fetchDashboard({ silent: true });
+      fetchAssignments({ silent: true });
+      fetchHistory({ silent: true });
+      return;
+    }
     const isRegistrationInspection = String(detail.asset?.registration_status || '') === 'Pending Inspection';
     const isApproved = Boolean(form.identity_verified && form.location_verified && form.condition_verified);
     if (isRegistrationInspection && !isApproved && !String(form.remarks || '').trim()) {
@@ -210,6 +280,12 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
       fetchAssignments({ silent: true });
       fetchHistory({ silent: true });
     } catch (error) {
+      if (error.response?.status === 409 && String(error.response?.data?.message || '').toLowerCase().includes('completed')) {
+        setDetail(null);
+        fetchDashboard({ silent: true });
+        fetchAssignments({ silent: true });
+        fetchHistory({ silent: true });
+      }
       showMessage(error.response?.data?.message || 'Unable to submit inspection.', 'error');
     } finally {
       setSaving(false);
@@ -347,7 +423,7 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
       {rows.length > 0 ? rows.map((item) => (
         <article className="inspection-row" key={item.inspection_assignment_id}>
           <div>
-            <strong>{item.asset_name || 'Unnamed Asset'}</strong>
+            <strong>{assignmentTitle(item)}</strong>
             <span>{item.property_number || `Asset #${item.asset_id}`} Ã‚Â· {item.current_location || '-'}</span>
           </div>
           <div><span>Condition</span><strong>{item.condition_label || '-'}</strong></div>
@@ -509,26 +585,83 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
       {detail && (
         <div className="modal-overlay" onClick={() => !saving && setDetail(null)}>
           <div className="modal-card modal-lg inspection-detail-modal" onClick={(e) => e.stopPropagation()}>
+            {(() => {
+              const returnInspection = isReturnInspection(detail.assignment);
+              const returnRequest = returnInspection ? latestReturnRequest(detail.maintenance_history || []) : null;
+              const returnOutcome = returnInspection ? returnOutcomeFromCondition(form.observed_condition_rate_id) : null;
+              const observedConditionLabel = returnInspection ? 'Return Condition' : 'Observed Condition';
+              const observedLocationLabel = returnInspection ? 'Returned Location' : 'Actual Location';
+              const recordedConditionLabel = returnInspection ? 'Previous Condition' : 'Recorded Condition';
+
+              return (
+            <>
             <div className="modal-header">
-              <h3>{detail.asset?.asset_name || 'Asset Inspection'}</h3>
+              <h3>{assignmentTitle({ ...detail.asset, ...detail.assignment }) || 'Asset Inspection'}</h3>
               <button className="close-btn" onClick={() => setDetail(null)}>&times;</button>
             </div>
             <div className="modal-body inspection-detail-body">
+              {returnInspection && (
+                <div className="inspection-return-banner">
+                  <i className="fas fa-undo-alt"></i>
+                  <div>
+                    <strong>Returned Asset Inspection</strong>
+                    <span>Inspect the returned asset and choose the condition that determines whether it becomes available again, goes for repair, or moves to disposal review.</span>
+                  </div>
+                </div>
+              )}
+
               <div className="inspection-asset-grid">
                 {[
                   ['Property Number', detail.asset?.property_number],
                   ['Serial Number', detail.asset?.serial_number],
+                  ...(returnInspection ? [['Receiving Location', detail.assignment?.received_location], ['Receipt / Accessories', detail.assignment?.receipt_notes]] : []),
+                  ['Supplier', detail.assignment?.supplier_name || detail.asset?.supplier_name],
+                  ['PO Number', detail.assignment?.po_number || detail.asset?.po_number],
                   ['Classification', detail.asset?.classification_name],
                   ['Description', detail.asset?.description],
                   ['Office / Department', detail.asset?.office_name || detail.asset?.department_name],
                   ['Current Location', detail.asset?.current_location],
                   ['Accountable Person', detail.asset?.accountable_person],
-                  ['Recorded Condition', detail.asset?.condition_label],
-                  ['Asset Status', detail.asset?.status_label],
+                  [recordedConditionLabel, detail.asset?.condition_label],
+                  ['Amount', formatCurrencyPhp(detail.asset?.asset_value)],
                 ].map(([label, value]) => (
                   <div key={label}><span>{label}</span><strong>{value || '-'}</strong></div>
                 ))}
               </div>
+
+              {returnInspection && (
+                <section className="inspection-return-context">
+                  <div>
+                    <span>Return Reason</span>
+                    <strong>{returnRequest?.fault_type || returnRequest?.remarks || 'No return reason recorded.'}</strong>
+                  </div>
+                  <div>
+                    <span>Requested Date</span>
+                    <strong>{formatDate(returnRequest?.created_at || returnRequest?.maintenance_date)}</strong>
+                  </div>
+                  <div>
+                    <span>Custodian Notes</span>
+                    <strong>{returnRequest?.work_done || '-'}</strong>
+                  </div>
+                </section>
+              )}
+
+              {(detail.group_assets || []).length > 1 && (
+                <section className="inspection-result-review">
+                  <div className="panel-header-row">
+                    <h4>Delivery Assets</h4>
+                    <span className="asset-inspection-muted">{detail.group_assets.length} items in this inspection</span>
+                  </div>
+                  {(detail.group_assets || []).map((asset) => (
+                    <div className="inspection-result-card" key={asset.asset_id}>
+                      <div><span>Property Number</span><strong>{asset.property_number || `Asset #${asset.asset_id}`}</strong></div>
+                      <div><span>Article</span><strong>{asset.asset_name || '-'}</strong></div>
+                      <div><span>Serial Number</span><strong>{asset.serial_number || '-'}</strong></div>
+                      <div><span>Location</span><strong>{asset.current_location || '-'}</strong></div>
+                    </div>
+                  ))}
+                </section>
+              )}
 
               {detail.assignment?.clarification_reason && (
                 <div className="inspection-clarification-note">
@@ -548,16 +681,6 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
                     <span>{detail.asset.registration_correction_note}</span>
                   </div>
                 </div>
-              )}
-
-              {!canManage && detail.assignment?.status === 'Awaiting Tag Scan' && (
-                <section className="inspection-clarification-note">
-                  <i className="fas fa-qrcode"></i>
-                  <div>
-                    <strong>Property Tag Verification</strong>
-                    <span>Scan the QR code after the custodian prints and attaches the approved property tag.</span>
-                  </div>
-                </section>
               )}
 
               {(detail.current_inspections || []).length > 0 && (
@@ -581,31 +704,26 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
                 </section>
               )}
 
-              {!canManage && detail.assignment?.status === 'Awaiting Tag Scan' && (
-                <div className="inspection-form">
-                  <div className="inspection-scan-bar">
-                    <input value={scanValue} onChange={(e) => setScanValue(e.target.value)} placeholder="Scan or enter QR / property number" />
-                    <button type="button" className="btn btn-blue" onClick={() => scanAssignedAsset(scanValue)} disabled={saving}>Verify Tag</button>
-                  </div>
-                  <div className="modal-footer full-width">
-                    <button type="button" className="btn btn-gray" onClick={() => setDetail(null)}>Cancel</button>
-                  </div>
-                </div>
-              )}
-
-              {!canManage && detail.assignment?.status !== 'Completed' && detail.assignment?.status !== 'Cancelled' && detail.assignment?.status !== 'Awaiting Tag Scan' && (
+              {!canManage && detail.assignment?.status !== 'Completed' && detail.assignment?.status !== 'Cancelled' && (
                 <form className="inspection-form" onSubmit={submitInspection}>
                   <div className="inspection-form-grid">
                     <label><span>Inspection Date</span><input type="date" value={form.inspection_date} onChange={(e) => setForm((prev) => ({ ...prev, inspection_date: e.target.value }))} required /></label>
-                    <label><span>Observed Condition</span><select value={form.observed_condition_rate_id} onChange={(e) => setForm((prev) => ({ ...prev, observed_condition_rate_id: e.target.value }))} required>
+                    <label><span>{observedConditionLabel}</span><select value={form.observed_condition_rate_id} onChange={(e) => setForm((prev) => ({ ...prev, observed_condition_rate_id: e.target.value }))} required>
                       <option value="">Select condition</option>
                       {conditions.map((condition) => <option key={condition.condition_rate_id} value={condition.condition_rate_id}>{condition.condition_label}</option>)}
                     </select></label>
-                    <label className="wide"><span>Actual Location</span><input value={form.observed_location} onChange={(e) => setForm((prev) => ({ ...prev, observed_location: e.target.value }))} /></label>
-                    <label className="inspection-check"><input type="checkbox" checked={form.identity_verified} onChange={(e) => setForm((prev) => ({ ...prev, identity_verified: e.target.checked }))} /> Identity verified</label>
-                    <label className="inspection-check"><input type="checkbox" checked={form.location_verified} onChange={(e) => setForm((prev) => ({ ...prev, location_verified: e.target.checked }))} /> Location verified</label>
-                    <label className="inspection-check"><input type="checkbox" checked={form.condition_verified} onChange={(e) => setForm((prev) => ({ ...prev, condition_verified: e.target.checked }))} /> Condition verified</label>
-                    <label className="wide"><span>Findings</span><textarea rows="4" value={form.findings} onChange={(e) => setForm((prev) => ({ ...prev, findings: e.target.value }))} required /></label>
+                    {returnInspection && (
+                      <div className={`inspection-return-outcome ${returnOutcome.tone}`}>
+                        <span>Result Preview</span>
+                        <strong>{returnOutcome.label}</strong>
+                        <small>{returnOutcome.detail}</small>
+                      </div>
+                    )}
+                    <label className="wide"><span>{observedLocationLabel}</span><input value={form.observed_location} onChange={(e) => setForm((prev) => ({ ...prev, observed_location: e.target.value }))} /></label>
+                    <label className="inspection-check"><input type="checkbox" checked={form.identity_verified} onChange={(e) => setForm((prev) => ({ ...prev, identity_verified: e.target.checked }))} /> {returnInspection ? 'Asset identity confirmed' : 'Identity verified'}</label>
+                    <label className="inspection-check"><input type="checkbox" checked={form.location_verified} onChange={(e) => setForm((prev) => ({ ...prev, location_verified: e.target.checked }))} /> {returnInspection ? 'Asset physically received' : 'Location verified'}</label>
+                    <label className="inspection-check"><input type="checkbox" checked={form.condition_verified} onChange={(e) => setForm((prev) => ({ ...prev, condition_verified: e.target.checked }))} /> {returnInspection ? 'Return condition assessed' : 'Condition verified'}</label>
+                    <label className="wide"><span>{returnInspection ? 'Findings *' : 'Findings'}</span><textarea rows="4" value={form.findings} onChange={(e) => setForm((prev) => ({ ...prev, findings: e.target.value }))} required /></label>
                     <label className="wide">
                       <span>Remarks{String(detail.asset?.registration_status || '') === 'Pending Inspection' && !(form.identity_verified && form.location_verified && form.condition_verified) ? ' *' : ''}</span>
                       <textarea
@@ -622,6 +740,9 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
                 </form>
               )}
             </div>
+            </>
+              );
+            })()}
           </div>
         </div>
       )}

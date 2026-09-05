@@ -10,6 +10,15 @@ const TECHNICIAN_SPECIALIZATION_LABELS = {
 
 const technicianSpecializationLabel = (value) => TECHNICIAN_SPECIALIZATION_LABELS[value] || 'Unassigned';
 
+const isTechnicianLikeRole = (role = '') => String(role || '').toLowerCase().includes('technician');
+
+const specializationForRole = (role = '') => {
+  const normalized = String(role || '').toLowerCase();
+  if (normalized.includes('non-it')) return 'non_it';
+  if (normalized.includes('head technician') && normalized.includes('it')) return 'it';
+  return '';
+};
+
 const flattenNavItems = (items = []) => items.flatMap((item) => (
   Array.isArray(item.children) ? flattenNavItems(item.children) : [item]
 ));
@@ -65,6 +74,21 @@ const Admin = () => {
   useEffect(() => {
     fetchUsers();
   }, [fetchUsers]);
+
+  useEffect(() => {
+    if (roles.length === 0) return;
+    setFormData((prev) => {
+      if (roles.some((role) => String(role.user_type_id) === String(prev.user_type_id))) {
+        return prev;
+      }
+      const fallbackRole = roles[0];
+      return {
+        ...prev,
+        user_type_id: String(fallbackRole.user_type_id),
+        technician_specialization: specializationForRole(fallbackRole.role) || (isTechnicianLikeRole(fallbackRole.role) ? prev.technician_specialization : '')
+      };
+    });
+  }, [roles]);
 
   useEffect(() => {
     if (!toast.show) return undefined;
@@ -197,14 +221,15 @@ const Admin = () => {
   };
 
   const selectedRoleName = roleName(formData.user_type_id);
-  const isTechnicianRole = selectedRoleName === 'Technician';
+  const isTechnicianRole = isTechnicianLikeRole(selectedRoleName);
+  const lockedTechnicianSpecialization = specializationForRole(selectedRoleName);
 
   const handleRoleChange = (userTypeId) => {
     const nextRole = roleName(userTypeId);
     setFormData((prev) => ({
       ...prev,
       user_type_id: userTypeId,
-      technician_specialization: nextRole === 'Technician' ? prev.technician_specialization : ''
+      technician_specialization: specializationForRole(nextRole) || (isTechnicianLikeRole(nextRole) ? prev.technician_specialization : '')
     }));
   };
 
@@ -322,7 +347,7 @@ const Admin = () => {
                         <td className="fw-bold text-dark">{u.username}</td>
                         <td>{`${u.first_name || ''} ${u.middle_name || ''} ${u.last_name || ''}`.replace(/\s+/g, ' ').trim()}</td>
                         <td>{userRole}</td>
-                        <td>{userRole === 'Technician' ? technicianSpecializationLabel(u.technician_specialization) : '-'}</td>
+                        <td>{isTechnicianLikeRole(userRole) ? technicianSpecializationLabel(u.technician_specialization) : '-'}</td>
                         <td>{u.status_label || (Number(u.status_id) === 16 ? 'Active' : `Status ${u.status_id}`)}</td>
                         <td>{u.email || '-'}</td>
                         <td>{u.contact_number || '-'}</td>
@@ -443,6 +468,7 @@ const Admin = () => {
                         className="form-control"
                         value={formData.technician_specialization}
                         onChange={(e) => setFormData({ ...formData, technician_specialization: e.target.value })}
+                        disabled={Boolean(lockedTechnicianSpecialization)}
                         required
                       >
                         <option value="">Select technician type</option>

@@ -10,7 +10,7 @@ const FALLBACK_CONDITION_OPTIONS = [
   { value: '5', label: 'Condemned' }
 ];
 
-const INVENTORY_ALLOWED_ROLES = new Set(['Admin', 'Property Custodian', 'Clerk Inventory']);
+const INVENTORY_ALLOWED_ROLES = new Set(['Property Custodian', 'Clerk Inventory', 'Inspector']);
 
 const sortSessions = (sessions) =>
   [...sessions].sort((left, right) => {
@@ -207,10 +207,10 @@ export const useInventorySessionsData = (userInfo, options = {}) => {
       const nextCurrentSession = response.data?.current_session || null;
       const nextCurrentSessionId = Number(nextCurrentSession?.inventory_count_session_id || 0);
       const nextCurrentStatusId = Number(nextCurrentSession?.status_id || 0);
-      const nextJoinedSessionId = [13, 16].includes(nextCurrentStatusId)
+      const nextJoinedSessionId = nextCurrentStatusId === 13
         ? nextCurrentSessionId
         : Number(response.data?.joined_session_id || 0);
-      const nextJoinedSession = [13, 16].includes(nextCurrentStatusId)
+      const nextJoinedSession = nextCurrentStatusId === 13
         ? nextCurrentSession
         : (
             response.data?.joined_session
@@ -519,7 +519,7 @@ export const buildInventoryNotifications = ({ role, joinedSession, records = [],
   if (joinedSession) {
     items.push({
       id: `joined-${joinedSession.inventory_count_session_id}`,
-      title: 'Joined Session',
+      title: 'Started Session',
       body: `${joinedSession.session_name} is ready for ${isReviewRole ? 'review' : 'scanning'}.`,
       date: joinedSession.started_at || joinedSession.created_at || '',
       tone: 'blue'

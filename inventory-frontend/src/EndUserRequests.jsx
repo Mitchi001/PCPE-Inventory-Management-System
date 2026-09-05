@@ -23,6 +23,14 @@ const REQUEST_TYPE_META = {
     descriptionLabel: 'Return Reason',
     descriptionPlaceholder: 'Explain why you are returning this asset...'
   },
+  disposal_evaluation: {
+    label: 'Disposal Evaluation',
+    subtitle: 'For beyond repair assets',
+    icon: 'fas fa-recycle',
+    maintenanceType: 'Disposal Evaluation Request',
+    descriptionLabel: 'Disposal Evaluation Reason',
+    descriptionPlaceholder: 'Explain why this beyond repair asset should be evaluated for disposal...'
+  },
   transfer: {
     label: 'Transfer',
     subtitle: 'Re-assign to user',
@@ -36,8 +44,17 @@ const REQUEST_TYPE_META = {
 const STATUS_META = {
   requested: { label: 'Pending', tone: 'pending' },
   scheduled: { label: 'Scheduled', tone: 'pending' },
+  awaiting_receipt: { label: 'Approved - Awaiting Handover', tone: 'pending' },
+  awaiting_assignment: { label: 'Received - Awaiting Inspector', tone: 'pending' },
+  inspection: { label: 'Under Inspection', tone: 'pending' },
+  inspected: { label: 'Inspection Completed', tone: 'approved' },
+  disposal_review: { label: 'Disposal Review', tone: 'pending' },
+  for_disposal: { label: 'Approved for Disposal', tone: 'approved' },
+  disposed: { label: 'Disposed', tone: 'approved' },
+  repair_assessment: { label: 'Repair Assessment', tone: 'pending' },
   ongoing: { label: 'In Progress', tone: 'approved' },
   resolved: { label: 'Approved', tone: 'approved' },
+  beyond_repair: { label: 'Beyond Repair', tone: 'declined' },
   declined: { label: 'Declined', tone: 'declined' }
 };
 
@@ -57,6 +74,7 @@ const formatDate = (value) => {
 
 const getRequestType = (maintenanceType = '') => {
   const normalized = String(maintenanceType || '').trim().toLowerCase();
+  if (normalized.includes('disposal')) return 'disposal_evaluation';
   if (normalized.includes('transfer')) return 'transfer';
   if (normalized.includes('return')) return 'return';
   return 'repair';
@@ -68,10 +86,15 @@ const getStatusKey = (status = '') => {
 };
 
 const statusMessage = (request) => {
+  if (request.status === 'awaiting_receipt') return 'Bring the asset and its accessories to the Property Custodian. Accountability remains active until receipt.';
+  if (request.status === 'awaiting_assignment') return 'Physical handover recorded. Waiting for an inspector.';
+  if (request.status === 'inspection') return 'The received asset is being inspected.';
+  if (['inspected', 'disposal_review', 'for_disposal', 'disposed', 'repair_assessment'].includes(request.status)) return STATUS_META[request.status].label;
   if (request.status === 'requested') return 'Awaiting review from Property Custodian';
   if (request.status === 'scheduled') return 'Scheduled for staff action';
   if (request.status === 'ongoing') return 'Currently being processed';
   if (request.status === 'resolved') return 'Request approved or completed';
+  if (request.status === 'beyond_repair') return 'Technician marked the asset beyond repair';
   if (request.status === 'declined') return 'Request was declined';
   return 'Pending review';
 };
@@ -152,7 +175,11 @@ const EndUserRequests = ({ userInfo, issuedAssets = [] }) => {
       .filter((log) => Number(log.requested_by_user_id || 0) === currentUserId)
       .map((log) => {
         const requestType = getRequestType(log.maintenance_type);
-        const status = getStatusKey(log.maintenance_status);
+        let status = getStatusKey(log.maintenance_status);
+        if (['return', 'disposal_evaluation'].includes(requestType) && log.return_workflow_status) {
+          const disposalStages = { inspector_reviewed: 'disposal_review', candidate: 'for_disposal', disposed: 'disposed', not_candidate: 'repair_assessment' };
+          status = disposalStages[log.return_disposal_status] || ({ approved: 'awaiting_receipt', awaiting_assignment: 'awaiting_assignment', inspection: 'inspection', completed: 'inspected' }[log.return_workflow_status]) || status;
+        }
         const assetLabel = log.asset_name || `Asset #${log.asset_id}`;
         const propertyNumber = log.property_number || '-';
         const transferTarget = String(log.remarks || '').match(/Transfer To:\s*(.+)$/im)?.[1] || '';
@@ -202,6 +229,7 @@ const EndUserRequests = ({ userInfo, issuedAssets = [] }) => {
     const requestNotifications = requests.map((request) => {
       const titleByType = {
         repair: 'Repair Request Update',
+        disposal_evaluation: 'Disposal Evaluation Update',
         return: 'Return Request Update',
         transfer: 'Transfer Request Update'
       };
@@ -210,6 +238,7 @@ const EndUserRequests = ({ userInfo, issuedAssets = [] }) => {
         scheduled: `${request.asset_label} has been scheduled for staff review.`,
         ongoing: `${request.asset_label} is currently being processed by the Property Custodian.`,
         resolved: `${request.asset_label} request has been approved or completed.`,
+        beyond_repair: `${request.asset_label} was marked beyond repair. You may request return or disposal evaluation.`,
         declined: `${request.asset_label} request was declined.`
       };
 
@@ -255,7 +284,7 @@ const EndUserRequests = ({ userInfo, issuedAssets = [] }) => {
 
   const totalRequests = requests.length;
   const pendingReviewCount = requests.filter((request) => ['requested', 'scheduled'].includes(request.status)).length;
-  const approvedCount = requests.filter((request) => ['ongoing', 'resolved'].includes(request.status)).length;
+  const beyondRepairCount = requests.filter((request) => request.status === 'beyond_repair').length;
   const unreadNotifications = messageContacts.reduce((sum, contact) => sum + Number(contact.unread_count || 0), 0);
 
   const submitRequest = async () => {
@@ -317,6 +346,41 @@ const EndUserRequests = ({ userInfo, issuedAssets = [] }) => {
     }
   };
 
+  const submitFollowUpRequest = async (request, requestType) => {
+    const selectedMeta = REQUEST_TYPE_META[requestType];
+    if (!selectedMeta || !request?.asset_id) return;
+
+    setSaving(true);
+    setMessage('');
+    try {
+      await axios.post(
+        ALERTS_API_URL,
+        {
+          action: 'add_maintenance_log',
+          asset_id: Number(request.asset_id),
+          maintenance_type: selectedMeta.maintenanceType,
+          fault_type: requestType === 'return'
+            ? 'Return requested after technician marked the asset beyond repair.'
+            : 'Disposal evaluation requested for an asset marked beyond repair.',
+          maintenance_status: 'requested',
+          remarks: `Related maintenance log: #${request.maintenance_log_id}`
+        },
+        { withCredentials: true }
+      );
+
+      invalidateApiCache(ALERTS_API_URL);
+      setMessageType('success');
+      setMessage(`${selectedMeta.label} request submitted.`);
+      await fetchPanelData({ useCache: false });
+      setActivePanel('requests');
+    } catch (error) {
+      setMessageType('error');
+      setMessage(error?.response?.data?.message || `Failed to submit ${selectedMeta.label.toLowerCase()} request.`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const currentRequestMeta = REQUEST_TYPE_META[requestForm.request_type];
 
   return (
@@ -353,8 +417,8 @@ const EndUserRequests = ({ userInfo, issuedAssets = [] }) => {
         </div>
         <div className="enduser-overview-stat-card">
           <div className="enduser-overview-stat-copy">
-            <p>Approved</p>
-            <h3>{approvedCount}</h3>
+            <p>Beyond Repair</p>
+            <h3>{beyondRepairCount}</h3>
           </div>
           <div className="enduser-overview-stat-icon green">
             <i className="far fa-check-circle"></i>
@@ -431,6 +495,7 @@ const EndUserRequests = ({ userInfo, issuedAssets = [] }) => {
               >
                 <option value="">All Types</option>
                 <option value="repair">Repair</option>
+                <option value="disposal_evaluation">Disposal Evaluation</option>
                 <option value="return">Return</option>
                 <option value="transfer">Transfer</option>
               </select>
@@ -442,8 +507,10 @@ const EndUserRequests = ({ userInfo, issuedAssets = [] }) => {
                 <option value="">All Statuses</option>
                 <option value="requested">Pending</option>
                 <option value="scheduled">Scheduled</option>
+                {Object.entries(STATUS_META).filter(([key]) => ['awaiting_receipt', 'awaiting_assignment', 'inspection', 'inspected', 'disposal_review', 'for_disposal', 'disposed', 'repair_assessment'].includes(key)).map(([key, meta]) => <option key={key} value={key}>{meta.label}</option>)}
                 <option value="ongoing">In Progress</option>
                 <option value="resolved">Approved</option>
+                <option value="beyond_repair">Beyond Repair</option>
                 <option value="declined">Declined</option>
               </select>
               <button type="button" className="btn btn-navy enduser-request-create-btn" onClick={() => setShowModal(true)}>
@@ -498,6 +565,26 @@ const EndUserRequests = ({ userInfo, issuedAssets = [] }) => {
                               <i className="far fa-clock"></i>
                               <span>{statusMessage(request)}</span>
                             </div>
+                            {request.request_type === 'repair' && request.status === 'beyond_repair' ? (
+                              <div className="enduser-request-followup-actions">
+                                <button
+                                  type="button"
+                                  className="btn btn-navy"
+                                  onClick={() => submitFollowUpRequest(request, 'disposal_evaluation')}
+                                  disabled={saving}
+                                >
+                                  <i className="fas fa-recycle"></i> Request Disposal Evaluation
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-gray"
+                                  onClick={() => submitFollowUpRequest(request, 'return')}
+                                  disabled={saving}
+                                >
+                                  <i className="fas fa-arrow-left"></i> Request Return
+                                </button>
+                              </div>
+                            ) : null}
                           </div>
                         </div>
                       )}
@@ -542,7 +629,7 @@ const EndUserRequests = ({ userInfo, issuedAssets = [] }) => {
             <div className="modal-header">
               <div>
                 <h3>New Asset Request</h3>
-                <p className="enduser-request-modal-subtitle">Submit a return, transfer, or repair request</p>
+                <p className="enduser-request-modal-subtitle">Submit a return, transfer, repair, or disposal evaluation request</p>
               </div>
               <button onClick={() => !saving && setShowModal(false)} className="close-btn">&times;</button>
             </div>

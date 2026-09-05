@@ -20,13 +20,13 @@ import {
 
 const ACTION_CONFIG = {
   confirmed: {
-    title: 'Confirm discrepancy',
-    label: 'Confirm Discrepancy',
+    title: 'Verify discrepancy',
+    label: 'Verify Discrepancy',
     tone: 'btn-blue'
   },
-  valid: {
-    title: 'Mark as valid',
-    label: 'Reject / Mark as Valid',
+  rejected: {
+    title: 'Reject discrepancy',
+    label: 'Reject Discrepancy',
     tone: 'btn-green'
   },
   recheck: {
@@ -139,8 +139,8 @@ const InspectorDiscrepancyValidation = ({ userInfo, isActive = true }) => {
         <select className="filter-select inventory-filter" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
           <option value="all">All Statuses</option>
           <option value="pending">Pending</option>
-          <option value="confirmed">Confirmed</option>
-          <option value="valid">Valid</option>
+          <option value="confirmed">Verified</option>
+          <option value="rejected">Rejected</option>
           <option value="recheck">Recheck</option>
         </select>
       </div>
@@ -206,17 +206,17 @@ const InspectorDiscrepancyValidation = ({ userInfo, isActive = true }) => {
                                 setPendingAction({ record, status: 'confirmed' });
                               }}
                             >
-                              Confirm
+                              Verify
                             </button>
                             <button
                               type="button"
                               className="btn-mini btn-mini-green"
                               onClick={() => {
                                 setActionRemarks('');
-                                setPendingAction({ record, status: 'valid' });
+                                setPendingAction({ record, status: 'rejected' });
                               }}
                             >
-                              Mark Valid
+                              Reject
                             </button>
                             <button
                               type="button"
@@ -258,7 +258,7 @@ const InspectorDiscrepancyValidation = ({ userInfo, isActive = true }) => {
         noteLabel="Validation Remarks"
         noteValue={actionRemarks}
         onNoteChange={setActionRemarks}
-        notePlaceholder="Explain why this discrepancy is confirmed, valid, or needs recheck."
+        notePlaceholder="Explain why this discrepancy is verified, rejected, or needs recheck."
         noteRequired
         onConfirm={runAction}
         onClose={() => {
