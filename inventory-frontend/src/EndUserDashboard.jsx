@@ -1,6 +1,6 @@
+import PaginatedTable from './PaginatedTable';
 import { useState, useEffect, useImperativeHandle, forwardRef, useMemo, useCallback } from 'react';
 import axios from 'axios';
-import Messages from './Messages';
 import EndUserRequests from './EndUserRequests';
 import { LARAVEL_API_URLS } from './api';
 
@@ -34,12 +34,11 @@ const REQUEST_TYPE_META = {
 const END_USER_NAV_ITEMS = [
   { page: 'overview', label: 'Dashboard', icon: 'fas fa-th-large' },
   { page: 'assets', label: 'My Assets', icon: 'fas fa-boxes' },
-  { page: 'messages', label: 'Messages', icon: 'fas fa-comments' },
   { page: 'requests', label: 'Requests & Alerts', icon: 'far fa-bell' },
   { page: 'profile', label: 'Profile & Settings', icon: 'fas fa-cog', footer: true }
 ];
 
-const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUnreadMessagesChange }, ref) => {
+const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate }, ref) => {
   const [issuedAssets, setIssuedAssets] = useState([]);
   const [assetRequestStatusByAssetId, setAssetRequestStatusByAssetId] = useState({});
   const [recipientOptions, setRecipientOptions] = useState([]);
@@ -119,9 +118,6 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
   useImperativeHandle(ref, () => ({
     openProfileTab: () => {
       openTab('profile');
-    },
-    openMessagesTab: () => {
-      openTab('messages');
     },
     openAssetsTab: () => {
       openTab('assets');
@@ -765,9 +761,6 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
                 <button type="button" onClick={() => openTab('requests')}>
                   <i className="far fa-bell"></i> Requests
                 </button>
-                <button type="button" onClick={() => openTab('messages')}>
-                  <i className="fas fa-comments"></i> Message
-                </button>
               </div>
             </div>
 
@@ -794,7 +787,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
                 </div>
               ) : (
                 <div className="enduser-overview-table-wrap">
-                  <table className="enduser-overview-table">
+                  <PaginatedTable className="enduser-overview-table">
                     <thead>
                       <tr>
                         <th>Property No.</th>
@@ -853,7 +846,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
                         </tr>
                       )}
                     </tbody>
-                  </table>
+                  </PaginatedTable>
                 </div>
               )}
             </div>
@@ -1419,10 +1412,6 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, onUn
             )}
           </div>
         </div>
-      )}
-
-      {activeTab === 'messages' && (
-        <Messages onUnreadChange={onUnreadMessagesChange} />
       )}
 
       {mountedTabs.has('requests') && (

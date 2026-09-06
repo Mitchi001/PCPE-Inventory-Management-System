@@ -1,3 +1,4 @@
+import PaginatedTable from './PaginatedTable';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
@@ -454,7 +455,7 @@ const DataManagement = ({ isActive = true }) => {
                 <button className="btn-add-mini" onClick={() => openAddModal('department')}>+ Add</button>
             </div>
             <div className="dm-scroll-area">
-                <table className="dm-table">
+                <PaginatedTable className="dm-table">
                     <thead><tr><th>Department Name</th><th>Head</th><th>Action</th></tr></thead>
                     <tbody>
                         {data.department.map(item => (
@@ -468,7 +469,7 @@ const DataManagement = ({ isActive = true }) => {
                             </tr>
                         ))}
                     </tbody>
-                </table>
+                </PaginatedTable>
             </div>
         </div>
 
@@ -479,7 +480,7 @@ const DataManagement = ({ isActive = true }) => {
                 <button className="btn-add-mini" onClick={() => openAddModal('office')}>+ Add</button>
             </div>
             <div className="dm-scroll-area">
-                <table className="dm-table">
+                <PaginatedTable className="dm-table">
                     <thead><tr><th>Office Name</th><th>Head</th><th>Department</th><th>Action</th></tr></thead>
                     <tbody>
                          {data.office.map(item => (
@@ -494,7 +495,7 @@ const DataManagement = ({ isActive = true }) => {
                             </tr>
                         ))}
                     </tbody>
-                </table>
+                </PaginatedTable>
             </div>
         </div>
 
@@ -505,7 +506,7 @@ const DataManagement = ({ isActive = true }) => {
                 <button className="btn-add-mini" onClick={() => openAddModal('location')}>+ Add</button>
             </div>
             <div className="dm-scroll-area">
-                <table className="dm-table">
+                <PaginatedTable className="dm-table">
                     <thead><tr><th>Location</th><th>Building</th><th>Department / Office</th><th>Action</th></tr></thead>
                     <tbody>
                         {data.location.map(item => (
@@ -520,7 +521,7 @@ const DataManagement = ({ isActive = true }) => {
                             </tr>
                         ))}
                     </tbody>
-                </table>
+                </PaginatedTable>
             </div>
         </div>
 
@@ -531,7 +532,7 @@ const DataManagement = ({ isActive = true }) => {
                 <button className="btn-add-mini" onClick={() => openAddModal('category')}>+ Add</button>
             </div>
             <div className="dm-scroll-area">
-                <table className="dm-table">
+                <PaginatedTable className="dm-table">
                     <thead><tr><th>Classification</th><th>Code</th><th>Useful Life</th><th>Action</th></tr></thead>
                     <tbody>
                         {data.category.map(item => (
@@ -546,7 +547,7 @@ const DataManagement = ({ isActive = true }) => {
                             </tr>
                         ))}
                     </tbody>
-                </table>
+                </PaginatedTable>
             </div>
         </div>
 
@@ -557,7 +558,7 @@ const DataManagement = ({ isActive = true }) => {
                 <button className="btn-add-mini" onClick={() => openAddModal('article')}>+ Add</button>
             </div>
             <div className="dm-scroll-area">
-                <table className="dm-table">
+                <PaginatedTable className="dm-table">
                     <thead><tr><th>Article</th><th>Classification</th><th>Status</th><th>Action</th></tr></thead>
                     <tbody>
                         {data.article.map(item => (
@@ -587,7 +588,7 @@ const DataManagement = ({ isActive = true }) => {
                             </tr>
                         ))}
                     </tbody>
-                </table>
+                </PaginatedTable>
             </div>
         </div>
 
@@ -598,7 +599,7 @@ const DataManagement = ({ isActive = true }) => {
                 <button className="btn-add-mini" onClick={() => openAddModal('unit_of_measure')}>+ Add</button>
             </div>
             <div className="dm-scroll-area">
-                <table className="dm-table">
+                <PaginatedTable className="dm-table">
                     <thead><tr><th>Unit Name</th><th>Action</th></tr></thead>
                     <tbody>
                         {data.unit_of_measure.map(item => (
@@ -611,7 +612,7 @@ const DataManagement = ({ isActive = true }) => {
                             </tr>
                         ))}
                     </tbody>
-                </table>
+                </PaginatedTable>
             </div>
         </div>
 
@@ -622,7 +623,7 @@ const DataManagement = ({ isActive = true }) => {
                 <button className="btn-add-mini" onClick={() => openAddModal('fund')}>+ Add</button>
             </div>
             <div className="dm-scroll-area">
-                <table className="dm-table">
+                <PaginatedTable className="dm-table">
                     <thead><tr><th>Code</th><th>Fund Name</th><th>Used</th><th>Action</th></tr></thead>
                     <tbody>
                         {data.fund.map(item => (
@@ -637,7 +638,7 @@ const DataManagement = ({ isActive = true }) => {
                             </tr>
                         ))}
                     </tbody>
-                </table>
+                </PaginatedTable>
             </div>
         </div>
 
@@ -648,7 +649,7 @@ const DataManagement = ({ isActive = true }) => {
                 <button className="btn-add-mini" onClick={() => openAddModal('supplier')}>+ Add</button>
             </div>
             <div className="dm-scroll-area">
-                <table className="dm-table">
+                <PaginatedTable className="dm-table">
                     <thead><tr><th>Supplier Name</th><th>Address</th><th>Contact</th><th>Action</th></tr></thead>
                     <tbody>
                         {data.supplier.map(item => (
@@ -663,7 +664,7 @@ const DataManagement = ({ isActive = true }) => {
                             </tr>
                         ))}
                     </tbody>
-                </table>
+                </PaginatedTable>
             </div>
         </div>
 

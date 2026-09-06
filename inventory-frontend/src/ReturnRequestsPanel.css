@@ -1,5 +1,5 @@
 .return-workflow { margin-top:18px; }
-.return-stage-tabs { display:grid; grid-template-columns:repeat(5,minmax(130px,1fr)); gap:10px; overflow-x:auto; padding:2px; }
+.return-stage-tabs { display:grid; grid-template-columns:repeat(6,minmax(130px,1fr)); gap:10px; overflow-x:auto; padding:2px; }
 .return-stage-tabs button { display:flex; justify-content:space-between; align-items:center; gap:12px; border:1px solid #dce3ef; background:white; color:#506078; padding:20px 16px; border-radius:10px; cursor:pointer; font:inherit; font-size:13px; }
 .return-stage-tabs button.active { border-color:#675296; background:#f1edf9; color:#3b276d; box-shadow:inset 0 -3px #59428c; }
 .return-stage-tabs strong { font-size:23px; }
@@ -30,10 +30,39 @@
 .return-workflow-empty>i { font-size:28px; color:#8d80b0; }
 .return-workflow-empty p { margin:0; font-size:13px; }
 .return-workflow button:focus-visible { outline:3px solid #aa9acb; outline-offset:3px; }
-.return-disposal-overlay { position:fixed; inset:0; z-index:1450; background:#f5f6fb; overflow:auto; padding:16px; }
 .return-inspection-preview { max-height:85vh; overflow:auto; }
 .return-inspection-entry { background:#f5f7fb; border:1px solid #e0e6ef; border-radius:10px; padding:16px; margin-top:16px; }
 .return-inspection-entry dl { display:grid; gap:14px; }
 .return-inspection-entry dt { font-size:12px; color:#65768c; }
 .return-inspection-entry dd { margin:5px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
 @media(max-width:750px) { .return-stage-tabs { grid-template-columns:repeat(5,170px); } .return-workflow-toolbar { flex-wrap:wrap; } .return-workflow-toolbar label:first-child { flex-basis:100%; } .return-workflow-card-head { flex-direction:column; } .return-workflow-card dl { grid-template-columns:1fr; } }
+
+.return-table-wrap { overflow-x:auto; background:white; border:1px solid #dfe5ee; border-radius:10px; }
+.return-requests-table { width:100%; border-collapse:collapse; text-align:left; font-size:13px; color:#33435b; }
+.return-requests-table th { padding:14px; background:#f7f9fc; color:#526078; font-weight:600; border-bottom:1px solid #dfe5ee; }
+.return-requests-table td { padding:14px; border-bottom:1px solid #edf0f5; vertical-align:top; overflow-wrap:anywhere; }
+.return-requests-table tr:last-child td { border-bottom:0; }
+.return-requests-table td small { display:block; color:#738096; font-size:12px; margin-top:5px; }
+.return-requests-table .return-stage-badge { display:inline-block; white-space:normal; }
+.return-row-actions { display:flex; align-items:flex-start; flex-wrap:wrap; gap:8px; min-width:170px; }
+.return-row-actions>.btn { font-size:12px; white-space:nowrap; }
+.return-row-menu summary { cursor:pointer; padding:8px; color:#3b276d; font-size:12px; border:1px solid #dce3ef; border-radius:5px; }
+.return-row-menu>div { display:grid; gap:6px; margin-top:8px; }
+.return-row-menu button { text-align:left; }
+.return-row-menu summary:focus-visible { outline:3px solid #aa9acb; outline-offset:3px; }
+.return-pagination { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-top:14px; font-size:12px; color:#58677d; }
+.return-pagination label,.return-pagination>div { display:flex; gap:10px; align-items:center; }
+.return-pagination select { padding:8px; border:1px solid #d8e0ec; border-radius:6px; background:white; color:#33435b; }
+.return-pagination button:disabled { opacity:.5; cursor:default; }
+@media(max-width:750px) {
+  .return-table-wrap { border:0; background:transparent; overflow:visible; }
+  .return-requests-table,.return-requests-table tbody { display:block; }
+  .return-requests-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .return-requests-table tr { display:block; border:1px solid #dfe5ee; background:white; border-radius:10px; padding:10px; margin-bottom:12px; }
+  .return-requests-table td { display:block; padding:8px; border:0; }
+  .return-requests-table td::before { content:attr(data-label); display:block; color:#738096; font-size:11px; margin-bottom:5px; }
+  .return-pagination>div { width:100%; justify-content:space-between; }
+}
+.return-workflow-toolbar { flex-wrap:wrap; }
+.return-workflow-toolbar label:first-child { min-width:min(100%,260px); }
+.return-workflow-toolbar select { min-width:150px; }

@@ -3,7 +3,6 @@ import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
 const ALERTS_API_URL = LARAVEL_API_URLS.alerts;
-const MESSAGES_API_URL = LARAVEL_API_URLS.messages;
 const END_USERS_API_URL = LARAVEL_API_URLS.endUsers;
 
 const REQUEST_TYPE_META = {
@@ -44,6 +43,7 @@ const REQUEST_TYPE_META = {
 const STATUS_META = {
   requested: { label: 'Pending', tone: 'pending' },
   scheduled: { label: 'Scheduled', tone: 'pending' },
+  for_approval: { label: 'Inspected - Awaiting Return Decision', tone: 'pending' },
   awaiting_receipt: { label: 'Approved - Awaiting Handover', tone: 'pending' },
   awaiting_assignment: { label: 'Received - Awaiting Inspector', tone: 'pending' },
   inspection: { label: 'Under Inspection', tone: 'pending' },
@@ -86,6 +86,7 @@ const getStatusKey = (status = '') => {
 };
 
 const statusMessage = (request) => {
+  if (request.status === 'for_approval') return 'Inspection is complete. Await the custodian?s return decision; keep the asset until handover is approved.';
   if (request.status === 'awaiting_receipt') return 'Bring the asset and its accessories to the Property Custodian. Accountability remains active until receipt.';
   if (request.status === 'awaiting_assignment') return 'Physical handover recorded. Waiting for an inspector.';
   if (request.status === 'inspection') return 'The received asset is being inspected.';
@@ -119,7 +120,6 @@ const EndUserRequests = ({ userInfo, issuedAssets = [] }) => {
   const [expandedRequestId, setExpandedRequestId] = useState(null);
   const [maintenanceLogs, setMaintenanceLogs] = useState([]);
   const [requestAssets, setRequestAssets] = useState([]);
-  const [messageContacts, setMessageContacts] = useState([]);
   const [recipientOptions, setRecipientOptions] = useState([]);
   const [formErrors, setFormErrors] = useState({});
   const [requestForm, setRequestForm] = useState({
@@ -133,18 +133,16 @@ const EndUserRequests = ({ userInfo, issuedAssets = [] }) => {
     setLoading(true);
     try {
       const requester = useCache ? getCachedApi : axios.get;
-      const [alertsResponse, messagesResponse, endUsersResponse] = await Promise.all([
+      const [alertsResponse, endUsersResponse] = await Promise.all([
         requester(ALERTS_API_URL, {
           withCredentials: true,
           params: { action: 'maintenance_logs', limit: 200 }
         }),
-        requester(MESSAGES_API_URL, { withCredentials: true }),
         requester(END_USERS_API_URL, { withCredentials: true })
       ]);
 
       setMaintenanceLogs(Array.isArray(alertsResponse.data?.maintenance_logs) ? alertsResponse.data.maintenance_logs : []);
       setRequestAssets(Array.isArray(alertsResponse.data?.maintenance_assets) ? alertsResponse.data.maintenance_assets : []);
-      setMessageContacts(Array.isArray(messagesResponse.data?.users) ? messagesResponse.data.users : []);
 
       const currentUserId = Number(userInfo?.user_id || 0);
       const endUsers = Array.isArray(endUsersResponse.data?.end_users) ? endUsersResponse.data.end_users : [];
@@ -178,7 +176,7 @@ const EndUserRequests = ({ userInfo, issuedAssets = [] }) => {
         let status = getStatusKey(log.maintenance_status);
         if (['return', 'disposal_evaluation'].includes(requestType) && log.return_workflow_status) {
           const disposalStages = { inspector_reviewed: 'disposal_review', candidate: 'for_disposal', disposed: 'disposed', not_candidate: 'repair_assessment' };
-          status = disposalStages[log.return_disposal_status] || ({ approved: 'awaiting_receipt', awaiting_assignment: 'awaiting_assignment', inspection: 'inspection', completed: 'inspected' }[log.return_workflow_status]) || status;
+          status = disposalStages[log.return_disposal_status] || ({ for_approval: 'for_approval', declined: 'declined', approved: 'awaiting_receipt', awaiting_assignment: 'awaiting_assignment', inspection: 'inspection', completed: 'inspected' }[log.return_workflow_status]) || status;
         }
         const assetLabel = log.asset_name || `Asset #${log.asset_id}`;
         const propertyNumber = log.property_number || '-';
@@ -253,18 +251,6 @@ const EndUserRequests = ({ userInfo, issuedAssets = [] }) => {
       };
     });
 
-    const messageNotifications = messageContacts
-      .filter((contact) => Number(contact.unread_count || 0) > 0)
-      .map((contact) => ({
-        id: `message-${contact.user_id}`,
-        kind: 'message',
-        title: 'Unread Message',
-        body: `${contact.unread_count} unread message(s) from ${(contact.full_name || '').trim() || 'a contact'}.`,
-        tag: 'Message',
-        date: contact.last_message_at || '',
-        status: 'requested'
-      }));
-
     const assignmentNotifications = issuedAssets
       .filter((asset) => Number(asset.status_id || 0) === 2)
       .slice(0, 5)
@@ -278,14 +264,14 @@ const EndUserRequests = ({ userInfo, issuedAssets = [] }) => {
         status: 'resolved'
       }));
 
-    return [...messageNotifications, ...requestNotifications, ...assignmentNotifications]
+    return [...requestNotifications, ...assignmentNotifications]
       .sort((left, right) => String(safeDate(right.date)).localeCompare(String(safeDate(left.date))));
-  }, [issuedAssets, messageContacts, requests]);
+  }, [issuedAssets, requests]);
 
   const totalRequests = requests.length;
   const pendingReviewCount = requests.filter((request) => ['requested', 'scheduled'].includes(request.status)).length;
   const beyondRepairCount = requests.filter((request) => request.status === 'beyond_repair').length;
-  const unreadNotifications = messageContacts.reduce((sum, contact) => sum + Number(contact.unread_count || 0), 0);
+  const unreadNotifications = 0;
 
   const submitRequest = async () => {
     const errors = {};
@@ -507,7 +493,7 @@ const EndUserRequests = ({ userInfo, issuedAssets = [] }) => {
                 <option value="">All Statuses</option>
                 <option value="requested">Pending</option>
                 <option value="scheduled">Scheduled</option>
-                {Object.entries(STATUS_META).filter(([key]) => ['awaiting_receipt', 'awaiting_assignment', 'inspection', 'inspected', 'disposal_review', 'for_disposal', 'disposed', 'repair_assessment'].includes(key)).map(([key, meta]) => <option key={key} value={key}>{meta.label}</option>)}
+                {Object.entries(STATUS_META).filter(([key]) => ['for_approval', 'awaiting_receipt', 'awaiting_assignment', 'inspection', 'inspected', 'disposal_review', 'for_disposal', 'disposed', 'repair_assessment'].includes(key)).map(([key, meta]) => <option key={key} value={key}>{meta.label}</option>)}
                 <option value="ongoing">In Progress</option>
                 <option value="resolved">Approved</option>
                 <option value="beyond_repair">Beyond Repair</option>

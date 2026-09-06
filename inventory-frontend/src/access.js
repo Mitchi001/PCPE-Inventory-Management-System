@@ -11,11 +11,9 @@ export const STAFF_NAV_ITEMS = {
     { page: 'propertytags', label: 'Property Tags', icon: 'fas fa-tags' },
     { page: 'issuance', label: 'Issuance', icon: 'fas fa-exchange-alt' },
     { page: 'maintenanceRequests', label: 'Return Requests', icon: 'fas fa-clipboard-list' },
-    { page: 'inspections', label: 'Inspections', icon: 'fas fa-user-check' },
     { page: 'disposalVerification', label: 'Asset Disposal', icon: 'fas fa-recycle' },
     { page: 'alerts', label: 'Asset Life Cycle', icon: 'fas fa-exclamation-triangle' },
     { page: 'reports', label: 'Reports', icon: 'fas fa-file-alt' },
-    { page: 'messages', label: 'Messages', icon: 'fas fa-comments' },
   ],
   'Clerk Inventory': [
     { page: 'dashboard', label: 'Dashboard', icon: 'fas fa-th-large' },
@@ -46,7 +44,6 @@ export const STAFF_NAV_ITEMS = {
         { page: 'maintenanceAssigned', label: 'Assigned Work', icon: 'fas fa-calendar-check' }
       ]
     },
-    { page: 'messages', label: 'Messages', icon: 'fas fa-comments' }
   ],
   'Head Technician - IT': [
     { page: 'technicianDashboard', label: 'Dashboard', icon: 'fas fa-th-large' },
@@ -62,7 +59,6 @@ export const STAFF_NAV_ITEMS = {
         { page: 'maintenanceAssigned', label: 'Assigned Work', icon: 'fas fa-calendar-check' }
       ]
     },
-    { page: 'messages', label: 'Messages', icon: 'fas fa-comments' }
   ],
   'Head Technician - Non-IT': [
     { page: 'technicianDashboard', label: 'Dashboard', icon: 'fas fa-th-large' },
@@ -78,7 +74,6 @@ export const STAFF_NAV_ITEMS = {
         { page: 'maintenanceAssigned', label: 'Assigned Work', icon: 'fas fa-calendar-check' }
       ]
     },
-    { page: 'messages', label: 'Messages', icon: 'fas fa-comments' }
   ],
   Inspector: [
     { page: 'dashboard', label: 'Dashboard', icon: 'fas fa-th-large' },
@@ -88,18 +83,15 @@ export const STAFF_NAV_ITEMS = {
     { page: 'disposalVerification', label: 'Asset Disposal', icon: 'fas fa-recycle' },
     { page: 'inspectorAssigned', label: 'Assigned Inspections', icon: 'fas fa-clipboard-list' },
     { page: 'inspectorHistory', label: 'Inspection History', icon: 'fas fa-history' },
-    { page: 'messages', label: 'Messages', icon: 'fas fa-comments' }
   ],
   'End User': [
     { page: 'overview', label: 'Dashboard', icon: 'fas fa-th-large' },
     { page: 'assets', label: 'My Assets', icon: 'fas fa-boxes' },
-    { page: 'messages', label: 'Messages', icon: 'fas fa-comments' },
     { page: 'requests', label: 'Requests & Alerts', icon: 'far fa-bell' },
     { page: 'profile', label: 'Profile & Settings', icon: 'fas fa-cog' }
   ],
   default: [
     { page: 'dashboard', label: 'Dashboard', icon: 'fas fa-th-large' },
-    { page: 'messages', label: 'Messages', icon: 'fas fa-comments' }
   ]
 };
 
@@ -154,7 +146,7 @@ export const canAccessStaffPage = (role, page, disabledPages = []) => {
     return getStaffNavItems(role).some((item) => itemContainsPage(item, page));
   }
 
-  if (['settings', 'messages'].includes(page)) {
+  if (['settings'].includes(page)) {
     return true;
   }
 

@@ -1,3 +1,4 @@
+import PaginatedTable from './PaginatedTable';
 import { useEffect, useState } from 'react';
 import { LARAVEL_API_URLS, getCachedApi } from './api';
 
@@ -142,7 +143,7 @@ const Dashboard = ({ userType, onNavigate }) => {
               <h3>Recent System Activity</h3>
               <button className="btn-mini" onClick={() => onNavigate?.('auditlogs')}>View Logs</button>
             </div>
-            <table className="simple-table">
+            <PaginatedTable className="simple-table">
               <thead>
                 <tr>
                   <th>User</th>
@@ -165,7 +166,7 @@ const Dashboard = ({ userType, onNavigate }) => {
                   <tr><td colSpan="4" style={{ textAlign: 'center', padding: '20px', color: '#999' }}>No activity records.</td></tr>
                 )}
               </tbody>
-            </table>
+            </PaginatedTable>
           </div>
 
           <div className="panel">
@@ -192,25 +193,16 @@ const Dashboard = ({ userType, onNavigate }) => {
     new: Number(stats?.condition_monitor?.new ?? 0),
     good: Number(stats?.condition_monitor?.good ?? 0),
     fair: Number(stats?.condition_monitor?.fair ?? 0),
-    poor: Number(stats?.condition_monitor?.poor ?? 0),
-    condemned: Number(stats?.condition_monitor?.condemned ?? 0)
+    poor: Number(stats?.condition_monitor?.poor ?? 0)
   };
   const totalMonitor = Object.values(conditionMonitor).reduce((sum, value) => sum + value, 0);
-  const conditionPercentages = {
-    new: totalMonitor > 0 ? Math.round((conditionMonitor.new / totalMonitor) * 100) : 0,
-    good: totalMonitor > 0 ? Math.round((conditionMonitor.good / totalMonitor) * 100) : 0,
-    fair: totalMonitor > 0 ? Math.round((conditionMonitor.fair / totalMonitor) * 100) : 0,
-    poor: totalMonitor > 0 ? Math.round((conditionMonitor.poor / totalMonitor) * 100) : 0
-  };
-  const usedPercent = conditionPercentages.new + conditionPercentages.good + conditionPercentages.fair + conditionPercentages.poor;
-  conditionPercentages.condemned = Math.max(0, 100 - usedPercent);
+  const conditionPercentages = Object.fromEntries(Object.entries(conditionMonitor).map(([key, value]) => [key, totalMonitor ? value / totalMonitor * 100 : 0]));
 
   const conditionSegments = [
     { key: 'new', label: 'New', value: conditionMonitor.new, color: '#10b981', percent: conditionPercentages.new || 0 },
     { key: 'good', label: 'Good', value: conditionMonitor.good, color: '#16a34a', percent: conditionPercentages.good || 0 },
     { key: 'fair', label: 'Fair', value: conditionMonitor.fair, color: '#eab308', percent: conditionPercentages.fair || 0 },
     { key: 'poor', label: 'Poor', value: conditionMonitor.poor, color: '#f97316', percent: conditionPercentages.poor || 0 },
-    { key: 'condemned', label: 'Condemned', value: conditionMonitor.condemned, color: '#dc2626', percent: conditionPercentages.condemned || 0 }
   ];
 
   const classificationData = Array.isArray(stats.classification_breakdown) ? stats.classification_breakdown : [];
@@ -242,23 +234,22 @@ const Dashboard = ({ userType, onNavigate }) => {
   const recentIssuance = Array.isArray(stats.recent_issuance_records) ? stats.recent_issuance_records : [];
   const topAccountableUsers = Array.isArray(stats.top_accountable_users) ? stats.top_accountable_users : [];
   const attentionSummary = stats.attention_summary || {};
-  const poorConditionCount = Number(attentionSummary.poor_condition_assets || conditionMonitor.poor || 0);
+  const poorConditionCount = Number(attentionSummary.poor_condition_assets ?? conditionMonitor.poor ?? 0);
   const condemnedCount = Number(attentionSummary.condemned_assets || conditionMonitor.condemned || 0);
   const maintenanceCount = Number(attentionSummary.maintenance_assets || stats.maintenance_assets || 0);
   const oldIssuedCount = Number(attentionSummary.issued_over_90_days || 0);
-  const pendingInspectionCount = Number(attentionSummary.pending_inspections || 0);
   const disposalCandidateCount = Number(attentionSummary.disposal_candidates || 0);
   const issuedPercent = Number(stats.total_assets || 0) > 0 ? Math.round((Number(stats.issued_assets || 0) / Number(stats.total_assets || 0)) * 100) : 0;
   const availablePercent = Number(stats.total_assets || 0) > 0 ? Math.round((Number(stats.available_assets || 0) / Number(stats.total_assets || 0)) * 100) : 0;
   const healthyAssets = conditionMonitor.new + conditionMonitor.good;
   const healthPercent = totalMonitor > 0 ? Math.round((healthyAssets / totalMonitor) * 100) : 0;
-  const attentionTotal = poorConditionCount + condemnedCount + maintenanceCount + oldIssuedCount + pendingInspectionCount + disposalCandidateCount;
+  const attentionTotal = poorConditionCount + condemnedCount + maintenanceCount + oldIssuedCount + disposalCandidateCount;
   const formatDate = (value) => value ? new Date(value).toLocaleDateString() : '-';
 
   const summaryCards = [
     {
       key: 'total',
-      title: 'Total Assets',
+      title: 'Active Inventory Assets',
       value: Number(stats.total_assets || 0),
       icon: 'fas fa-cube',
       tone: 'navy',
@@ -291,9 +282,8 @@ const Dashboard = ({ userType, onNavigate }) => {
   ];
 
   const attentionCards = [
-    { key: 'inspections', label: 'Pending Inspections', value: pendingInspectionCount, icon: 'fas fa-user-check', tone: 'blue', page: 'inspections' },
-    { key: 'old-issued', label: 'Issued Over 90 Days', value: oldIssuedCount, icon: 'fas fa-calendar-day', tone: 'yellow', page: 'issuance', options: { tab: 'issued' } },
-    { key: 'poor', label: 'Poor Condition', value: poorConditionCount, icon: 'fas fa-exclamation-triangle', tone: 'orange', page: 'assets' },
+    { key: 'old-issued', label: 'Issued Over 90 Days', value: oldIssuedCount, icon: 'fas fa-calendar-day', tone: 'yellow', page: 'issuance', options: { tab: 'issued', overdue: true } },
+    { key: 'poor', label: 'Poor Condition', value: poorConditionCount, icon: 'fas fa-exclamation-triangle', tone: 'orange', page: 'assets', options: { action: 'condition:poor' } },
     { key: 'disposal', label: 'Disposal Candidates', value: disposalCandidateCount + condemnedCount, icon: 'fas fa-clipboard-check', tone: 'red', page: 'disposalVerification' }
   ];
 
@@ -301,7 +291,7 @@ const Dashboard = ({ userType, onNavigate }) => {
     { label: 'Add Asset', icon: 'fas fa-plus', page: 'assets', options: { action: 'add' } },
     { label: 'Issue Asset', icon: 'fas fa-exchange-alt', page: 'issuance', options: { tab: 'available' } },
     { label: 'Verify Tags', icon: 'fas fa-tags', page: 'propertytags' },
-    { label: 'Start Inspection', icon: 'fas fa-user-check', page: 'inspections' },
+    { label: 'Review Returns', icon: 'fas fa-clipboard-check', page: 'maintenanceRequests' },
     { label: 'Review Disposal', icon: 'fas fa-clipboard-list', page: 'disposalVerification' },
     { label: 'Reports', icon: 'fas fa-file-alt', page: 'reports' }
   ];
@@ -320,7 +310,7 @@ const Dashboard = ({ userType, onNavigate }) => {
         </div>
         <div className="custodian-hero-status">
           <span>{attentionTotal}</span>
-          <small>items need attention</small>
+          <small>alerts need attention</small>
         </div>
       </div>
 
@@ -400,7 +390,7 @@ const Dashboard = ({ userType, onNavigate }) => {
 
       <div className="custodian-visual-grid">
         <div className="custodian-panel">
-          <h3>Equipment Condition Monitor</h3>
+          <h3>Active Inventory Condition Monitor</h3>
           <div className="custodian-condition-wrap">
             <div className="custodian-condition-pie">
               <svg viewBox="0 0 180 180" className="custodian-condition-svg">
@@ -588,7 +578,7 @@ const Dashboard = ({ userType, onNavigate }) => {
           </button>
         </div>
         <div className="custodian-table-wrap">
-          <table className="custodian-table">
+          <PaginatedTable className="custodian-table">
             <thead>
               <tr>
                 <th>Reference No.</th>
@@ -619,7 +609,7 @@ const Dashboard = ({ userType, onNavigate }) => {
                 </tr>
               )}
             </tbody>
-          </table>
+          </PaginatedTable>
         </div>
       </div>
       </div>

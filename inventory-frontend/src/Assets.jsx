@@ -1,3 +1,5 @@
+import { conditionOptions, matchesAssetCondition, assetConditionLabel } from './assetConditions';
+import PaginatedTable from './PaginatedTable';
 import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
@@ -167,6 +169,7 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
   const [classificationFilter, setClassificationFilter] = useState('');
   const [officeFilter, setOfficeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [conditionFilter, setConditionFilter] = useState('');
   const [inspectionFilter, setInspectionFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [viewAsset, setViewAsset] = useState(null);
@@ -481,7 +484,7 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
     const matchesInspection = inspectionFilter === 'active'
       ? hasActiveInspection
       : (inspectionFilter === 'history' ? hasInspectionHistory : true);
-    return matchesSearch && matchesFund && matchesClassification && matchesOffice && matchesStatus && matchesInspection;
+    return matchesSearch && matchesFund && matchesClassification && matchesOffice && matchesStatus && matchesInspection && matchesAssetCondition(item, conditionFilter);
   });
 
   const resetCurrentItemFields = () => {
@@ -632,6 +635,15 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
   useEffect(() => {
     if (!initialActionKey) return;
 
+    if (initialAction === 'pending-inspection') {
+      setAssetViewMode('pending');
+      setConditionFilter(''); setFilterText(''); setFundFilter(''); setClassificationFilter(''); setOfficeFilter(''); setStatusFilter(''); setInspectionFilter('');
+    }
+    if (initialAction === 'condition:poor') {
+      setAssetViewMode('registered');
+      setConditionFilter('poor');
+      setFilterText(''); setFundFilter(''); setClassificationFilter(''); setOfficeFilter(''); setStatusFilter(''); setInspectionFilter('');
+    }
     if (initialAction === 'add') {
       openForm();
     }
@@ -1089,7 +1101,7 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
       <div className="asset-view-tabs" role="tablist" aria-label="Asset registration views">
         <button type="button" className={assetViewMode === 'registered' ? 'active' : ''} onClick={() => { setAssetViewMode('registered'); setStatusFilter(''); setInspectionFilter(''); }}>
           <i className="fas fa-boxes"></i>
-          <span>Active Assets</span>
+          <span>Assets</span>
           <strong>{assets.length}</strong>
         </button>
         <button type="button" className={assetViewMode === 'pending' ? 'active' : ''} onClick={() => setAssetViewMode('pending')}>
@@ -1109,7 +1121,7 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
 
       {assetViewMode === 'archive' && <p className="report-subtitle" role="status">Disposed assets are kept here for reference. Records are read-only; inspection and disposal history remain available in Asset Disposal.</p>}
       <div className="filter-bar">
-        <button className="btn-reset" onClick={() => { setFilterText(''); setFundFilter(''); setClassificationFilter(''); setOfficeFilter(''); setStatusFilter(''); setInspectionFilter(''); }}>
+        <button className="btn-reset" onClick={() => { setFilterText(''); setFundFilter(''); setClassificationFilter(''); setOfficeFilter(''); setStatusFilter(''); setInspectionFilter(''); setConditionFilter(''); }}>
           <i className="fas fa-sync-alt"></i> Reset Filters
         </button>
         <div className="filter-inputs">
@@ -1147,6 +1159,10 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
             <option value="2">Issued</option>
             <option value="4">Maintenance</option>
           </select>
+          <select aria-label="Asset condition" value={conditionFilter} onChange={event => setConditionFilter(event.target.value)}>
+            <option value="">All Conditions</option>
+            {conditionOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
           <select value={inspectionFilter} onChange={(e) => setInspectionFilter(e.target.value)}>
             <option value="">All Inspection State</option>
             <option value="active">Active Inspection</option>
@@ -1156,10 +1172,15 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
         </div>
       </div>
 
+      {conditionFilter && <p className="report-subtitle" role="status">
+        Showing {conditionOptions.find(([value]) => value === conditionFilter)?.[1].toLowerCase()}-condition assets: <strong>{filteredAssets.length}</strong> matching.
+        {conditionFilter === 'poor' && ' Poor includes Needs Replacement, matching the dashboard.'}
+        {' '}<button className="btn-reset-light" onClick={() => setConditionFilter('')}>Clear condition filter</button>
+      </p>}
       <div className="table-wrapper">
-        <table className="custom-table">
+        <PaginatedTable className="custom-table">
           <thead>
-            <tr><th>Property Number</th><th>Article</th><th>Description</th><th>UoM</th><th>Classification</th><th>Fund</th><th>Office</th><th>Location</th><th>Status</th><th>Inspection</th><th>Action</th></tr>
+            <tr><th>Property Number</th><th>Article</th><th>Description</th><th>UoM</th><th>Classification</th><th>Fund</th><th>Office</th><th>Location</th><th>Status</th><th>Condition</th><th>Inspection</th><th>Action</th></tr>
           </thead>
           <tbody>
             {filteredAssets.length > 0 ? filteredAssets.map((item) => (
@@ -1180,6 +1201,10 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
                       {getRegistrationStatusMeta(item.registration_status).label}
                     </span>
                   )}
+                </td>
+                <td>
+                  <span className={`asset-condition-pill condition-${String(assetConditionLabel(item)).toLowerCase().replace(/\s+/g, '-')}`}>{assetConditionLabel(item)}</span>
+                  {Number(item.status_id) === 7 && <small style={{ display: 'block', marginTop: 5 }}>Archived</small>}
                 </td>
                 <td>
                   {item.active_inspection_status ? (
@@ -1209,10 +1234,10 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
                 </td>
               </tr>
             )) : (
-              <tr><td colSpan="11" className="text-center">No assets found.</td></tr>
+              <tr><td colSpan="12" className="text-center">No assets found.</td></tr>
             )}
           </tbody>
-        </table>
+        </PaginatedTable>
       </div>
 
       {modalOpen && (

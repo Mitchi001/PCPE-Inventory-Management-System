@@ -794,11 +794,6 @@ body {
   border-top: 3px solid transparent;
 }
 
-/* Optional top border for panels */
-.panel:hover {
-  border-top-color: #3a257f;
-}
-
 .panel-header-row { 
   display: flex; 
   justify-content: space-between; 

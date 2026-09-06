@@ -1,3 +1,5 @@
+import useSavedReportField from './useSavedReportField';
+import PaginatedTable from './PaginatedTable';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS } from './api';
@@ -193,7 +195,7 @@ const SUMMARY_OLD_ACCOUNT_CODES = {
 const buildRpccppeColGroup = () =>
   `<colgroup>${RPCCPPE_COLUMN_WIDTHS.map((width) => `<col style="width:${width};" />`).join('')}</colgroup>`;
 
-const buildPhysicalCountExcel = ({ rows, meta, title, fundCluster, accountablePerson }) => {
+const buildPhysicalCountExcel = ({ rows, meta, title, fundCluster, accountablePerson, certifiedBy, approvedBy, verifiedBy }) => {
   const totalValue = rows.reduce((sum, row) => sum + Number(row.unit_value || 0), 0);
   const classification = title || rows[0]?.classification_name || 'PROPERTY, PLANT AND EQUIPMENT';
   const asAt = meta?.as_at ? new Date(meta.as_at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : '-';
@@ -253,6 +255,11 @@ const buildPhysicalCountExcel = ({ rows, meta, title, fundCluster, accountablePe
         <td colspan="2">Verified by:</td>
       </tr>
       <tr><td colspan="6" style="height:44px;"></td></tr>
+      <tr>
+        <td colspan="2" style="text-align:center;font-weight:bold;">${escapeHtml(certifiedBy || '')}</td>
+        <td colspan="2" style="text-align:center;font-weight:bold;">${escapeHtml(approvedBy || '')}</td>
+        <td colspan="2" style="text-align:center;font-weight:bold;">${escapeHtml(verifiedBy || '')}</td>
+      </tr>
       <tr>
         <td colspan="2" style="text-align:center;">Supply Officer / Designate</td>
         <td colspan="2" style="text-align:center;">Campus Director</td>
@@ -493,9 +500,12 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
   const [physicalClassificationFilter, setPhysicalClassificationFilter] = useState('');
   const [physicalFundFilter, setPhysicalFundFilter] = useState('');
   const [physicalYear, setPhysicalYear] = useState(String(new Date().getFullYear()));
+  const [ppeSignatories, setPpeSignatories] = useSavedReportField(`ppe-signatories:${userInfo?.user_id || userType}`, { certifiedBy: '', approvedBy: '', verifiedBy: '' });
   const [physicalAccountablePerson, setPhysicalAccountablePerson] = useState('');
-  const [summaryPreparedBy, setSummaryPreparedBy] = useState('');
-  const [summaryApprovedBy, setSummaryApprovedBy] = useState('');
+  const [summaryPreparedBy, setSummaryPreparedBy] = useSavedReportField(`summary-prepared:${userInfo?.user_id || userType}`, '');
+  const [summaryApprovedBy, setSummaryApprovedBy] = useSavedReportField(`summary-approved:${userInfo?.user_id || userType}`, '');
+  const [pdfExporting, setPdfExporting] = useState(false);
+  const [pdfError, setPdfError] = useState('');
   const [physicalLoading, setPhysicalLoading] = useState(false);
   const [physicalError, setPhysicalError] = useState('');
   const [maintenanceRows, setMaintenanceRows] = useState([]);
@@ -722,6 +732,30 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
     [physicalSummaryRows],
   );
 
+  const downloadPhysicalPdf = async () => {
+    if (pdfExporting || physicalLoading || physicalError) return;
+    setPdfExporting(true);
+    setPdfError('');
+    try {
+      const { buildReportPdf } = await import('./reportPdf');
+      const summary = activeTab === 'physical_count_summary';
+      const year = physicalYear || new Date().getFullYear();
+      const pdf = buildReportPdf({
+        summary, rows: summary ? physicalSummaryRows : physicalRows,
+        title: physicalReportTitle,
+        asAt: physicalMeta?.as_at ? new Date(physicalMeta.as_at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : '-',
+        year, fundCluster: summary ? formatSummaryFund(physicalFundFilter) : physicalFundFilter || 'All Funds',
+        accountablePerson: physicalAccountablePerson, preparedBy: summaryPreparedBy, approvedBy: summary ? summaryApprovedBy : ppeSignatories.approvedBy,
+        certifiedBy: ppeSignatories.certifiedBy, verifiedBy: ppeSignatories.verifiedBy,
+      });
+      pdf.save(`physical-count-${summary ? 'summary' : 'ppe'}-${year}.pdf`);
+    } catch {
+      setPdfError('Unable to create the PDF. Please try again.');
+    } finally {
+      setPdfExporting(false);
+    }
+  };
+
   const handleExport = (mode) => {
     if (mode === 'print') {
       if (activeTab === 'inventory_count_form') {
@@ -753,6 +787,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
             title: physicalReportTitle,
             fundCluster: physicalFundFilter || 'All Funds',
             accountablePerson: physicalAccountablePerson,
+            ...ppeSignatories,
           }),
           `Physical Count PPE ${physicalYear || new Date().getFullYear()}`,
         );
@@ -825,6 +860,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
           title: physicalReportTitle,
           fundCluster: physicalFundFilter || 'All Funds',
           accountablePerson: physicalAccountablePerson,
+            ...ppeSignatories,
         }),
       );
       return;
@@ -935,7 +971,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
           </div>
           {maintenanceError && <div className="report-error-inline">{maintenanceError}</div>}
           <div className="table-wrapper">
-            <table className="custom-table report-doc-table">
+            <PaginatedTable className="custom-table report-doc-table">
               <thead>
                 <tr>
                   <th>Asset</th>
@@ -970,7 +1006,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
                   </tr>
                 )}
               </tbody>
-            </table>
+            </PaginatedTable>
           </div>
         </div>
       </div>
@@ -1018,14 +1054,16 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
         </div>
 
         <div className="report-export-wrap">
-          <button className="btn btn-blue" onClick={() => handleExport('csv')}>
-            <i className="fas fa-file-export"></i> Download Excel
-          </button>
+          {['physical_count_ppe', 'physical_count_summary'].includes(activeTab) && <button className="btn btn-blue" disabled={pdfExporting || physicalLoading || Boolean(physicalError)} onClick={downloadPhysicalPdf}>
+            <i className="fas fa-file-pdf"></i> {pdfExporting ? 'Creating PDF...' : 'Download PDF'}
+          </button>}
           <button className="btn btn-outline" onClick={() => handleExport('print')}>
             <i className="fas fa-print"></i> Print
           </button>
         </div>
       </div>
+
+      {pdfError && <div className="report-error-inline" role="alert">{pdfError}</div>}
 
       {activeTab === 'inventory_count_form' && (
         <>
@@ -1056,7 +1094,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
             </div>
             {inventoryCountError ? <div className="report-error-inline">{inventoryCountError}</div> : null}
             <div className="table-wrapper rpccppe-table-wrap">
-              <table className="rpccppe-table inventory-count-form-table">
+              <PaginatedTable className="rpccppe-table inventory-count-form-table">
                 <thead>
                   <tr>
                     <th>Article/Item</th>
@@ -1098,7 +1136,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
                     <tr><td colSpan="11" className="text-center" style={{ padding: 24, color: '#93a0b4' }}>No scoped assets found for this inventory session.</td></tr>
                   )}
                 </tbody>
-              </table>
+              </PaginatedTable>
             </div>
             <p className="inventory-count-form-note">
               Note: For PPE items without Property No., provide in the Remarks column other information such as Serial No./Model No./brief description that can be useful during reconciliation.
@@ -1157,7 +1195,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
             </div>
             {disposalError ? <div className="report-error-inline">{disposalError}</div> : null}
             <div className="table-wrapper rpccppe-table-wrap">
-              <table className="rpccppe-table">
+              <PaginatedTable className="rpccppe-table">
                 <thead>
                   <tr>
                     <th>No.</th>
@@ -1192,7 +1230,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
                     <tr><td colSpan="11" className="text-center" style={{ padding: 24, color: '#93a0b4' }}>{disposalLoading ? 'Loading disposal list...' : 'No disposal records found.'}</td></tr>
                   )}
                 </tbody>
-              </table>
+              </PaginatedTable>
             </div>
           </div>
         </>
@@ -1233,6 +1271,16 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
 
       {activeTab === 'physical_count_ppe' && (
         <>
+          <div className="panel report-doc-filter-panel" aria-label="Report signatories">
+            {[
+              ['certifiedBy', 'Certified Correct by', 'Supply Officer / Designate'],
+              ['approvedBy', 'Approved by', 'Campus Director'],
+              ['verifiedBy', 'Verified by', 'COA Representative'],
+            ].map(([key, label, role]) => <label key={key} style={{ display: 'grid', gap: 6, flex: '1 1 220px' }}>
+              <strong>{label}</strong>
+              <input className="filter-select" type="text" maxLength={150} placeholder={role} value={ppeSignatories[key]} onChange={event => setPpeSignatories(current => ({ ...current, [key]: event.target.value }))} />
+            </label>)}
+          </div>
           <div className="panel rpccppe-panel">
             <div className="rpccppe-heading">
               <h3>REPORT ON PHYSICAL COUNT OF PROPERTY, PLANT AND EQUIPMENT</h3>
@@ -1246,7 +1294,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
             </div>
             {physicalError && <div className="report-error-inline">{physicalError}</div>}
             <div className="table-wrapper rpccppe-table-wrap">
-              <table className="rpccppe-table">
+              <PaginatedTable className="rpccppe-table">
                 <colgroup>
                   {RPCCPPE_COLUMN_WIDTHS.map((width, index) => <col key={`${width}-${index}`} style={{ width }} />)}
                 </colgroup>
@@ -1290,7 +1338,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
                     <td colSpan="5"></td>
                   </tr>
                 </tbody>
-              </table>
+              </PaginatedTable>
             </div>
           </div>
         </>
@@ -1315,7 +1363,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
             </div>
             {physicalError && <div className="report-error-inline">{physicalError}</div>}
             <div className="table-wrapper ppe-summary-table-wrap">
-              <table className="ppe-summary-table">
+              <PaginatedTable className="ppe-summary-table">
                 <colgroup>
                   <col style={{ width: '8%' }} />
                   <col style={{ width: '18%' }} />
@@ -1349,7 +1397,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
                     <td className="numeric">{formatExcelMoney(physicalSummaryTotal)}</td>
                   </tr>
                 </tbody>
-              </table>
+              </PaginatedTable>
             </div>
             <div className="ppe-summary-signatures">
               <div>

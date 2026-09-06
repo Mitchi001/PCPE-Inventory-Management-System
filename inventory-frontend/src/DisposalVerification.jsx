@@ -1,5 +1,7 @@
+import PaginatedTable from './PaginatedTable';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
+import { createPortal } from 'react-dom';
 import './DisposalVerification.css';
 import { LARAVEL_API_URLS, invalidateApiCache } from './api';
 import {
@@ -37,8 +39,8 @@ const emptyFinalizationForm = () => ({
   remarks: ''
 });
 
-const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = null }) => {
-  const canDecide = String(userInfo?.user_type || userInfo?.role || '').toLowerCase() === 'property custodian';
+const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = null, detailOnly = false, onClose }) => {
+  const canDecide = !detailOnly && String(userInfo?.user_type || userInfo?.role || '').toLowerCase() === 'property custodian';
   const [records, setRecords] = useState([]);
   const [activeTab, setActiveTab] = useState('pending');
   const [search, setSearch] = useState('');
@@ -223,7 +225,17 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
     triggerRef.current = event.currentTarget;
     setSelectedKey(getRecordKey(item));
   };
-  const closeDetails = () => { setSelectedKey(null); triggerRef.current?.focus(); };
+  const closeDetails = () => { setSelectedKey(null); triggerRef.current?.focus(); onClose?.(); };
+  useEffect(() => {
+    if (!detailOnly) return;
+    const trigger = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      if (trigger?.isConnected) trigger.focus();
+    };
+  }, [detailOnly]);
   useEffect(() => {
     if (selectedKey && !pendingAction && !pendingFinalization) detailRef.current?.focus();
   }, [selectedKey, pendingAction, pendingFinalization, records]);
@@ -239,9 +251,10 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
   const sourceLabel = (item) => item.source_label || (item.source_type === 'disposal_case' ? 'Return Inspection' : 'Physical Count');
   const badge = (item) => <span className={`disposal-badge disposal-badge-${item.disposal_verification_status || 'pending'}`}>{STATUS_LABELS[item.disposal_verification_status] || STATUS_LABELS.pending}</span>;
 
-  return (
-    <div className="app-container disposal-page">
+  const content = (
+    <div className={detailOnly ? 'disposal-record-preview' : 'app-container disposal-page'}>
       <InventoryToast toast={toast} />
+      {!detailOnly && <>
       <div className="page-header-row">
         <div>
           <h2 className="page-title"><i className="fas fa-recycle" aria-hidden="true"></i> Asset Disposal</h2>
@@ -264,7 +277,7 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
       <p className="disposal-scope">Return cases across sessions{activeSessionId ? ` · Physical count: session #${activeSessionId}` : ' · Select an inventory session to include physical-count records'} · Counts reflect records loaded.</p>
       {loadError && <div className="disposal-error" role="alert">{loadError} <button onClick={fetchRecords} disabled={loading}>Retry</button></div>}
       <div className="disposal-table-wrap" aria-busy={loading}>
-        <table className="custom-table disposal-table">
+        <PaginatedTable className="custom-table disposal-table">
           <thead><tr><th>Asset</th><th>Source</th><th>Status</th><th>Last updated</th><th>Action</th></tr></thead>
           <tbody>
             {filtered.map((item) => <tr key={getRecordKey(item)}>
@@ -276,9 +289,20 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
             </tr>)}
             {!filtered.length && <tr><td colSpan="5"><div className="disposal-empty"><i className="fas fa-clipboard-check" aria-hidden="true" /><strong>{loading ? 'Loading disposal records…' : loadError ? 'Records unavailable' : `No ${tab.label.toLowerCase()} records`}</strong><span>{!loading && !loadError && (search || sourceFilter || dateFrom || dateTo ? 'Try adjusting your filters.' : 'Use the tabs above to view other stages of disposal.')}</span></div></td></tr>}
           </tbody>
-        </table>
+        </PaginatedTable>
       </div>
       <p className="disposal-scope" aria-live="polite">{filtered.length} {filtered.length === 1 ? 'record' : 'records'} shown</p>
+      </>}
+
+      {detailOnly && !selected && <div className="disposal-detail-overlay" onClick={closeDetails}>
+        <section ref={detailRef} tabIndex={-1} className="disposal-detail" role="dialog" aria-modal="true" aria-labelledby="disposal-preview-title" onKeyDown={detailKeyboard} onClick={(event) => event.stopPropagation()}>
+          <header><h3 id="disposal-preview-title">Disposal Record</h3><button className="disposal-close" aria-label="Close disposal record" onClick={closeDetails}>×</button></header>
+          <div className="disposal-detail-body" aria-busy={loading}>
+            {loading ? <p role="status">Loading disposal record…</p> : <div role="alert"><p>{loadError || 'This disposal record could not be found.'}</p><button className="btn btn-gray" onClick={fetchRecords}>Retry</button></div>}
+          </div>
+          <footer><button className="btn btn-gray" onClick={closeDetails}>Close</button></footer>
+        </section>
+      </div>}
 
       {selected && !pendingAction && !pendingFinalization && <div className="disposal-detail-overlay" onClick={closeDetails}>
         <section ref={detailRef} tabIndex={-1} className="disposal-detail" role="dialog" aria-modal="true" aria-labelledby="disposal-detail-title" onKeyDown={detailKeyboard} onClick={(event) => event.stopPropagation()}>
@@ -425,6 +449,7 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
       ) : null}
     </div>
   );
+  return detailOnly ? createPortal(content, document.body) : content;
 };
 
 export default DisposalVerification;

@@ -15,11 +15,16 @@ void main() {
 }
 
 class OfflineScanQueue {
-  static const String _storageKey = 'offline_scan_queue';
+  static Future<String> _storageKey() async {
+    final prefs = await SharedPreferences.getInstance();
+    final server = await ApiService.currentBaseUrl();
+    final owner = prefs.getString('queue_owner_id') ?? 'guest';
+    return 'offline_scan_queue:${Uri.encodeComponent(server)}:$owner';
+  }
 
   static Future<List<Map<String, dynamic>>> load() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_storageKey);
+    final raw = prefs.getString(await _storageKey());
     if (raw == null || raw.trim().isEmpty) return [];
 
     try {
@@ -37,7 +42,7 @@ class OfflineScanQueue {
 
   static Future<void> save(List<Map<String, dynamic>> queue) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_storageKey, jsonEncode(queue));
+    await prefs.setString(await _storageKey(), jsonEncode(queue));
   }
 
   static Future<int> count() async {
@@ -4092,6 +4097,10 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
     var synced = 0;
 
     for (final item in queue) {
+      if (item['sync_status'] == 'failed_validation') {
+        remaining.add(item);
+        continue;
+      }
       try {
         await _api.saveScan(
           sessionId: _intValue(item['session_id']),
@@ -4102,8 +4111,8 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
           helperToken: item['helper_token']?.toString(),
         );
         synced += 1;
-      } on ApiException {
-        remaining.add(item);
+      } on ApiException catch (error) {
+        remaining.add({...item, 'sync_status': error.isPermanentScanFailure ? 'failed_validation' : 'pending', 'sync_error': error.message});
       } catch (_) {
         remaining.add(item);
       }
@@ -4124,10 +4133,10 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
         );
       } else if (!silent && remaining.isNotEmpty) {
         _message =
-            'Still offline. ${remaining.length} scan${remaining.length == 1 ? '' : 's'} pending.';
+            '${remaining.length} scan${remaining.length == 1 ? '' : 's'} not saved to the server. ${remaining.where((item) => item['sync_status'] == 'failed_validation').length} require review. ${remaining.first['sync_error'] ?? 'Check your connection and sign-in.'}';
         _messageDanger = true;
         _scanResult = _ScanResult.warning(
-          title: 'Still Offline',
+          title: 'Scans Not Yet Saved',
           message: _message,
         );
       }
@@ -4983,7 +4992,7 @@ class _RecentScansScreenState extends State<RecentScansScreen> {
             .map(
               (item) => {
                 ...item,
-                'scan_status_label': 'Pending sync',
+                'scan_status_label': item['sync_status'] == 'failed_validation' ? 'Failed validation: ${item['sync_error'] ?? 'Review required'}' : 'Pending sync',
                 'scanned_at': item['queued_at'],
                 'qr_code_string': item['qr_code'],
                 'scanned_by_name': item['scanned_by_name'],

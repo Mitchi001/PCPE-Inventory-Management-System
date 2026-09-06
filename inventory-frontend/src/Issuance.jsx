@@ -1,8 +1,17 @@
+import IssuanceHistory from './IssuanceHistory';
+import PaginatedTable from './PaginatedTable';
 import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
+import IssuanceFormPreview from './IssuanceFormPreview';
+import IssuanceConfirmation from './IssuanceConfirmation';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
-const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
+const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = false }) => {
+  const [issuanceReview, setIssuanceReview] = useState(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const [overdueOnly, setOverdueOnly] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [formDocumentIds, setFormDocumentIds] = useState(null);
   const [activeTab, setActiveTab] = useState('issued'); // 'issued' or 'available'
   const [data, setData] = useState({ issued: [], available: [], users: [], offices: [], condition_rates: [], classifications: [] });
   const [search, setSearch] = useState('');
@@ -72,8 +81,9 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
   useEffect(() => {
     if (initialTab === 'issued' || initialTab === 'available') {
       setActiveTab(initialTab);
+      setOverdueOnly(initialOverdue);
     }
-  }, [initialTab, initialTabKey]);
+  }, [initialTab, initialTabKey, initialOverdue]);
   useEffect(() => {
     if (activeTab !== 'available') {
       setSelectedAssetIds([]);
@@ -188,7 +198,7 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
       const matchFund = fundFilter ? String(item.fund_source || '').toUpperCase() === String(fundFilter).toUpperCase() : true;
       const matchOffice = officeFilter ? String(item.office_id || '') === String(officeFilter) : true;
       
-      return matchSearch && matchClassification && matchFund && matchOffice;
+      return matchSearch && matchClassification && matchFund && matchOffice && (!overdueOnly || activeTab !== 'issued' || Date.parse(item.date_issued) < Date.now() - 90 * 86400000);
     });
   };
 
@@ -246,6 +256,7 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     if (modalType === 'issue') {
       if (!formData.accountability_reference_number || !formData.accountability_reference_number.trim()) {
         showToast('Accountability reference number is required.', 'error');
@@ -269,8 +280,7 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
       }
     }
 
-    try {
-      const payload = {
+    const payload = {
         action: modalType,
         ...formData
       };
@@ -285,14 +295,41 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
         payload.new_user_id = formData.user_id;
       }
 
+    if (modalType === 'issue' || modalType === 'issue_bulk') {
+      const recipient = data.users.find(user => String(user.user_id) === String(formData.user_id));
+      const assets = modalType === 'issue' ? [selectedAsset] : selectedAvailableAssets;
+      setIssuanceReview({
+        payload,
+        recipient: recipient ? `${recipient.first_name} ${recipient.last_name}` : 'Selected recipient',
+        assets: assets.map(asset => ({
+          id: asset.asset_id,
+          name: asset.asset_name,
+          propertyNumber: asset.property_number,
+          fund: getFundLabel(asset.fund_source),
+          referenceType: getReferenceTypeFromValue(asset.asset_value),
+          reference: modalType === 'issue' ? formData.accountability_reference_number
+            : getReferenceTypeFromValue(asset.asset_value) === 'ICS' ? formData.accountability_reference_number_ics : formData.accountability_reference_number_par,
+        })),
+      });
+      return;
+    }
+    await saveIssuance(payload);
+  };
+
+  const saveIssuance = async (payload) => {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
       const response = await axios.post(API_URL, payload, { withCredentials: true });
       const successMessage =
-        modalType === 'issue_bulk'
-          ? `Bulk issuance successful (${response.data?.issued_total || selectedAssetIds.length} items)`
-          : modalType === 'issue'
+        payload.action === 'issue_bulk'
+          ? `Bulk issuance successful (${response.data?.issued_total || payload.asset_ids.length} items)`
+          : payload.action === 'issue'
           ? 'Issuance Successful'
           : 'Transfer Successful';
       showToast(successMessage, 'success');
+      setIssuanceReview(null);
+      if (response.data?.document_ids?.length) setFormDocumentIds(response.data.document_ids);
       setModalType(null);
       setSelectedAsset(null);
       setSelectedAssetIds([]);
@@ -301,12 +338,17 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
       fetchData(false);
     } catch (error) {
       showToast(error?.response?.data?.message || 'Action failed.', 'error');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
     <div className="app-container">
+      {formDocumentIds && <IssuanceFormPreview documentIds={formDocumentIds} onClose={() => setFormDocumentIds(null)} />}
       
+      <button className="btn-reset-light" onClick={() => setShowHistory(!showHistory)}>{showHistory ? 'Hide Issuance History' : 'Issuance History'}</button>
+      {showHistory && <IssuanceHistory />}
       {/* 1. HEADER */}
       <div className="page-header-row" style={{marginBottom: '10px'}}>
         <div>
@@ -315,6 +357,7 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
         </div>
       </div>
 
+      {overdueOnly && activeTab === 'issued' && <p role="status">Showing assets issued over 90 days ago. <button className="btn-reset-light" onClick={() => setOverdueOnly(false)}>Clear age filter</button></p>}
       {/* 2. TOOLBAR (TABS + FILTERS) */}
       <div className="issuance-toolbar">
         {/* Left: Tabs */}
@@ -399,7 +442,7 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
 
       {/* 3. TABLE AREA */}
       <div className="table-wrapper">
-        <table className="custom-table">
+        <PaginatedTable className="custom-table">
           <thead>
             {activeTab === 'issued' ? (
               <tr>
@@ -462,6 +505,7 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
                     <td>{item.date_issued ? new Date(item.date_issued).toLocaleDateString() : '-'}</td>
                     <td>
                       <div className="action-buttons">
+                        {item.accountability_document_id && <button className="btn-reset-light" onClick={() => setFormDocumentIds([item.accountability_document_id])}>View / Print {item.reference_type || 'Form'}</button>}
                         <button className="btn-icon btn-transfer" title="Transfer" onClick={() => { setSelectedAsset(item); setFormData(resetFormData()); setModalType('transfer'); }}>
                           <i className="fas fa-exchange-alt"></i>
                         </button>
@@ -505,11 +549,11 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
               </tr>
             )}
           </tbody>
-        </table>
+        </PaginatedTable>
       </div>
 
       {/* MODAL (Reused logic) */}
-      {modalType && (
+      {modalType && !issuanceReview && (
         <div className="modal-overlay">
           <div className={`modal-card ${(modalType === 'issue' || modalType === 'issue_bulk') ? 'issue-modal-card' : ''}`}>
             <div className="modal-header">
@@ -662,12 +706,19 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0 }) => {
 
               <div className="modal-footer">
                 <button type="button" onClick={() => setModalType(null)} className="btn btn-gray">Cancel</button>
-                <button type="submit" className="btn btn-green">Confirm</button>
+                <button type="submit" className="btn btn-green" disabled={submitting}>{submitting ? 'Saving...' : modalType === 'transfer' ? 'Confirm & View Form' : 'Review Issuance'}</button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      {issuanceReview && <IssuanceConfirmation
+        review={issuanceReview}
+        submitting={submitting}
+        onBack={() => { if (!submitting) setIssuanceReview(null); }}
+        onConfirm={() => saveIssuance(issuanceReview.payload)}
+      />}
 
       {toast.show && (
         <div className={`toast-notification ${toast.type === 'error' ? 'toast-error' : 'toast-success'}`}>

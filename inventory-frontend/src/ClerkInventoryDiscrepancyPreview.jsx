@@ -1,3 +1,4 @@
+import PaginatedTable from './PaginatedTable';
 import { useEffect, useMemo, useState } from 'react';
 import {
   formatDateTime,
@@ -307,7 +308,7 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
         </div>
 
         <div className="table-wrapper">
-          <table className="custom-table inventory-discrepancy-table">
+          <PaginatedTable className="custom-table inventory-discrepancy-table">
             <thead>
               <tr>
                 <th>Issue</th>
@@ -385,7 +386,7 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
                 </tr>
               )}
             </tbody>
-          </table>
+          </PaginatedTable>
         </div>
       </div>
 

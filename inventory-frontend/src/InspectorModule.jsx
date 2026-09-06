@@ -42,21 +42,21 @@ const returnOutcomeFromCondition = (conditionId) => {
   if (id >= 5) {
     return {
       label: 'For Disposal Review',
-      detail: 'Submitting this will hold the asset from issuance and create a disposal review case. The Property Custodian decides whether to approve disposal.',
+      detail: 'Recommend disposal review after return approval and physical receipt. Disposal approval remains separate.',
       tone: 'danger'
     };
   }
   if (id === 4) {
     return {
       label: 'For Repair',
-      detail: 'Submitting this will keep the returned asset in maintenance/repair status.',
+      detail: 'Recommend repair after the custodian approves and physically receives the return.',
       tone: 'warning'
     };
   }
   if (id > 0) {
     return {
-      label: 'Available Again',
-      detail: 'Submitting this will return the asset to available/in-stock status.',
+      label: 'Suitable for Reissuance',
+      detail: 'The asset becomes available only after return approval and physical receipt.',
       tone: 'success'
     };
   }
@@ -605,7 +605,7 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
                   <i className="fas fa-undo-alt"></i>
                   <div>
                     <strong>Returned Asset Inspection</strong>
-                    <span>Inspect the returned asset and choose the condition that determines whether it becomes available again, goes for repair, or moves to disposal review.</span>
+                    <span>Inspect the asset at its current location and record findings for the custodian?s return decision. Accountability remains active until physical receipt.</span>
                   </div>
                 </div>
               )}
@@ -721,7 +721,7 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
                     )}
                     <label className="wide"><span>{observedLocationLabel}</span><input value={form.observed_location} onChange={(e) => setForm((prev) => ({ ...prev, observed_location: e.target.value }))} /></label>
                     <label className="inspection-check"><input type="checkbox" checked={form.identity_verified} onChange={(e) => setForm((prev) => ({ ...prev, identity_verified: e.target.checked }))} /> {returnInspection ? 'Asset identity confirmed' : 'Identity verified'}</label>
-                    <label className="inspection-check"><input type="checkbox" checked={form.location_verified} onChange={(e) => setForm((prev) => ({ ...prev, location_verified: e.target.checked }))} /> {returnInspection ? 'Asset physically received' : 'Location verified'}</label>
+                    <label className="inspection-check"><input type="checkbox" checked={form.location_verified} onChange={(e) => setForm((prev) => ({ ...prev, location_verified: e.target.checked }))} /> {returnInspection ? 'Current asset location verified' : 'Location verified'}</label>
                     <label className="inspection-check"><input type="checkbox" checked={form.condition_verified} onChange={(e) => setForm((prev) => ({ ...prev, condition_verified: e.target.checked }))} /> {returnInspection ? 'Return condition assessed' : 'Condition verified'}</label>
                     <label className="wide"><span>{returnInspection ? 'Findings *' : 'Findings'}</span><textarea rows="4" value={form.findings} onChange={(e) => setForm((prev) => ({ ...prev, findings: e.target.value }))} required /></label>
                     <label className="wide">

@@ -1,0 +1,10 @@
+.table-pagination { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; padding:14px 0; margin-top:4px; color:#58677d; font:12px Arial,sans-serif; }
+.table-pagination p { margin:0; font-size:12px; color:#65758a; }
+.table-pagination label,.table-pagination>div { display:flex; align-items:center; gap:10px; }
+.table-pagination select { padding:8px; border:1px solid #d8e0ec; border-radius:6px; background:white; color:#33435b; font:inherit; }
+.table-pagination button { white-space:nowrap; }
+.table-pagination button:disabled { opacity:.5; cursor:default; }
+.table-pagination button:focus-visible,.table-pagination select:focus-visible { outline:3px solid #aa9acb; outline-offset:2px; }
+@media screen { tr.table-row-off-page { display:none !important; } }
+@media(max-width:750px) { .table-pagination>div { width:100%; justify-content:space-between; } }
+@media print { .table-pagination { display:none !important; } }

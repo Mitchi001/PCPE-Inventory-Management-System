@@ -1,3 +1,4 @@
+import PaginatedTable from './PaginatedTable';
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS } from './api';
@@ -33,7 +34,7 @@ const AuditLogs = () => {
         {loading ? (
           <div className="loading-spinner"><i className="fas fa-spinner fa-spin"></i> Loading...</div>
         ) : (
-          <table className="custom-table">
+          <PaginatedTable className="custom-table">
             <thead>
               <tr>
                 <th>User</th>
@@ -60,7 +61,7 @@ const AuditLogs = () => {
                 </tr>
               )}
             </tbody>
-          </table>
+          </PaginatedTable>
         )}
       </div>
     </div>

@@ -1,3 +1,4 @@
+import PaginatedTable from './PaginatedTable';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS } from './api';
@@ -574,7 +575,7 @@ export const InventorySessions = () => {
           </div>
 
           <div className="inventory-sessions-table-wrap">
-            <table className="custom-table">
+            <PaginatedTable className="custom-table">
               <thead>
                 <tr>
                   <th>Session</th>
@@ -666,7 +667,7 @@ export const InventorySessions = () => {
                   </tr>
                 )}
               </tbody>
-            </table>
+            </PaginatedTable>
           </div>
         </div>
 

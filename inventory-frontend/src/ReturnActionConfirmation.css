@@ -1,0 +1,23 @@
+.return-confirmation { box-sizing:border-box; width:min(560px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); overflow:auto; padding:0; border:1px solid #dce4f0; border-radius:16px; background:#fff; color:#193555; box-shadow:0 24px 80px #0d1b3540; font-family:inherit; }
+.return-confirmation::backdrop { background:rgba(12,25,46,.48); }
+.return-confirmation header { display:flex; align-items:center; gap:14px; padding:24px; border-bottom:1px solid #e7edf5; }
+.return-confirmation header p { margin:0 0 5px; color:#65758a; font-size:12px; }
+.return-confirmation h2 { margin:0; font-size:22px; }
+.return-confirmation-icon { display:grid; place-items:center; flex-shrink:0; width:46px; height:46px; border-radius:12px; background:#edf2fa; font-size:21px; }
+.return-confirmation button { font:inherit; cursor:pointer; }
+.return-confirmation-close { margin-left:auto; align-self:flex-start; border:0; background:transparent; color:#193555; font-size:24px!important; padding:0 6px; }
+.return-confirmation-body { padding:20px 24px; font-size:14px; line-height:1.6; }
+.return-confirmation-body>p:first-child { margin-top:0; }
+.return-confirmation dl { display:grid; grid-template-columns:1fr 1fr; gap:16px; padding:16px; background:#f7f9fc; border:1px solid #e0e7f1; border-radius:10px; }
+.return-confirmation dt { font-size:12px; color:#65758a; }
+.return-confirmation dd { margin:4px 0 0; font-weight:600; overflow-wrap:anywhere; }
+.return-confirmation-note { margin:18px 0 0; color:#495d77; }
+.return-confirmation-note i { margin-right:5px; }
+.return-confirmation-error { border:1px solid #f2c6c6; background:#fff4f4; color:#982626; padding:12px; border-radius:8px; }
+.return-confirmation footer { display:flex; justify-content:flex-end; gap:10px; padding:16px 24px; border-top:1px solid #e7edf5; }
+.return-confirmation footer button { padding:11px 16px; border-radius:8px; font-size:13px; font-weight:600; }
+.return-confirmation-cancel { border:1px solid #d6dfed; background:#fff; color:#193555; }
+.return-confirmation-submit { border:1px solid #193555; background:#193555; color:#fff; }
+.return-confirmation button:disabled { cursor:wait; opacity:.65; }
+.return-confirmation button:focus-visible { outline:3px solid #9cb6dc; outline-offset:3px; }
+@media(max-width:480px) { .return-confirmation header { padding:18px; } .return-confirmation-body { padding:18px; } .return-confirmation dl { grid-template-columns:1fr; gap:10px; } .return-confirmation h2 { font-size:19px; } .return-confirmation footer { padding:16px; flex-wrap:wrap; } }

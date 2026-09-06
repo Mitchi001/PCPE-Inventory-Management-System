@@ -1,3 +1,4 @@
+import ReturnActionConfirmation from './ReturnActionConfirmation.jsx';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import ReturnReceiptDialog from './ReturnReceiptDialog';
@@ -72,6 +73,7 @@ const inferReturnStage = (log, normalizedStatus = inferStatus(log)) => {
   if (inferType(log?.maintenance_type || '') !== 'return') return normalizedStatus;
   if (normalizedStatus === 'requested') return 'requested';
   if (normalizedStatus === 'declined') return 'declined';
+  if (log?.return_workflow_status === 'for_approval') return 'for_approval';
   if (log?.return_workflow_status === 'approved') return 'awaiting_receipt';
   if (log?.return_workflow_status === 'awaiting_assignment') return 'awaiting_assignment';
 
@@ -112,7 +114,8 @@ const prettyStatus = {
   declined: 'Declined',
   accepted: 'Accepted - For Inspection',
   awaiting_receipt: 'Approved - Awaiting Receipt',
-  awaiting_assignment: 'Received - Awaiting Inspector',
+  awaiting_assignment: 'Awaiting Inspection',
+  for_approval: 'For Return Approval',
   needs_clarification: 'Needs Clarification',
   for_inspection: 'For Inspection',
   inspection_in_progress: 'Inspection Ongoing',
@@ -128,11 +131,13 @@ const technicianSpecializationLabel = (value) => {
   return 'Unassigned';
 };
 
-const returnActionLabel = (log) => log?.return_workflow_status === 'approved' ? 'Receive Asset' : log?.return_workflow_status === 'awaiting_assignment' ? 'Assign Inspector' : 'Approve Return';
-const canAdvanceReturn = (log) => inferStatus(log) === 'requested' || ['approved', 'awaiting_assignment'].includes(log?.return_workflow_status);
+const returnActionLabel = (log) => log?.return_workflow_status === 'approved' ? 'Receive Asset' : log?.return_workflow_status === 'awaiting_assignment' ? 'Retry Inspection' : log?.return_workflow_status === 'for_approval' ? 'Approve Return' : 'Send for Inspection';
+const canAdvanceReturn = (log) => inferStatus(log) === 'requested' || ['approved', 'awaiting_assignment', 'for_approval'].includes(log?.return_workflow_status);
 
 const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly = false, onScannerClose }) => {
   const [receiptTarget, setReceiptTarget] = useState(null);
+  const [returnConfirmation, setReturnConfirmation] = useState(null);
+  const [returnConfirmationError, setReturnConfirmationError] = useState('');
   const [returnDisposalTarget, setReturnDisposalTarget] = useState(null);
   const [returnInspectionTarget, setReturnInspectionTarget] = useState(null);
   const isTechnicianLikeRole = String(userType || '').toLowerCase().includes('technician');
@@ -979,14 +984,22 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
       setReceiptTarget(log);
       return;
     }
-    if (!window.confirm('Approve this return request? Accountability remains with the end user until physical receipt.')) return;
+    setReturnConfirmationError('');
+    setReturnConfirmation(log);
+  };
+
+  const confirmReturnAction = async () => {
+    if (saving || !returnConfirmation) return;
+    const log = returnConfirmation;
+    const sendForInspection = log.return_workflow_status !== 'for_approval';
+    setReturnConfirmationError('');
 
     setSaving(true);
     try {
       const res = await axios.post(
         API_URL,
         {
-          action: 'accept_return_request',
+          action: sendForInspection ? 'send_return_for_inspection' : 'accept_return_request',
           maintenance_log_id: Number(log.maintenance_log_id)
         },
         { withCredentials: true }
@@ -994,11 +1007,12 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
       invalidateApiCache(API_URL);
       setMessageType('success');
       setMessage(res.data?.message || 'Return request accepted.');
+      setReturnConfirmation(null);
       setMaintenanceDetailTarget(null);
       await fetchMaintenance({ silent: true });
     } catch (err) {
       setMessageType('error');
-      setMessage(err?.response?.data?.message || 'Failed to accept return request.');
+      setReturnConfirmationError(err?.response?.data?.message || 'Unable to update this request. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -1172,6 +1186,7 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
 
   return (
     <div className={`app-container maint-track-page ${isReturnRequestPanel ? 'return-request-page' : ''} ${scannerOnly ? 'maint-shortcut-host' : ''}`}>
+      {returnConfirmation && <ReturnActionConfirmation log={returnConfirmation} asset={assetLookup[Number(returnConfirmation.asset_id)] || {}} saving={saving} error={returnConfirmationError} onCancel={() => setReturnConfirmation(null)} onConfirm={confirmReturnAction} />}
       {receiptTarget && <ReturnReceiptDialog log={receiptTarget} onClose={() => setReceiptTarget(null)} onComplete={async (message) => {
         setReceiptTarget(null);
         setMaintenanceDetailTarget(null);
@@ -1182,7 +1197,7 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
       <div className="maint-track-head">
         <div>
           <h1><i className={isReturnRequestPanel ? 'fas fa-clipboard-check' : 'fas fa-tools'}></i> {isReturnRequestPanel ? 'Return Requests' : 'Maintenance Tracking'}</h1>
-          <p>{isReturnRequestPanel ? 'Approve returns and disposal evaluations, confirm physical receipt, and track inspection' : (canLogTechnicianMaintenance ? 'Review assigned work, update request status, and plan maintenance visits' : (canManage ? 'Manage requests, scheduling, and repair resolution workflow' : 'Submit maintenance requests for your assigned assets'))}</p>
+          <p>{isReturnRequestPanel ? 'Send requests for inspection, review findings, and confirm physical receipt' : (canLogTechnicianMaintenance ? 'Review assigned work, update request status, and plan maintenance visits' : (canManage ? 'Manage requests, scheduling, and repair resolution workflow' : 'Submit maintenance requests for your assigned assets'))}</p>
         </div>
       </div>
 
@@ -1199,10 +1214,13 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
         onDisposal={setReturnDisposalTarget} onInspection={setReturnInspectionTarget} onRefresh={() => fetchMaintenance({ silent: false })}
       />}
       {returnInspectionTarget && <ReturnInspectionPreview request={returnInspectionTarget} onClose={() => setReturnInspectionTarget(null)} />}
-      {returnDisposalTarget && <div className="return-disposal-overlay">
-        <button className="btn-reset-light" onClick={() => { setReturnDisposalTarget(null); void fetchMaintenance({ silent: true }); }}>Back to Return Requests</button>
-        <DisposalVerification key={returnDisposalTarget.return_disposal_case_id} userInfo={{ user_type: userType }} initialRecordKey={`disposal_case:${returnDisposalTarget.return_disposal_case_id}`} />
-      </div>}
+      {returnDisposalTarget && <DisposalVerification
+        key={returnDisposalTarget.return_disposal_case_id}
+        userInfo={{ user_type: userType }}
+        initialRecordKey={`disposal_case:${returnDisposalTarget.return_disposal_case_id}`}
+        detailOnly
+        onClose={() => setReturnDisposalTarget(null)}
+      />}
 
       {canManage && !isReturnRequestPanel && activeTab !== 'workload' && (
         <div className="maint-track-kpi-grid maint-head-kpi-grid">
@@ -1616,6 +1634,7 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
                 <button type="button" className="btn-reset-light" onClick={() => setMaintenanceHistoryTarget(maintenanceDetailTarget)}>
                   <i className="fas fa-history"></i> {isReturnDetails ? 'Request History' : 'History'}
                 </button>
+                {isReturnDetails && Number(maintenanceDetailTarget.return_inspection_assignment_id) > 0 && <button type="button" className="btn-reset-light" onClick={() => { setReturnInspectionTarget(maintenanceDetailTarget); setMaintenanceDetailTarget(null); }}>View Inspection Findings</button>}
                 {canAdvanceReturn(maintenanceDetailTarget) && detailType === 'return' && canAcceptReturnRequests && (
                   <button type="button" className="btn btn-navy maint-save-btn" onClick={() => acceptReturnRequest(maintenanceDetailTarget)} disabled={saving}>
                     {saving ? 'Saving...' : returnActionLabel(maintenanceDetailTarget)}
@@ -1631,7 +1650,7 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
                     {Number(maintenanceDetailTarget.technician_user_id || 0) ? 'Reassign' : 'Assign'}
                   </button>
                 )}
-                {detailStatus === 'requested' && ((detailType === 'return' && canAcceptReturnRequests) || (detailType !== 'return' && canCoordinateMaintenance)) && (
+                {(detailStatus === 'requested' || maintenanceDetailTarget.return_workflow_status === 'for_approval') && ((detailType === 'return' && canAcceptReturnRequests) || (detailType !== 'return' && canCoordinateMaintenance)) && (
                   <button type="button" className="btn-mini btn-mini-danger" onClick={() => declineRequested(maintenanceDetailTarget)}>
                     Decline
                   </button>

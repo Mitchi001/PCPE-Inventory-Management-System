@@ -1,3 +1,4 @@
+import PaginatedTable from './PaginatedTable';
 import { useMemo, useState } from 'react';
 import {
   formatDate,
@@ -56,7 +57,7 @@ const InspectorReview = ({ userInfo, isActive = true }) => {
       <div className="inventory-role-grid inventory-role-grid-wide">
         <div className="panel inventory-panel-table">
           <div className="table-wrapper">
-            <table className="custom-table">
+            <PaginatedTable className="custom-table">
               <thead>
                 <tr>
                   <th>Session Year</th>
@@ -113,7 +114,7 @@ const InspectorReview = ({ userInfo, isActive = true }) => {
                   </tr>
                 )}
               </tbody>
-            </table>
+            </PaginatedTable>
           </div>
         </div>
 

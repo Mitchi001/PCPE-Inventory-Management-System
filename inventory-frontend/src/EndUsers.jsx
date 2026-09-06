@@ -1,3 +1,4 @@
+import PaginatedTable from './PaginatedTable';
 import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
@@ -303,7 +304,7 @@ const EndUsers = () => {
             <i className="fas fa-spinner fa-spin"></i> Loading...
           </div>
         ) : (
-          <table className="custom-table">
+          <PaginatedTable className="custom-table">
             <thead>
               <tr>
                 <th>Username</th>
@@ -360,7 +361,7 @@ const EndUsers = () => {
                 </tr>
               )}
             </tbody>
-          </table>
+          </PaginatedTable>
         )}
       </div>
 
@@ -577,7 +578,7 @@ const EndUsers = () => {
                 <div className="empty-state">{holdingsError}</div>
               ) : (
                 <div className="table-wrapper held-assets-table-wrap">
-                  <table className="custom-table">
+                  <PaginatedTable className="custom-table">
                     <thead>
                       <tr>
                         <th>Property #</th>
@@ -621,7 +622,7 @@ const EndUsers = () => {
                         </tr>
                       )}
                     </tbody>
-                  </table>
+                  </PaginatedTable>
                 </div>
               )}
 

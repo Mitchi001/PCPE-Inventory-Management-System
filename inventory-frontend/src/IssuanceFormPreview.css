@@ -1,0 +1,33 @@
+.issuance-form-overlay { position:fixed; inset:0; z-index:1600; background:#14213999; display:flex; justify-content:center; padding:20px; }
+.issuance-form-dialog { width:min(1100px,100%); background:#f1f3f7; display:flex; flex-direction:column; border-radius:12px; overflow:hidden; outline:none; }
+.issuance-form-dialog>header { background:white; padding:16px 24px; display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.issuance-form-dialog>header h2 { font-size:20px; margin:0; }
+.issuance-form-dialog>header div { display:flex; gap:10px; }
+.issuance-form-content { overflow:auto; padding:24px; }
+.issuance-form-help { font-size:13px; color:#44516a; }
+.issuance-form-paper { box-sizing:border-box; width:100%; max-width:210mm; min-height:270mm; margin:0 auto 24px; background:white; color:black; padding:12mm; font:12px 'Times New Roman',serif; }
+.issuance-form-paper h2 { text-align:center; font:bold 18px 'Times New Roman',serif; margin:12px 0 24px; }
+.issuance-appendix { text-align:right; font-style:italic; margin:0; }
+.issuance-form-meta { display:flex; justify-content:space-between; gap:20px; }
+.issuance-form-paper table { border-collapse:collapse; width:100%; table-layout:fixed; font:inherit; }
+.issuance-form-paper th,.issuance-form-paper td { border:1px solid black; padding:6px 4px; overflow-wrap:anywhere; vertical-align:top; color:black; background:white; }
+.issuance-form-paper th { text-align:center; }
+.issuance-item-description { white-space:pre-wrap; }
+.issuance-money { text-align:right; }
+.issuance-blank-row { height:40px; }
+.issuance-form-signers { border:1px solid black; border-top:0; display:grid; grid-template-columns:1fr 1fr; }
+.issuance-form-signer { padding:12px 18px; text-align:center; }
+.issuance-form-signer p { text-align:left; }
+.issuance-signature { border-bottom:1px solid black; margin-top:35px; min-height:18px; }
+.issuance-sign-date { border-bottom:1px solid black; margin-top:18px; }
+.issuance-form-page-number { text-align:right; }
+@media(max-width:700px) { .issuance-form-overlay { padding:0; } .issuance-form-content { padding:10px; } .issuance-form-paper { min-width:700px; } .issuance-form-dialog>header { padding:12px; flex-wrap:wrap; } }
+@media print {
+  @page { size:A4 portrait; margin:10mm; }
+  body:has(.issuance-form-overlay)>:not(.issuance-form-overlay) { display:none !important; }
+  .issuance-form-overlay,.issuance-form-dialog,.issuance-form-content { display:block; position:static; padding:0; margin:0; overflow:visible; width:100%; height:auto; background:white; }
+  .issuance-form-dialog>header,.issuance-form-help { display:none !important; }
+  .issuance-form-paper { width:100%; max-width:none; min-height:0; margin:0; padding:0; break-after:page; }
+  .issuance-form-paper:last-child { break-after:auto; }
+  .issuance-form-paper tr,.issuance-form-signers { break-inside:avoid; }
+}

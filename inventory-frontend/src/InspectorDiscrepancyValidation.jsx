@@ -1,3 +1,4 @@
+import PaginatedTable from './PaginatedTable';
 import { useMemo, useState } from 'react';
 import axios from 'axios';
 import { invalidateApiCache, LARAVEL_API_URLS } from './api';
@@ -159,7 +160,7 @@ const InspectorDiscrepancyValidation = ({ userInfo, isActive = true }) => {
           />
         ) : (
           <div className="table-wrapper">
-            <table className="custom-table">
+            <PaginatedTable className="custom-table">
               <thead>
                 <tr>
                   <th>Asset Name</th>
@@ -241,7 +242,7 @@ const InspectorDiscrepancyValidation = ({ userInfo, isActive = true }) => {
                   </tr>
                 )}
               </tbody>
-            </table>
+            </PaginatedTable>
           </div>
         )}
       </div>

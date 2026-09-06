@@ -1,3 +1,4 @@
+import PaginatedTable from './PaginatedTable';
 import {
   formatDateTime,
   getStatusTone,
@@ -245,7 +246,7 @@ const ClerkInventoryDashboard = ({ onNavigate, userInfo, isActive = true }) => {
           ) : null}
 
           <div className="table-wrapper">
-            <table className="custom-table">
+            <PaginatedTable className="custom-table">
               <thead>
                 <tr>
                   <th>Asset Name</th>
@@ -287,7 +288,7 @@ const ClerkInventoryDashboard = ({ onNavigate, userInfo, isActive = true }) => {
                   </tr>
                 )}
               </tbody>
-            </table>
+            </PaginatedTable>
           </div>
         </div>
 

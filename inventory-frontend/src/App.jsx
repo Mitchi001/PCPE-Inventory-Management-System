@@ -1,8 +1,9 @@
+import PageErrorBoundary from './PageErrorBoundary';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import Login from './Login';
 import { InventorySessions } from './InventorySessions';
-import { addAuthExpiredListener, installUnauthorizedInterceptor, LARAVEL_API_URLS, getCachedApi, prefetchApi } from './api';
+import { addAuthExpiredListener, installUnauthorizedInterceptor, LARAVEL_API_URLS, getCachedApi, prefetchApi, invalidateApiCache } from './api';
 import { canAccessStaffPage, canManageDataManagement, canManageUsers, canViewAuditLogs, getStaffNavItems } from './access';
 import { buildInventoryNotifications } from './inventoryPanels/inventoryRoleData';
 import './App.css';
@@ -17,7 +18,6 @@ const EndUserDashboard = lazy(() => import('./EndUserDashboard'));
 const Admin = lazy(() => import('./Admin'));
 const Reports = lazy(() => import('./Reports'));
 const AuditLogs = lazy(() => import('./AuditLogs'));
-const Messages = lazy(() => import('./Messages'));
 const Alerts = lazy(() => import('./Alerts'));
 const Maintenance = lazy(() => import('./Maintenance'));
 const TechnicianDashboard = lazy(() => import('./TechnicianDashboard'));
@@ -56,7 +56,6 @@ const KEEP_MOUNTED_PAGES = new Set([
   'conditionVerification',
   'disposalVerification',
   'notifications',
-  'inspections',
   'inspectorAssigned',
   'inspectorHistory'
 ]);
@@ -121,9 +120,9 @@ const PageLoadingFallback = ({ minHeight = '240px' }) => (
 );
 
 const DeferredPage = ({ children, minHeight }) => (
-  <Suspense fallback={<PageLoadingFallback minHeight={minHeight} />}>
+  <PageErrorBoundary><Suspense fallback={<PageLoadingFallback minHeight={minHeight} />}>
     {children}
-  </Suspense>
+  </Suspense></PageErrorBoundary>
 );
 
 function App() {
@@ -151,7 +150,6 @@ function App() {
   const [notificationLoading, setNotificationLoading] = useState(false);
   const [notificationItems, setNotificationItems] = useState([]);
   const [seenNotificationIds, setSeenNotificationIds] = useState([]);
-  const [unreadMessageCount, setUnreadMessageCount] = useState(0);
   const [issuanceTabTarget, setIssuanceTabTarget] = useState({ tab: 'issued', key: 0 });
   const [propertyTagTarget, setPropertyTagTarget] = useState({ assetId: '', key: 0 });
   const [scannedAssetsTarget, setScannedAssetsTarget] = useState({ view: '', key: 0 });
@@ -191,7 +189,7 @@ function App() {
   };
   const handleDashboardNavigate = (page, options = {}) => {
     if (page === 'issuance' && options.tab) {
-      setIssuanceTabTarget({ tab: options.tab, key: Date.now() });
+      setIssuanceTabTarget({ tab: options.tab, overdue: Boolean(options.overdue), key: Date.now() });
     }
     if (page === 'scannedAssets' && options.view) {
       setScannedAssetsTarget({ view: options.view, key: Date.now() });
@@ -241,7 +239,6 @@ function App() {
       setVisitedPages(new Set(['dashboard']));
       setNotificationOpen(false);
       setNotificationItems([]);
-      setUnreadMessageCount(0);
       setUserInfo({
         first_name: 'User',
         last_name: '',
@@ -448,7 +445,6 @@ function App() {
     const requests = [
       [LARAVEL_API_URLS.settings, { withCredentials: true }],
       [LARAVEL_API_URLS.issuance, { withCredentials: true }],
-      [LARAVEL_API_URLS.messages, { withCredentials: true }],
       [LARAVEL_API_URLS.alerts, { withCredentials: true, params: { auto_run: 1 } }],
     ];
 
@@ -506,7 +502,6 @@ function App() {
   useEffect(() => {
     if (!authenticated) {
       setNotificationItems([]);
-      setUnreadMessageCount(0);
       return undefined;
     }
 
@@ -517,12 +512,11 @@ function App() {
       try {
         if (userInfo.user_type === 'End User') {
           const currentUserId = Number(userInfo?.user_id || 0);
-          const [alertsResponse, messagesResponse, issuanceResponse] = await Promise.all([
+          const [alertsResponse, issuanceResponse] = await Promise.all([
             getCachedApi(LARAVEL_API_URLS.alerts, {
               withCredentials: true,
               params: { action: 'maintenance_logs', limit: 200 }
             }),
-            getCachedApi(LARAVEL_API_URLS.messages, { withCredentials: true }),
             getCachedApi(LARAVEL_API_URLS.issuance, {
               withCredentials: true,
               params: { end_user_id: currentUserId }
@@ -530,9 +524,7 @@ function App() {
           ]);
 
           const maintenanceLogs = Array.isArray(alertsResponse.data?.maintenance_logs) ? alertsResponse.data.maintenance_logs : [];
-          const messageContacts = Array.isArray(messagesResponse.data?.users) ? messagesResponse.data.users : [];
           const issuedAssets = Array.isArray(issuanceResponse.data) ? issuanceResponse.data : [];
-          const unreadMessagesTotal = messageContacts.reduce((sum, contact) => sum + Number(contact.unread_count || 0), 0);
 
           const requestNotifications = maintenanceLogs
             .filter((log) => Number(log.requested_by_user_id || 0) === currentUserId)
@@ -559,17 +551,6 @@ function App() {
               };
             });
 
-          const messageNotifications = messageContacts
-            .filter((contact) => Number(contact.unread_count || 0) > 0)
-            .map((contact) => ({
-              id: `message-${contact.user_id}`,
-              title: 'Unread Message',
-              body: `${contact.unread_count} unread message(s) from ${(contact.full_name || '').trim() || 'a contact'}.`,
-              date: contact.last_message_at || '',
-              tone: 'info',
-              target: { page: 'messages' }
-            }));
-
           const assignmentNotifications = issuedAssets
             .filter((asset) => Number(asset.status_id || 0) === 2)
             .slice(0, 5)
@@ -582,18 +563,17 @@ function App() {
               target: { type: 'endUserAssets' }
             }));
 
-          const nextItems = [...requestNotifications, ...messageNotifications, ...assignmentNotifications]
+          const nextItems = [...requestNotifications, ...assignmentNotifications]
             .sort((left, right) => String(safeDate(right.date)).localeCompare(String(safeDate(left.date))))
             .slice(0, 5);
 
           if (isMounted) {
-            setUnreadMessageCount(unreadMessagesTotal);
             setNotificationItems(nextItems);
           }
           return;
         }
 
-        const [alertsResponse, maintenanceResponse, messagesResponse, assetsResponse, inventoryMonitorResponse, inventorySessionsResponse] = await Promise.all([
+        const [alertsResponse, maintenanceResponse, assetsResponse, inventoryMonitorResponse, inventorySessionsResponse] = await Promise.all([
           isClerkInventory
             ? Promise.resolve({ data: { risk_assets: [] } })
             : getCachedApi(LARAVEL_API_URLS.alerts, {
@@ -606,7 +586,6 @@ function App() {
               params: { action: 'maintenance_logs', limit: 200 }
             })
             : Promise.resolve({ data: { maintenance_logs: [] } }),
-          getCachedApi(LARAVEL_API_URLS.messages, { withCredentials: true }),
           canManageAssets
             ? getCachedApi(LARAVEL_API_URLS.assets, { withCredentials: true })
             : Promise.resolve({ data: { assets: [], registration_assets: [] } }),
@@ -623,22 +602,9 @@ function App() {
 
         const riskAssets = Array.isArray(alertsResponse.data?.risk_assets) ? alertsResponse.data.risk_assets : [];
         const maintenanceLogs = Array.isArray(maintenanceResponse.data?.maintenance_logs) ? maintenanceResponse.data.maintenance_logs : [];
-        const messageContacts = Array.isArray(messagesResponse.data?.users) ? messagesResponse.data.users : [];
         const registrationAssets = Array.isArray(assetsResponse.data?.registration_assets) ? assetsResponse.data.registration_assets : [];
         const inventoryMonitor = inventoryMonitorResponse.data || {};
         const inventorySessions = Array.isArray(inventorySessionsResponse.data?.sessions) ? inventorySessionsResponse.data.sessions : [];
-        const unreadMessagesTotal = messageContacts.reduce((sum, contact) => sum + Number(contact.unread_count || 0), 0);
-
-        const unreadMessageItems = messageContacts
-          .filter((contact) => Number(contact.unread_count || 0) > 0)
-          .map((contact) => ({
-            id: `staff-message-${contact.user_id}`,
-            title: 'Unread Message',
-            body: `${contact.unread_count} unread message(s) from ${(contact.full_name || '').trim() || 'a contact'}.`,
-            date: contact.last_message_at || '',
-            tone: 'info',
-            target: { page: 'messages' }
-          }));
 
         const pendingRequestItems = maintenanceLogs
           .filter((log) => ['requested', 'scheduled', 'ongoing'].includes(String(log.maintenance_status || '').trim().toLowerCase()))
@@ -673,7 +639,6 @@ function App() {
         const pendingInspection = registrationAssets.filter((asset) => String(asset.registration_status || '').toLowerCase() === 'pending inspection');
         const returnedForCorrection = registrationAssets.filter((asset) => String(asset.registration_status || '').toLowerCase() === 'returned for correction');
         const pendingValidationCount = Number(inventoryMonitor.stats?.pending_validation || 0);
-        const discrepancyCount = Number(inventoryMonitor.stats?.discrepancies || 0);
         const currentInventorySession = inventoryMonitor.joined_session || inventoryMonitor.current_session || null;
         const currentInventoryStatusId = Number(currentInventorySession?.status_id || 0);
 
@@ -693,7 +658,7 @@ function App() {
                 body: `${pendingInspection.length} asset${pendingInspection.length === 1 ? '' : 's'} waiting for inspection assignment or completion.`,
                 date: pendingInspection[0]?.updated_at || pendingInspection[0]?.created_at || '',
                 tone: 'warning',
-                target: { page: 'inspections' }
+                target: { page: 'assets', options: { action: 'pending-inspection' } }
               } : null,
               returnedForCorrection.length > 0 ? {
                 id: 'custodian-returned-assets',
@@ -732,7 +697,6 @@ function App() {
           : [];
 
         const nextItems = [
-          ...unreadMessageItems,
           ...custodianAssetItems,
           ...clerkInventoryItems,
           ...(isClerkInventory ? [] : pendingRequestItems),
@@ -742,12 +706,10 @@ function App() {
           .slice(0, 5);
 
         if (isMounted) {
-          setUnreadMessageCount(unreadMessagesTotal);
           setNotificationItems(nextItems);
         }
       } catch {
         if (isMounted) {
-          setUnreadMessageCount(0);
           setNotificationItems([]);
         }
       } finally {
@@ -809,6 +771,7 @@ function App() {
   };
 
   const handleLoginSuccess = (userData) => {
+    invalidateApiCache();
     setUserInfo(prev => ({
       ...prev,
       ...userData,
@@ -835,6 +798,7 @@ function App() {
   };
 
   const handleLogout = () => {
+    invalidateApiCache();
     // Call logout API
     axios.post(AUTH_API_URL, { action: 'logout' }, {
       withCredentials: true
@@ -883,7 +847,6 @@ function App() {
   // Show End User Dashboard for faculty/end users (user_type_id = 3)
   if (userInfo.user_type === 'End User') {
     const showEndUserRequests = !disabledPages.includes('requests');
-    const showEndUserMessages = !disabledPages.includes('messages');
     const showEndUserProfile = !disabledPages.includes('profile');
 
     return (
@@ -958,18 +921,6 @@ function App() {
                 )}
                 </div>
               )}
-              {showEndUserMessages && (
-                <button
-                  type="button"
-                  className="header-icon-button"
-                  title="Messages"
-                  aria-label="Open messages"
-                  onClick={() => endUserDashboardRef.current?.openMessagesTab()}
-                >
-                  <i className="fas fa-comments"></i>
-                  {unreadMessageCount > 0 && <span className="header-icon-badge">{Math.min(unreadMessageCount, 99)}</span>}
-                </button>
-              )}
             </div>
             <div className="user-profile">
               <div className="text-right">
@@ -995,7 +946,7 @@ function App() {
         {/* END USER DASHBOARD */}
           <div className="main-layout">
           <DeferredPage minHeight="480px">
-            <EndUserDashboard ref={endUserDashboardRef} userInfo={userInfo} onLogout={handleLogout} onProfileUpdate={handleProfileUpdate} onUnreadMessagesChange={setUnreadMessageCount} />
+            <EndUserDashboard ref={endUserDashboardRef} userInfo={userInfo} onLogout={handleLogout} onProfileUpdate={handleProfileUpdate} />
           </DeferredPage>
         </div>
       </div>
@@ -1083,18 +1034,6 @@ function App() {
                   </div>
                 )}
               </div>
-            )}
-            {showStaffCommunication && (
-              <button
-                type="button"
-                className="header-icon-button"
-                title="Messages"
-                aria-label="Open messages"
-                onClick={() => setCurrentPage('messages')}
-              >
-                <i className="fas fa-comments"></i>
-                {unreadMessageCount > 0 && <span className="header-icon-badge">{Math.min(unreadMessageCount, 99)}</span>}
-              </button>
             )}
           </div>
           <div className="user-profile">
@@ -1226,7 +1165,7 @@ function App() {
           )}
           {visitedPages.has('issuance') && (
             <div style={{ display: currentPage === 'issuance' ? 'block' : 'none' }}>
-              <DeferredPage><Issuance initialTab={issuanceTabTarget.tab} initialTabKey={issuanceTabTarget.key} /></DeferredPage>
+              <DeferredPage><Issuance initialTab={issuanceTabTarget.tab} initialTabKey={issuanceTabTarget.key} initialOverdue={issuanceTabTarget.overdue} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('assets') && (
@@ -1297,11 +1236,6 @@ function App() {
           {Object.prototype.hasOwnProperty.call(MAINTENANCE_TAB_BY_PAGE, currentPage) && (
             <DeferredPage><Maintenance userType={userInfo.user_type} initialTab={currentMaintenanceTab} /></DeferredPage>
           )}
-          {visitedPages.has('inspections') && (
-            <div style={{ display: currentPage === 'inspections' ? 'block' : 'none' }}>
-              <DeferredPage><InspectorModule userInfo={userInfo} mode="manage" isActive={currentPage === 'inspections'} /></DeferredPage>
-            </div>
-          )}
           {visitedPages.has('inspectorAssigned') && (
             <div style={{ display: currentPage === 'inspectorAssigned' ? 'block' : 'none' }}>
               <DeferredPage><InspectorModule userInfo={userInfo} mode="assigned" isActive={currentPage === 'inspectorAssigned'} /></DeferredPage>
@@ -1324,7 +1258,6 @@ function App() {
               <DeferredPage><AuditLogs /></DeferredPage>
             </div>
           )}
-          {currentPage === 'messages' && <DeferredPage><Messages onUnreadChange={setUnreadMessageCount} /></DeferredPage>}
           {visitedPages.has('notifications') && (
             <div style={{ display: currentPage === 'notifications' ? 'block' : 'none' }}>
               <DeferredPage><InventoryRoleNotifications role="clerk" userInfo={userInfo} isActive={currentPage === 'notifications'} /></DeferredPage>

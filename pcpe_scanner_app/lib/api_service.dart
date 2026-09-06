@@ -48,6 +48,9 @@ class ApiService {
 
   static Future<void> saveBaseUrl(String baseUrl) async {
     final prefs = await SharedPreferences.getInstance();
+    if (!prefs.containsKey('auth_base_url') && prefs.containsKey('api_token')) {
+      await prefs.setString('auth_base_url', await currentBaseUrl());
+    }
     await prefs.setString(_baseUrlPreferenceKey, normalizeBaseUrl(baseUrl));
   }
 
@@ -57,6 +60,12 @@ class ApiService {
 
   Future<void> loadAuth() async {
     final prefs = await SharedPreferences.getInstance();
+    final authServer = prefs.getString('auth_base_url') ?? await currentBaseUrl();
+    if (authServer != await _resolvedBaseUrl()) {
+      _token = null;
+      _cookie = null;
+      return;
+    }
     _token = prefs.getString('api_token');
 
     if (!kIsWeb) {
@@ -66,8 +75,10 @@ class ApiService {
 
   Future<void> saveAuth(http.Response response) async {
     final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('auth_base_url', await _resolvedBaseUrl());
     final decoded = jsonDecode(response.body);
     final token = decoded['token']?.toString() ?? '';
+    await prefs.setString('queue_owner_id', decoded['user']?['user_id']?.toString() ?? 'unknown');
 
     if (token.isNotEmpty) {
       _token = token;
@@ -98,7 +109,7 @@ class ApiService {
       Uri.parse('$url/auth'),
       headers: headers,
       body: jsonEncode({'username': username, 'password': password}),
-    );
+    ).timeout(const Duration(seconds: 30));
 
     if (response.statusCode >= 400) {
       throw ApiException(jsonDecode(response.body)['error'] ?? 'Login failed');
@@ -110,9 +121,18 @@ class ApiService {
   }
 
   Future<void> logout() async {
+    await loadAuth();
+    final url = await _resolvedBaseUrl();
+    try {
+      await _client.post(Uri.parse('$url/auth'), headers: headers, body: jsonEncode({'action': 'logout'})).timeout(const Duration(seconds: 15));
+    } catch (_) {
+      // Local sign-out must still work when the server is unreachable.
+    }
     final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('auth_base_url');
     await prefs.remove('api_token');
     await prefs.remove('session_cookie');
+    await prefs.remove('queue_owner_id');
     _token = null;
     _cookie = null;
   }
@@ -123,7 +143,7 @@ class ApiService {
     final response = await _client.get(
       Uri.parse('$url/health'),
       headers: const {'Accept': 'application/json'},
-    );
+    ).timeout(const Duration(seconds: 30));
 
     if (response.statusCode >= 400) {
       throw ApiException(
@@ -141,7 +161,7 @@ class ApiService {
     final response = await _client.get(
       Uri.parse('$url/inventory-sessions?mode=current'),
       headers: headers,
-    );
+    ).timeout(const Duration(seconds: 30));
 
     if (response.statusCode >= 400) {
       throw ApiException(_errorMessage(response, 'Unable to load session'));
@@ -157,7 +177,7 @@ class ApiService {
     final response = await _client.get(
       Uri.parse('$url/inventory-sessions'),
       headers: headers,
-    );
+    ).timeout(const Duration(seconds: 30));
 
     if (response.statusCode >= 400) {
       throw ApiException(_errorMessage(response, 'Unable to load sessions'));
@@ -174,7 +194,7 @@ class ApiService {
       Uri.parse('$url/inventory-sessions'),
       headers: headers,
       body: jsonEncode({'action': 'join', 'session_id': sessionId}),
-    );
+    ).timeout(const Duration(seconds: 30));
 
     if (response.statusCode >= 400) {
       throw ApiException(
@@ -204,7 +224,7 @@ class ApiService {
         'helper_name': helperName,
         'device_id': deviceId,
       }),
-    );
+    ).timeout(const Duration(seconds: 30));
 
     if (response.statusCode >= 400) {
       throw ApiException(_errorMessage(response, 'Unable to join session'));
@@ -233,7 +253,7 @@ class ApiService {
         if (helperToken != null && helperToken.isNotEmpty)
           'helper_token': helperToken,
       }),
-    );
+    ).timeout(const Duration(seconds: 30));
 
     if (response.statusCode >= 400) {
       throw ApiException(
@@ -270,11 +290,12 @@ class ApiService {
         if (helperToken != null && helperToken.isNotEmpty)
           'helper_token': helperToken,
       }),
-    );
+    ).timeout(const Duration(seconds: 30));
 
     if (response.statusCode >= 400) {
       throw ApiException(
-        jsonDecode(response.body)['message'] ?? 'Unable to save scan',
+        _errorMessage(response, 'Unable to save scan'),
+        statusCode: response.statusCode,
       );
     }
 
@@ -300,7 +321,7 @@ class ApiService {
         queryParameters: query.isEmpty ? null : query,
       ),
       headers: headers,
-    );
+    ).timeout(const Duration(seconds: 30));
 
     if (response.statusCode >= 400) {
       throw ApiException(_errorMessage(response, 'Unable to load scans'));
@@ -316,7 +337,7 @@ class ApiService {
     final response = await _client.get(
       Uri.parse('$url/inspections'),
       headers: headers,
-    );
+    ).timeout(const Duration(seconds: 30));
 
     if (response.statusCode >= 400) {
       throw ApiException(
@@ -336,7 +357,7 @@ class ApiService {
         queryParameters: {'action': 'assignments'},
       ),
       headers: headers,
-    );
+    ).timeout(const Duration(seconds: 30));
 
     if (response.statusCode >= 400) {
       throw ApiException(
@@ -359,7 +380,7 @@ class ApiService {
         },
       ),
       headers: headers,
-    );
+    ).timeout(const Duration(seconds: 30));
 
     if (response.statusCode >= 400) {
       throw ApiException(
@@ -425,7 +446,7 @@ class ApiService {
         },
       ),
       headers: headers,
-    );
+    ).timeout(const Duration(seconds: 30));
 
     if (response.statusCode >= 400) {
       throw ApiException(
@@ -515,7 +536,7 @@ class ApiService {
       Uri.parse('$url/alerts'),
       headers: headers,
       body: jsonEncode(body),
-    );
+    ).timeout(const Duration(seconds: 30));
 
     if (response.statusCode >= 400) {
       throw ApiException(_errorMessage(response, fallback));
@@ -535,7 +556,7 @@ class ApiService {
       Uri.parse('$url/inspections'),
       headers: headers,
       body: jsonEncode(body),
-    );
+    ).timeout(const Duration(seconds: 30));
 
     if (response.statusCode >= 400) {
       throw ApiException(_errorMessage(response, fallback));
@@ -555,7 +576,10 @@ class ApiService {
 }
 
 class ApiException implements Exception {
-  const ApiException(this.message);
+  const ApiException(this.message, {this.statusCode});
+
+  final int? statusCode;
+  bool get isPermanentScanFailure => [400, 404, 409, 422].contains(statusCode);
 
   final String message;
 

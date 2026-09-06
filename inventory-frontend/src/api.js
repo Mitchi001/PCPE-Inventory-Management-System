@@ -18,7 +18,6 @@ export const LARAVEL_API_URLS = {
   endUsers: `${LARAVEL_API_BASE_URL}/end-users`,
   issuance: `${LARAVEL_API_BASE_URL}/issuance`,
   dataManagement: `${LARAVEL_API_BASE_URL}/data-management`,
-  messages: `${LARAVEL_API_BASE_URL}/messages`,
   reports: `${LARAVEL_API_BASE_URL}/reports`,
   alerts: `${LARAVEL_API_BASE_URL}/alerts`,
   inventorySessions: `${LARAVEL_API_BASE_URL}/inventory-sessions`,
@@ -28,9 +27,11 @@ export const LARAVEL_API_URLS = {
 
 const AUTH_EXPIRED_EVENT = 'pcpe-auth-expired';
 let unauthorizedInterceptorInstalled = false;
+let cacheGeneration = 0;
 
 const emitAuthExpired = () => {
   if (typeof window === 'undefined') return;
+  invalidateApiCache();
   window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
 };
 
@@ -104,15 +105,18 @@ export const getCachedApi = async (url, config = {}, options = {}) => {
     return inflightRequests.get(key);
   }
 
+  const generation = cacheGeneration;
   const request = axios
     .get(url, config)
     .then((response) => {
-      responseCache.set(key, { response, timestamp: Date.now() });
-      inflightRequests.delete(key);
+      if (generation === cacheGeneration) {
+        responseCache.set(key, { response, timestamp: Date.now() });
+        inflightRequests.delete(key);
+      }
       return response;
     })
     .catch((error) => {
-      inflightRequests.delete(key);
+      if (generation === cacheGeneration) inflightRequests.delete(key);
       throw error;
     });
 
@@ -124,6 +128,8 @@ export const prefetchApi = (url, config = {}, options = {}) =>
   getCachedApi(url, config, options).catch(() => null);
 
 export const invalidateApiCache = (urlPrefix = '') => {
+  cacheGeneration += 1;
+  inflightRequests.clear();
   for (const key of responseCache.keys()) {
     if (key.includes(`"url":"${urlPrefix}`)) {
       responseCache.delete(key);

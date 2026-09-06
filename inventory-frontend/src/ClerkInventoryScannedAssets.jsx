@@ -1,3 +1,4 @@
+import PaginatedTable from './PaginatedTable';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import {
@@ -542,7 +543,7 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
       <div className="panel inventory-panel-table">
         <div className="table-wrapper" ref={tableWrapperRef}>
           {workView === 'scanLog' ? (
-            <table className="custom-table inventory-scanned-assets-table">
+            <PaginatedTable className="custom-table inventory-scanned-assets-table">
               <thead>
                 <tr>
                   <th>Asset Name</th>
@@ -614,9 +615,9 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
                   </tr>
                 )}
               </tbody>
-            </table>
+            </PaginatedTable>
           ) : (
-            <table className="custom-table inventory-scanned-assets-table">
+            <PaginatedTable className="custom-table inventory-scanned-assets-table">
               <thead>
                 <tr>
                   <th>Asset Name</th>
@@ -688,7 +689,7 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
                   </tr>
                 )}
               </tbody>
-            </table>
+            </PaginatedTable>
           )}
         </div>
       </div>
