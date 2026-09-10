@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
+import PaginatedTable from './PaginatedTable';
+import { groupInspectionAssignments } from './inspectionGroups';
+import './InspectionGroups.css';
+import { formatInspectorDate as formatDate } from './inspectorUi';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
 const today = () => new Date().toISOString().slice(0, 10);
-const formatDate = (value) => value ? new Date(value).toLocaleDateString() : '-';
 const formatCurrencyPhp = (value) => {
   const amount = Number(value);
   if (!Number.isFinite(amount)) return '-';
@@ -67,11 +70,12 @@ const returnOutcomeFromCondition = (conditionId) => {
   };
 };
 
-const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
+const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavigate }) => {
   const API_URL = LARAVEL_API_URLS.inspections;
   const canManage = isManagerRole(userInfo?.user_type);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [loadErrors, setLoadErrors] = useState({});
   const [message, setMessage] = useState({ text: '', type: 'success' });
   const [dashboard, setDashboard] = useState({ stats: {}, assigned_inspections: [], recent_inspections: [] });
   const [assignments, setAssignments] = useState([]);
@@ -80,10 +84,14 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
   const [assets, setAssets] = useState([]);
   const [conditions, setConditions] = useState([]);
   const [detail, setDetail] = useState(null);
+  const [assetGroup, setAssetGroup] = useState(null);
+  const [groupLoading, setGroupLoading] = useState(false);
+  const [groupError, setGroupError] = useState('');
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState(mode === 'assigned' ? 'active' : '');
   const [priorityFilter, setPriorityFilter] = useState('');
-  const [scanValue, setScanValue] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [form, setForm] = useState({
     inspection_date: today(),
     observed_location: '',
@@ -116,7 +124,9 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
     try {
       const res = await getCachedApi(API_URL, { withCredentials: true }, { ttlMs: 12000 });
       setDashboard(res.data || {});
+      setLoadErrors(prev => ({ ...prev, dashboard: '' }));
     } catch (error) {
+      setLoadErrors(prev => ({ ...prev, dashboard: error.response?.data?.message || 'Unable to load inspection records. Please retry.' }));
       showMessage(error.response?.data?.message || 'Unable to load inspections.', 'error');
     } finally {
       if (!silent) setLoading(false);
@@ -132,7 +142,9 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
       }, { ttlMs: 12000 });
       setAssignments(Array.isArray(res.data?.assignments) ? res.data.assignments : []);
       setConditions(Array.isArray(res.data?.conditions) ? res.data.conditions : []);
+      setLoadErrors(prev => ({ ...prev, assigned: '' }));
     } catch (error) {
+      setLoadErrors(prev => ({ ...prev, assigned: error.response?.data?.message || 'Unable to load inspection records. Please retry.' }));
       showMessage(error.response?.data?.message || 'Unable to load assigned inspections.', 'error');
     } finally {
       if (!silent) setLoading(false);
@@ -147,7 +159,9 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
         params: { action: 'history' }
       }, { ttlMs: 12000 });
       setHistory(Array.isArray(res.data?.records) ? res.data.records : []);
+      setLoadErrors(prev => ({ ...prev, history: '' }));
     } catch (error) {
+      setLoadErrors(prev => ({ ...prev, history: error.response?.data?.message || 'Unable to load inspection records. Please retry.' }));
       showMessage(error.response?.data?.message || 'Unable to load inspection history.', 'error');
     } finally {
       if (!silent) setLoading(false);
@@ -171,9 +185,9 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
 
   useEffect(() => {
     if (!isActive) return undefined;
-    fetchDashboard();
+    fetchDashboard({ silent: mode !== 'dashboard' });
     if (mode === 'assigned' || mode === 'manage') fetchAssignments();
-    if (mode === 'history' || mode === 'manage') fetchHistory();
+    if (mode === 'history' || mode === 'manage') fetchHistory({ silent: mode === 'manage' });
     fetchOptions();
     const timer = setInterval(() => {
       fetchDashboard({ silent: true });
@@ -187,13 +201,36 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
     const q = search.trim().toLowerCase();
     return assignments.filter((item) => {
       const matchesSearch = !q || `${item.property_number || ''} ${item.asset_name || ''} ${item.serial_number || ''} ${item.current_location || ''} ${item.inspector_name || ''} ${item.supplier_name || ''} ${item.po_number || ''} ${item.delivery_code || ''}`.toLowerCase().includes(q);
-      const matchesStatus = statusFilter ? String(item.status || '') === statusFilter : true;
+      const matchesStatus = statusFilter === 'active' ? !['Completed', 'Cancelled'].includes(item.status) : statusFilter ? String(item.status || '') === statusFilter : true;
       const matchesPriority = priorityFilter ? String(item.priority || '') === priorityFilter : true;
       return matchesSearch && matchesStatus && matchesPriority;
     });
   }, [assignments, priorityFilter, search, statusFilter]);
 
-  const activeAssignments = visibleAssignments.filter((item) => !['Completed', 'Cancelled'].includes(item.status));
+  const visibleHistory = history.filter((record) => {
+    const date = String(record.inspection_date || '').slice(0, 10);
+    const matchesSearch = [record.asset_name, record.property_number, record.findings, record.remarks].some(value => String(value || '').toLowerCase().includes(search.trim().toLowerCase()));
+    return matchesSearch && (!dateFrom || date >= dateFrom) && (!dateTo || date <= dateTo);
+  });
+  const assignmentGroups = groupInspectionAssignments(visibleAssignments);
+  const openAssetGroup = async (group) => {
+    setAssetGroup({ ...group, rows: [] });
+    setGroupLoading(true);
+    setGroupError('');
+    try {
+      const rows = (await Promise.all(group.assignments.map(async (assignment) => {
+        if (Number(assignment.group_asset_count) <= 1) return [{ asset: assignment, assignment }];
+        const response = await axios.get(API_URL, { withCredentials: true, params: { action: 'detail', inspection_assignment_id: assignment.inspection_assignment_id } });
+        const groupAssets = response.data.group_assets || [];
+        return (groupAssets.length ? groupAssets : [response.data.asset || assignment]).map(asset => ({ asset, assignment }));
+      }))).flat();
+      setAssetGroup(current => current?.key === group.key ? { ...current, rows } : current);
+    } catch (error) {
+      setGroupError(error.response?.data?.message || 'Unable to load assets. Please close and try again.');
+    } finally {
+      setGroupLoading(false);
+    }
+  };
   const loadDetail = async (assignment) => {
     setLoading(true);
     try {
@@ -292,31 +329,6 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
     }
   };
 
-  const scanAssignedAsset = async (value) => {
-    const scanned = String(value || '').trim();
-    if (!detail?.assignment || !scanned) return;
-    setScanValue(scanned);
-    setSaving(true);
-    try {
-      const res = await axios.post(API_URL, {
-        action: 'scan',
-        inspection_assignment_id: detail.assignment.inspection_assignment_id,
-        qr_code_string: scanned
-      }, { withCredentials: true });
-      showMessage(res.data?.message || 'Asset record retrieved.');
-      if (res.data?.inspection_completed) {
-        setDetail(null);
-        fetchDashboard({ silent: true });
-        fetchAssignments({ silent: true });
-        fetchHistory({ silent: true });
-      }
-    } catch (error) {
-      showMessage(error.response?.data?.message || 'Scanned asset does not match this assignment.', 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const createAssignment = async (event) => {
     event.preventDefault();
     setSaving(true);
@@ -410,13 +422,9 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
       title: 'Total Inspections',
       value: totalInspections,
       icon: 'fas fa-list-check',
-      tone: 'navy',
-      percent: 100
+      tone: 'navy'
     }
-  ].map((card) => ({
-    ...card,
-    percent: card.percent ?? (totalInspections > 0 ? Math.round((card.value / totalInspections) * 100) : 0)
-  }));
+  ];
 
   const renderAssignmentList = (rows = visibleAssignments) => (
     <div className="inspection-list">
@@ -424,11 +432,11 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
         <article className="inspection-row" key={item.inspection_assignment_id}>
           <div>
             <strong>{assignmentTitle(item)}</strong>
-            <span>{item.property_number || `Asset #${item.asset_id}`} Ã‚Â· {item.current_location || '-'}</span>
+            <span>{assignmentSubtitle(item)}</span>
           </div>
           <div><span>Condition</span><strong>{item.condition_label || '-'}</strong></div>
           <div><span>Assigned</span><strong>{formatDate(item.assigned_date)}</strong></div>
-          <div><span>Priority</span><strong>{item.priority || 'Normal'}</strong></div>
+          <div><span>Priority</span><strong className={`inspector-priority ${String(item.priority || 'Normal').toLowerCase()}`}>{item.priority || 'Normal'}</strong></div>
           <span className={`inspection-status ${String(item.status || '').toLowerCase().replace(/\s+/g, '-')}`}>{item.status}</span>
           <div className="inspection-actions">
             {!canManage ? (
@@ -438,7 +446,7 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
                 onClick={() => inspectAssignment(item)}
                 disabled={saving}
               >
-                {item.status === 'Completed' || item.status === 'Cancelled' ? 'View' : 'Inspect'}
+                {item.status === 'Completed' || item.status === 'Cancelled' ? 'View report' : item.status === 'In Progress' ? 'Continue' : 'Start inspection'}
               </button>
             ) : (
               <button type="button" className="btn-mini" onClick={() => loadDetail(item)}>View</button>
@@ -452,7 +460,7 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
           </div>
         </article>
       )) : (
-        <div className="inventory-table-state">No inspection assignments found.</div>
+        <div className="inventory-table-state">{mode === 'dashboard' ? 'No outstanding inspection assignments.' : 'No assignments match these filters. Choose All statuses to include completed inspections.'}</div>
       )}
     </div>
   );
@@ -460,9 +468,14 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
   return (
     <div className="app-container inspection-page">
       <div className="page-header-row">
-        <h2 className="page-title"><i className="fas fa-user-check"></i> {canManage ? 'Inspections' : 'Inspector Dashboard'}</h2>
+        <h2 className="page-title"><i className="fas fa-user-check"></i> {canManage ? 'Inspections' : mode === 'assigned' ? 'My Inspections' : mode === 'history' ? 'Inspection History' : 'Inspector Dashboard'}</h2>
+        <p className="inspector-page-description">{mode === 'history' ? 'Search completed inspection records and review findings.' : mode === 'assigned' ? 'Prioritize active assignments and continue inspections.' : 'Review your outstanding assignments and latest inspection activity.'}</p>
       </div>
 
+      {(loadErrors[mode] || (mode === 'manage' && (loadErrors.assigned || loadErrors.history))) && <div className="inventory-table-state" role="alert">
+        {loadErrors[mode] || loadErrors.assigned || loadErrors.history}
+        <button className="btn-mini" onClick={() => { if (mode === 'dashboard') fetchDashboard(); else if (mode === 'history') fetchHistory(); else { fetchAssignments(); if (mode === 'manage') fetchHistory({ silent: true }); } }}>Retry</button>
+      </div>}
       {message.text && (
         <div className={`toast-notification ${message.type === 'error' ? 'toast-error' : 'toast-success'}`}>
           <i className={`fas ${message.type === 'error' ? 'fa-exclamation-circle' : 'fa-check-circle'}`}></i>
@@ -470,24 +483,26 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
         </div>
       )}
 
-      <div className="custodian-kpi-grid inspection-summary-grid">
+      {mode === 'dashboard' && <div className="inspector-queue-links">
+        <button className="btn-mini" onClick={() => onNavigate?.('inspectorAssigned')}>Open assigned inspections</button>
+        <button className="btn-mini" onClick={() => onNavigate?.('discrepancyValidation')}>Open Inventory Review</button>
+      </div>}
+      {mode !== 'history' && <div className="custodian-kpi-grid inspection-summary-grid">
         {statCards.map((card) => (
           <div className="custodian-kpi-card inspection-summary-card" key={card.key}>
             <div className="custodian-kpi-head">
               <div>
                 <p>{card.title}</p>
-                <h3>{card.value}</h3>
+                <h3>{loading ? '...' : card.value}</h3>
               </div>
               <span className={`custodian-kpi-icon ${card.tone}`}>
                 <i className={card.icon}></i>
               </span>
             </div>
-            <div className="custodian-kpi-track">
-              <span className={`custodian-kpi-fill ${card.tone}`} style={{ width: `${Math.min(100, Math.max(0, card.percent))}%` }}></span>
-            </div>
+
           </div>
         ))}
-      </div>
+      </div>}
 
       {canManage && mode === 'manage' && (
         <form className="inspection-assign-panel" onSubmit={createAssignment}>
@@ -520,45 +535,59 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
       {(mode === 'assigned' || mode === 'manage') && (
         <section className="panel inspection-panel">
           <div className="panel-header-row">
-            <h3>{canManage ? 'Inspection Assignments' : 'Assigned Inspections'}</h3>
+            <h3>{canManage ? 'Inspection Assignments' : 'My Inspections'}</h3>
             <div className="inspection-filter-row">
-              <div className="search-wrapper inspection-search">
-                <i className="fas fa-search"></i>
-                <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search inspections..." />
-              </div>
-              <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-                <option value="">All Status</option>
+              <label className="inspection-search">Search inspections
+                <input aria-label="Search inspections" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Asset, property number, PO, or delivery" />
+              </label>
+              <label>Status<select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                <option value="active">Active assignments</option><option value="">All statuses</option>
                 <option value="Assigned">Assigned</option>
-                <option value="In Progress">In Progress</option>
+                <option value="In Progress">In Progress</option><option value="Awaiting Tag Scan">Awaiting Tag Scan</option>
                 <option value="Returned for Clarification">Returned</option>
                 <option value="Completed">Completed</option>
                 <option value="Cancelled">Cancelled</option>
-              </select>
-              <select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)}>
+              </select></label>
+              <label>Priority<select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)}>
                 <option value="">All Priority</option>
                 <option value="Low">Low</option>
                 <option value="Normal">Normal</option>
                 <option value="High">High</option>
                 <option value="Urgent">Urgent</option>
-              </select>
+              </select></label>
+              <button className="btn btn-gray" onClick={() => { setSearch(''); setStatusFilter(''); setPriorityFilter(''); }}>Clear filters</button>
             </div>
           </div>
-          {loading ? <div className="inventory-table-state">Loading inspections...</div> : renderAssignmentList()}
+          {loading ? <div className="inventory-table-state" role="status">Loading inspections...</div> : !loadErrors.assigned && (
+            <div className="table-wrapper">
+              <PaginatedTable className="custom-table">
+                <thead><tr><th>PO / Delivery</th><th>Assets</th><th>Inspection status</th><th>Action</th></tr></thead>
+                <tbody>{assignmentGroups.length ? assignmentGroups.map(group => (
+                  <tr key={group.key}>
+                    <td><strong>{group.grouped ? [group.first.supplier_name || 'Delivery', group.first.po_number ? `PO ${group.first.po_number}` : ''].filter(Boolean).join(' - ') : assignmentTitle(group.first)}</strong><div>{group.grouped ? group.first.delivery_code || `Delivery #${group.first.delivery_id}` : assignmentSubtitle(group.first)}</div></td>
+                    <td>{group.assetCount}</td>
+                    <td>{[...new Set(group.assignments.map(item => item.status || 'Assigned'))].map(status => <div key={status}>{status}: {group.assignments.filter(item => (item.status || 'Assigned') === status).reduce((count, item) => count + Math.max(1, Number(item.group_asset_count) || 0), 0)}</div>)}</td>
+                    <td><button type="button" className="btn-mini btn-mini-navy" onClick={() => openAssetGroup(group)}>View Assets</button></td>
+                  </tr>
+                )) : <tr><td colSpan="4" className="inventory-table-state">No assignments match these filters.</td></tr>}</tbody>
+              </PaginatedTable>
+            </div>
+          )}
         </section>
       )}
 {(mode === 'dashboard' || (canManage && mode !== 'manage')) && (
         <div className="inspection-two-col">
           <section className="panel inspection-panel">
-            <div className="panel-header-row"><h3>Assigned Inspections</h3></div>
-            {renderAssignmentList(dashboard.assigned_inspections || [])}
+            <div className="panel-header-row"><h3>Attention needed</h3></div>
+            {loading ? <div className="inventory-table-state" role="status">Loading assignments...</div> : !loadErrors.dashboard && renderAssignmentList((dashboard.assigned_inspections || []).filter(item => !['Completed', 'Cancelled'].includes(item.status)))}
           </section>
           <section className="panel inspection-panel">
             <div className="panel-header-row"><h3>Recent Inspections</h3></div>
             <div className="inspection-history-list">
-              {(dashboard.recent_inspections || []).length > 0 ? dashboard.recent_inspections.map((record) => (
+              {loading ? <div className="inventory-table-state" role="status">Loading recent inspections...</div> : (dashboard.recent_inspections || []).length > 0 ? dashboard.recent_inspections.map((record) => (
                 <div className="inspection-history-row" key={record.inspection_id}>
                   <strong>{record.asset_name || 'Unnamed Asset'}</strong>
-                  <span>{record.property_number || '-'} Ã‚Â· {formatDate(record.inspection_date)}</span>
+                  <span>{record.property_number || '-'} &middot; {formatDate(record.inspection_date)}</span>
                   <small>{record.findings}</small>
                 </div>
               )) : <div className="inventory-table-state">No inspection records yet.</div>}
@@ -569,17 +598,56 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
 
       {mode === 'history' && (
         <section className="panel inspection-panel">
-          <div className="panel-header-row"><h3>Inspection History</h3></div>
-          <div className="inspection-history-list">
-            {history.length > 0 ? history.map((record) => (
-              <div className="inspection-history-row" key={record.inspection_id}>
-                <strong>{record.asset_name || 'Unnamed Asset'} <span>{record.property_number || '-'}</span></strong>
-                <span>{formatDate(record.inspection_date)} Ã‚Â· {record.observed_condition_label || '-'}</span>
-                <small>{record.findings}</small>
-              </div>
-            )) : <div className="inventory-table-state">No previous inspection records.</div>}
+          <div className="inspector-toolbar">
+            <label className="inspector-search">Search history<input type="search" placeholder="Asset, property number, or findings" value={search} onChange={e => setSearch(e.target.value)} /></label>
+            <label>From<input type="date" value={dateFrom} max={dateTo || undefined} onChange={e => setDateFrom(e.target.value)} /></label>
+            <label>To<input type="date" value={dateTo} min={dateFrom || undefined} onChange={e => setDateTo(e.target.value)} /></label>
+            <button className="btn btn-gray" onClick={() => { setSearch(''); setDateFrom(''); setDateTo(''); }}>Clear filters</button>
+          </div>
+          <div className="table-wrapper">
+            <PaginatedTable className="custom-table" loading={loading}>
+              <thead><tr><th>Asset</th><th>Property number</th><th>Condition</th><th>Inspected</th><th>Findings / remarks</th><th>Action</th></tr></thead>
+              <tbody>{loading ? <tr><td colSpan="6" className="inventory-table-state">Loading inspection history...</td></tr> : visibleHistory.length ? visibleHistory.map(record => (
+                <tr key={record.inspection_id}>
+                  <td><strong>{record.asset_name || 'Unnamed asset'}</strong></td><td>{record.property_number || '-'}</td>
+                  <td>{record.observed_condition_label || '-'}</td><td>{formatDate(record.inspection_date)}</td>
+                  <td className="inspector-findings">{record.findings || '-'}{record.remarks && <small>{record.remarks}</small>}</td>
+                  <td>{record.inspection_assignment_id ? <button className="btn-mini" onClick={() => loadDetail(record)}>View report</button> : 'No linked assignment'}</td>
+                </tr>
+              )) : <tr><td colSpan="6" className="inventory-table-state">No inspection records match these filters.</td></tr>}</tbody>
+            </PaginatedTable>
           </div>
         </section>
+      )}
+
+      {assetGroup && !detail && (
+        <div className="modal-overlay" onClick={() => !saving && setAssetGroup(null)}>
+          <div className="modal-card inspection-group-modal" role="dialog" aria-modal="true" aria-labelledby="inspection-group-title" onClick={event => event.stopPropagation()}>
+            <div className="modal-header">
+              <div><h3 id="inspection-group-title">{assetGroup.grouped ? `Assets — PO ${assetGroup.first.po_number || '-'}` : 'Inspection Assets'}</h3><p>{[assetGroup.first.supplier_name, assetGroup.first.delivery_code].filter(Boolean).join(' · ')}</p></div>
+              <button type="button" className="close-btn" aria-label="Close assets" disabled={saving} onClick={() => setAssetGroup(null)}>&times;</button>
+            </div>
+            <div className="modal-body">
+              {groupError ? <p role="alert">{groupError}</p> : <div className="table-wrapper"><PaginatedTable className="custom-table" loading={groupLoading}>
+                <thead><tr><th>Asset</th><th>Property number</th><th>Condition</th><th>Assigned</th><th>Priority</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>{groupLoading ? <tr><td colSpan="7">Loading assets...</td></tr> : assetGroup.rows.map(({ asset, assignment }) => {
+                  const current = assignments.find(item => item.inspection_assignment_id === assignment.inspection_assignment_id) || assignment;
+                  return <tr key={`${assignment.inspection_assignment_id}-${asset.asset_id}`}>
+                    <td><strong>{asset.asset_name || asset.article_name || 'Unnamed asset'}</strong><div>{asset.description || ''}</div>{Number(current.group_asset_count) > 1 && <small>Shared inspection for {current.group_asset_count} assets</small>}</td>
+                    <td>{asset.property_number || '-'}</td><td>{asset.condition_label || '-'}</td>
+                    <td>{formatDate(current.assigned_date)}</td><td>{current.priority || 'Normal'}</td><td>{current.status}</td>
+                    <td><div className="inspection-actions">
+                      <button type="button" className="btn-mini btn-mini-navy" disabled={saving || loading} onClick={() => canManage ? loadDetail(current) : inspectAssignment(current)}>{canManage ? 'View' : ['Completed', 'Cancelled'].includes(current.status) ? 'View report' : current.status === 'In Progress' ? 'Continue' : 'Start inspection'}</button>
+                      {canManage && !['Completed', 'Cancelled'].includes(current.status) && <button type="button" className="btn-mini" disabled={saving} onClick={() => cancelAssignment(current)}>Cancel</button>}
+                      {canManage && current.status === 'Completed' && <button type="button" className="btn-mini" disabled={saving} onClick={() => requestClarification(current)}>Clarify</button>}
+                    </div></td>
+                  </tr>;
+                })}</tbody>
+              </PaginatedTable></div>}
+            </div>
+            <div className="modal-footer"><button type="button" className="btn btn-gray" disabled={saving} onClick={() => setAssetGroup(null)}>Close</button></div>
+          </div>
+        </div>
       )}
 
       {detail && (
@@ -605,7 +673,7 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true }) => {
                   <i className="fas fa-undo-alt"></i>
                   <div>
                     <strong>Returned Asset Inspection</strong>
-                    <span>Inspect the asset at its current location and record findings for the custodian?s return decision. Accountability remains active until physical receipt.</span>
+                    <span>Inspect the asset at its current location and record findings for the custodian's return decision. Accountability remains active until physical receipt.</span>
                   </div>
                 </div>
               )}

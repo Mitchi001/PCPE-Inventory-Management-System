@@ -1,0 +1,120 @@
+.enduser-requests-page .enduser-request-stat-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 0;
+  gap: 12px;
+}
+
+.enduser-request-quick-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.enduser-request-quick-filters button {
+  padding: 8px 14px;
+  border: 1px solid #dbe2ea;
+  border-radius: 20px;
+  background: #fff;
+  color: #163354;
+  cursor: pointer;
+}
+
+.enduser-request-quick-filters button[aria-pressed="true"] {
+  background: #392581;
+  color: #fff;
+}
+
+.enduser-requests-page .enduser-overview-stat-card {
+  min-height: 88px;
+  padding: 14px 18px;
+  border-radius: 14px;
+}
+
+.enduser-requests-page .enduser-overview-stat-copy h3 {
+  font-size: 26px;
+  margin: 4px 0 0;
+}
+
+.enduser-requests-filters,
+.enduser-requests-toolbar-buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.enduser-requests-filters {
+  flex: 1 1 480px;
+  min-width: 0;
+}
+
+.enduser-requests-page .enduser-requests-search {
+  flex: 1 1 240px;
+  width: auto;
+  max-width: 360px;
+  min-width: 0;
+}
+
+.enduser-requests-page .enduser-requests-toolbar .btn {
+  width: auto;
+  min-height: 38px;
+  white-space: nowrap;
+}
+
+.enduser-requests-page .enduser-request-summary {
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  background: #fff;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.enduser-requests-page .enduser-request-summary:hover {
+  background: #edf3fb;
+}
+
+.enduser-requests-page .enduser-request-summary:focus-visible {
+  outline: 2px solid #392581;
+  outline-offset: -2px;
+  background: #edf3fb;
+}
+
+.enduser-requests-page .enduser-request-main {
+  overflow-wrap: anywhere;
+}
+
+.enduser-requests-page .enduser-request-main > small {
+  color: #526581;
+  line-height: 1.5;
+}
+
+@media (max-width: 700px) {
+  .enduser-requests-page .enduser-request-stat-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .enduser-requests-filters,
+  .enduser-requests-toolbar-buttons {
+    width: 100%;
+  }
+
+  .enduser-requests-page .enduser-requests-search {
+    max-width: none;
+    flex-basis: 100%;
+  }
+
+  .enduser-requests-filters select {
+    flex: 1 1 160px;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .enduser-requests-page .enduser-request-summary {
+    grid-template-columns: 36px minmax(0, 1fr);
+  }
+
+  .enduser-requests-page .enduser-request-view-details {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

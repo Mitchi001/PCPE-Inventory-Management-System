@@ -116,7 +116,7 @@ const InspectorDashboard = ({ onNavigate, userInfo, isActive = true }) => {
         <div className="panel inventory-panel-table">
           <div className="panel-header-row">
             <h3>Pending Reviews</h3>
-            <button type="button" className="btn-mini" onClick={() => onNavigate?.('conditionVerification')}>
+            <button type="button" className="btn-mini" onClick={() => onNavigate?.('discrepancyValidation')}>
               Condition Queue
             </button>
           </div>

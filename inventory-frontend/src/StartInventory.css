@@ -1,0 +1,29 @@
+.start-inventory-page { display: flex; flex-direction: column; gap: 18px; }
+.start-inventory-page > .panel, .start-inventory-page > .helper-invitations { margin: 0; padding: 22px; }
+.start-inventory-page .inventory-page-header { margin-bottom: 0; }
+.start-inventory-page > .inventory-count-summary { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(280px, 1.4fr); align-items: start; gap: 14px 32px; padding: 18px 22px; }
+.inventory-count-summary > .count-controls, .inventory-count-summary > .count-paused-notice, .inventory-count-summary > .count-dates { grid-column: 1 / -1; }
+.inventory-count-summary > .count-dates { margin: 0; }
+.count-heading, .count-progress-summary, .count-controls, .count-primary-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.count-heading, .count-controls { justify-content: space-between; }
+.count-heading h2 { margin: 0; font-size: 22px; }
+.count-heading p, .count-dates { color: #59677d; font-size: 13px; margin: 4px 0 0; }
+.count-heading > span { flex: 0 0 auto; width: auto; align-self: flex-start; }
+.count-progress-details { min-width: 0; }
+.count-progress-summary { margin: 0 0 6px; }
+.count-progress-summary strong { font-size: 22px; }
+.count-progress-summary strong span { font-size: 14px; font-weight: 500; }
+.remaining-assets-link { border: 0; background: transparent; color: #47318c; text-decoration: underline; cursor: pointer; padding: 8px; font-size: 14px; }
+.count-progress-summary > span { margin-left: auto; color: #59677d; }
+.count-progress-bar { display: block; width: 100%; height: 8px; border: 0; border-radius: 8px; overflow: hidden; background: #e8edf5; accent-color: #47318c; }
+.count-progress-bar::-webkit-progress-bar { background: #e8edf5; }
+.count-progress-bar::-webkit-progress-value { background: #47318c; border-radius: 8px; }
+.count-progress-bar::-moz-progress-bar { background: #47318c; }
+.count-paused-notice { background: #fff8e3; color: #715017; border: 1px solid #f2dfa6; border-radius: 8px; padding: 12px 16px; }
+.count-paused-notice i { margin-right: 8px; }
+.count-completion-control { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
+.count-completion-control small { color: #59677d; font-size: 12px; }
+.start-inventory-page button:disabled, .helper-invitations button:disabled { background: #e8ecf1 !important; color: #637085 !important; border-color: #d7dde6 !important; cursor: not-allowed; box-shadow: none !important; opacity: 1; }
+.start-inventory-page button:focus-visible, .helper-invitations summary:focus-visible { outline: 3px solid #8669c5; outline-offset: 3px; }
+@media (max-width: 900px) { .start-inventory-page > .inventory-count-summary { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
+@media (max-width: 650px) { .count-completion-control { align-items: flex-start; } .count-controls { align-items: flex-start; flex-direction: column; } .count-progress-summary { gap: 8px; } }

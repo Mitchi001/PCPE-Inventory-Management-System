@@ -1,5 +1,6 @@
 import { conditionOptions, matchesAssetCondition, assetConditionLabel } from './assetConditions';
 import PaginatedTable from './PaginatedTable';
+import './AssetDetailsModal.css';
 import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
@@ -1174,7 +1175,7 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
 
       {conditionFilter && <p className="report-subtitle" role="status">
         Showing {conditionOptions.find(([value]) => value === conditionFilter)?.[1].toLowerCase()}-condition assets: <strong>{filteredAssets.length}</strong> matching.
-        {conditionFilter === 'poor' && ' Poor includes Needs Replacement, matching the dashboard.'}
+        {conditionFilter === 'poor' && ' Poor includes Unserviceable, matching the dashboard.'}
         {' '}<button className="btn-reset-light" onClick={() => setConditionFilter('')}>Clear condition filter</button>
       </p>}
       <div className="table-wrapper">
@@ -1883,17 +1884,17 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
 
       {viewAsset && (
         <div className="modal-overlay" onClick={closeViewModal}>
-          <div className="modal-card asset-view-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-card asset-view-modal asset-details-readable" role="dialog" aria-modal="true" aria-labelledby="asset-details-title" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div className="asset-view-title-block">
-                <h3>{getAssetDisplayName(viewAsset)}</h3>
+                <h3 id="asset-details-title">{getAssetDisplayName(viewAsset)}</h3>
                 <div className="asset-view-title-meta">
                   <span>{viewAsset.property_number || '-'}</span>
                   <span className={`badge ${getStatusMeta(viewAsset.status_id).className}`}>{getStatusMeta(viewAsset.status_id).label}</span>
                   <span className={`asset-condition-pill condition-${String(viewAsset.condition_label || 'new').trim().toLowerCase().replace(/\s+/g, '-')}`}>{viewAsset.condition_label || 'New'}</span>
                 </div>
               </div>
-              <button onClick={closeViewModal} className="close-btn">&times;</button>
+              <button type="button" onClick={closeViewModal} className="close-btn" aria-label="Close asset details">&times;</button>
             </div>
             <div className="modal-body">
               <div className="asset-view-layout">
@@ -1966,11 +1967,11 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
                   </div>
                   <div className="asset-view-item">
                     <span className="asset-view-label">Latest Inspection</span>
-                    <strong>{viewAsset.latest_inspection_date || '-'}</strong>
+                    <strong>{viewAsset.latest_inspection_date || 'Not yet inspected'}</strong>
                   </div>
                   <div className="asset-view-item">
                     <span className="asset-view-label">Observed Condition</span>
-                    <strong>{viewAsset.latest_inspection_condition || '-'}</strong>
+                    <strong>{viewAsset.latest_inspection_condition || 'Not recorded'}</strong>
                   </div>
                   <div className="asset-view-item asset-view-item-wide">
                     <span className="asset-view-label">Latest Findings</span>

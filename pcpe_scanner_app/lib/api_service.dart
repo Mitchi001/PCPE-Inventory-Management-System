@@ -205,6 +205,19 @@ class ApiService {
     return jsonDecode(response.body);
   }
 
+  Future<Map<String, dynamic>> previewHelperInvitation(String qrCode) async {
+    final url = await _resolvedBaseUrl();
+    final response = await _client.post(
+      Uri.parse('$url/inventory-sessions'),
+      headers: const {'Content-Type': 'application/json', 'Accept': 'application/json'},
+      body: jsonEncode({'action': 'helper_preview', 'session_qr_code': qrCode}),
+    ).timeout(const Duration(seconds: 30));
+    if (response.statusCode >= 400) {
+      throw ApiException(_errorMessage(response, 'Unable to read invitation'), statusCode: response.statusCode);
+    }
+    return jsonDecode(response.body);
+  }
+
   Future<Map<String, dynamic>> joinHelperSession({
     required String sessionQrCode,
     required String helperName,
@@ -271,6 +284,7 @@ class ApiService {
     String scannedLocation = '',
     String remarks = '',
     String? helperToken,
+    bool foundInAssignedScope = false,
   }) async {
     if (helperToken == null || helperToken.isEmpty) {
       await loadAuth();
@@ -287,6 +301,7 @@ class ApiService {
         'observed_condition_rate_id': conditionRateId,
         'scanned_location': scannedLocation,
         'remarks': remarks,
+        'found_in_assigned_scope': foundInAssignedScope,
         if (helperToken != null && helperToken.isNotEmpty)
           'helper_token': helperToken,
       }),
@@ -579,7 +594,7 @@ class ApiException implements Exception {
   const ApiException(this.message, {this.statusCode});
 
   final int? statusCode;
-  bool get isPermanentScanFailure => [400, 404, 409, 422].contains(statusCode);
+  bool get isPermanentScanFailure => [400, 403, 404, 409, 422].contains(statusCode);
 
   final String message;
 

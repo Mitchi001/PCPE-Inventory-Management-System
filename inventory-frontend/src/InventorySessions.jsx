@@ -1,15 +1,20 @@
+import HelperJoinCodes from './HelperJoinCodes';
+import SessionDetailsModal from './SessionDetailsModal';
+import './InventorySessionsOverview.css';
+import './HelperInvitations.css';
 import PaginatedTable from './PaginatedTable';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
-import { LARAVEL_API_URLS } from './api';
+import { invalidateApiCache, LARAVEL_API_URLS } from './api';
 import { formatDate, InventoryEmptyState, InventoryStatusBadge } from './inventoryPanels/InventoryPanelShared';
 
 const defaultForm = {
   session_name: '',
+  scheduled_start_date: '',
+  scheduled_end_date: '',
   scope_type: 'office',
   scope_department_id: '',
   scope_office_ids: [],
-  assigned_clerk_user_ids: [],
   remarks: '',
 };
 
@@ -60,6 +65,8 @@ const getSessionStatusKey = (session) => {
   const statusId = Number(session?.status_id || 0);
   if (statusId === 13) return 'ongoing';
   if (statusId === 14) return 'completed';
+  if (statusId === 16) return 'paused';
+  if (statusId === 15) return 'cancelled';
   return 'planned';
 };
 
@@ -195,10 +202,12 @@ const SessionClerkDisclosure = ({ session, expanded, onToggle }) => {
   );
 };
 
-export const InventorySessions = () => {
+export const InventorySessions = ({ onNavigate, isActive = true, userInfo }) => {
+  const [createdCodes, setCreatedCodes] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [currentSession, setCurrentSession] = useState(null);
-  const [clerks, setClerks] = useState([]);
+  const [inventoryYear, setInventoryYear] = useState(null);
+  const responsibleClerk = [userInfo?.first_name, userInfo?.last_name].filter(Boolean).join(' ').trim() || userInfo?.full_name || userInfo?.username || 'Current clerk';
   const [departments, setDepartments] = useState([]);
   const [offices, setOffices] = useState([]);
   const [form, setForm] = useState(defaultForm);
@@ -222,8 +231,11 @@ export const InventorySessions = () => {
     () => sessions.find((item) => Number(item.inventory_count_session_id) === Number(selectedSessionId)) || null,
     [selectedSessionId, sessions]
   );
+  const mainInventory = sessions.find(session => session.scope_type === 'all' && Number(session.inventory_year) === Number(inventoryYear))
+    || (currentSession?.scope_type === 'all' && Number(currentSession.inventory_year) === Number(inventoryYear) ? currentSession : null);
+  const helperSessions = useMemo(() => sessions.filter(session => ['office', 'department'].includes(session.scope_type)), [sessions]);
   const sessionSummary = useMemo(() => {
-    const summary = sessions.reduce(
+    const summary = helperSessions.reduce(
       (acc, session) => {
         acc.total += 1;
         acc[getSessionStatusKey(session)] += 1;
@@ -233,17 +245,21 @@ export const InventorySessions = () => {
         acc.pending += Number(session.pending_validation || 0);
         return acc;
       },
-      { total: 0, planned: 0, ongoing: 0, completed: 0, scanned: 0, target: 0, discrepancies: 0, pending: 0 },
+      { total: 0, planned: 0, ongoing: 0, completed: 0, paused: 0, cancelled: 0, scanned: 0, target: 0, discrepancies: 0, pending: 0 },
     );
 
+    // Use the latest all-assets inventory; scope totals overlap.
+    const main = mainInventory;
+    summary.scanned = Number(main?.unique_scanned_assets || 0);
+    summary.target = Number(main?.target_assets || 0);
     summary.completion = summary.target > 0 ? Math.round(Math.min(100, (summary.scanned / summary.target) * 100)) : 0;
     summary.remaining = Math.max(0, summary.target - summary.scanned);
     return summary;
-  }, [sessions]);
+  }, [helperSessions, mainInventory]);
   const filteredSessions = useMemo(() => {
     const query = normalize(searchTerm);
 
-    return sessions.filter((session) => {
+    return helperSessions.filter((session) => {
       const matchesSearch = !query || [
         session.session_name,
         session.scope_label,
@@ -256,7 +272,7 @@ export const InventorySessions = () => {
 
       return matchesSearch && matchesStatus && matchesScope;
     });
-  }, [scopeFilter, searchTerm, sessions, statusFilter]);
+  }, [scopeFilter, searchTerm, helperSessions, statusFilter]);
   const selectedScopeEstimate = useMemo(() => {
     if (form.scope_type === 'department') {
       return Number(selectedDepartment?.asset_count || 0);
@@ -273,7 +289,7 @@ export const InventorySessions = () => {
       });
       setSessions(Array.isArray(res.data?.sessions) ? res.data.sessions : []);
       setCurrentSession(res.data?.current_session || null);
-      setClerks(Array.isArray(res.data?.clerks) ? res.data.clerks : []);
+      setInventoryYear(Number(res.data?.inventory_year) || null);
       setDepartments(Array.isArray(res.data?.scope_options?.departments) ? res.data.scope_options.departments : []);
       setOffices(Array.isArray(res.data?.scope_options?.offices) ? res.data.scope_options.offices : []);
       setError('');
@@ -284,9 +300,6 @@ export const InventorySessions = () => {
     }
   }, []);
 
-  useEffect(() => {
-    fetchSessions();
-  }, [fetchSessions]);
 
   useEffect(() => {
     if (!selectedSessionId) {
@@ -322,19 +335,29 @@ export const InventorySessions = () => {
     return () => window.removeEventListener('keydown', handleEscape);
   }, [showCreateForm, saving]);
 
+  useEffect(() => { if (isActive) fetchSessions(); }, [isActive, fetchSessions]);
+
   const submitAction = async (payload, successMessage) => {
     setSaving(true);
     try {
-      await axios.post(LARAVEL_API_URLS.inventorySessions, payload, { withCredentials: true });
+      const response = await axios.post(LARAVEL_API_URLS.inventorySessions, payload, { withCredentials: true });
+      if (payload.action === 'create') {
+        setCreatedCodes(response.data.helper_invitations || []);
+        setSelectedSessionId(response.data.inventory_count_session_id);
+      }
       setMessage(successMessage);
       setError('');
       setForm(defaultForm);
       setShowCreateForm(false);
+      invalidateApiCache(LARAVEL_API_URLS.inventorySessions);
+      invalidateApiCache(LARAVEL_API_URLS.inventoryCounts);
       await fetchSessions();
+      return true;
     } catch (submitError) {
       const validationErrors = submitError?.response?.data?.errors || {};
       const firstValidationMessage = Object.values(validationErrors)?.[0]?.[0];
       setError(firstValidationMessage || submitError?.response?.data?.message || 'Unable to save inventory session.');
+      return false;
     } finally {
       setSaving(false);
     }
@@ -353,19 +376,15 @@ export const InventorySessions = () => {
       return;
     }
 
-    if (form.assigned_clerk_user_ids.length === 0) {
-      setError('Please assign at least one Clerk Inventory user.');
-      return;
-    }
-
     await submitAction(
       {
         action: 'create',
         session_name: form.session_name,
+        scheduled_start_date: form.scheduled_start_date || null,
+        scheduled_end_date: form.scheduled_end_date || null,
         scope_type: form.scope_type,
         scope_department_id: form.scope_type === 'department' ? Number(form.scope_department_id) : null,
         scope_office_ids: form.scope_type === 'office' ? form.scope_office_ids.map((value) => Number(value)) : [],
-        assigned_clerk_user_ids: form.assigned_clerk_user_ids.map((value) => Number(value)),
         remarks: form.remarks,
       },
       'Inventory session created successfully.',
@@ -377,13 +396,17 @@ export const InventorySessions = () => {
       ? 'Inventory session started.'
       : 'Inventory session closed.';
 
-    await submitAction(
+    const succeeded = await submitAction(
       {
         action,
         session_id: Number(sessionId),
       },
       successMessage,
     );
+    if (succeeded && action === 'start') {
+      setSelectedSessionId(null);
+      onNavigate?.('clerkInventorySessions', { sessionId: Number(sessionId) });
+    }
   };
 
   const handleScopeTypeChange = (scopeType) => {
@@ -411,65 +434,8 @@ export const InventorySessions = () => {
     setError('');
   };
 
-  const toggleClerkSelection = (userId) => {
-    const nextUserId = String(userId);
-
-    setForm((prev) => {
-      const alreadySelected = prev.assigned_clerk_user_ids.includes(nextUserId);
-      return {
-        ...prev,
-        assigned_clerk_user_ids: alreadySelected
-          ? prev.assigned_clerk_user_ids.filter((value) => value !== nextUserId)
-          : [...prev.assigned_clerk_user_ids, nextUserId],
-      };
-    });
-    setError('');
-  };
-
   const handleViewSession = (sessionId) => {
     setSelectedSessionId((prev) => (Number(prev) === Number(sessionId) ? 0 : Number(sessionId)));
-  };
-
-  const handleExportSessions = () => {
-    const rows = filteredSessions.map((session) => ({
-      Session: session.session_name || '',
-      Scope: session.scope_label || '',
-      Status: session.status_label || '',
-      Progress: getProgressLabel(session),
-      Clerks: getSessionClerkNames(session).join('; '),
-      Scanned: Number(session.total_scanned || 0),
-      Discrepancies: Number(session.discrepancy_count || 0),
-      PendingReview: Number(session.pending_validation || 0),
-      Started: formatDate(session.started_at),
-      Ended: formatDate(session.ended_at),
-    }));
-    const headers = Object.keys(rows[0] || {
-      Session: '',
-      Scope: '',
-      Status: '',
-      Progress: '',
-      Clerks: '',
-      Scanned: '',
-      Discrepancies: '',
-      PendingReview: '',
-      Started: '',
-      Ended: '',
-    });
-    const csv = [
-      headers.join(','),
-      ...rows.map((row) =>
-        headers
-          .map((header) => `"${String(row[header] ?? '').replace(/"/g, '""')}"`)
-          .join(','),
-      ),
-    ].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `inventory-sessions-${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
   };
 
   return (
@@ -493,23 +459,28 @@ export const InventorySessions = () => {
         </div>
       )}
 
-      <div className={`inventory-sessions-page ${selectedSession ? 'has-preview' : ''}`}>
+      <div className="inventory-sessions-page">
+        <section className="panel inventory-main-overview" aria-label="Main annual inventory">
+          <div>
+            <small>Main Inventory</small>
+            <h2>{mainInventory?.session_name || (inventoryYear ? `Inventory ${inventoryYear}` : 'Annual Inventory')}</h2>
+            <p>All assets · Manage the annual count in Start Inventory.</p>
+            <InventoryStatusBadge label={mainInventory?.status_label || (loading ? 'Loading' : 'Not started')} />
+          </div>
+          <div className="inventory-main-overview-progress">
+            <strong>{sessionSummary.scanned}/{sessionSummary.target} assets counted ({sessionSummary.completion}%)</strong>
+            <progress value={sessionSummary.scanned} max={Math.max(1, sessionSummary.target)} aria-label="Main inventory progress" />
+            <span>{sessionSummary.remaining} remaining · {Number(mainInventory?.pending_validation || 0)} pending review</span>
+          </div>
+          <button type="button" className="btn btn-blue" onClick={() => onNavigate?.('clerkInventorySessions')}>Open Start Inventory</button>
+        </section>
         <div className="panel inventory-sessions-panel">
           <div className="panel-header-row">
             <div>
-              <h3>Session Overview</h3>
-              <p className="inventory-sessions-caption">Review session status, then open the form only when you need to create a new count session.</p>
+              <h3>Helper Sessions</h3>
+              <p className="inventory-sessions-caption">View planned schedules and progress. Start a helper session to open its card on Start Inventory. The main inventory must be ongoing first.</p>
             </div>
             <div className="inventory-sessions-actions">
-              <button
-                type="button"
-                className="btn-mini"
-                onClick={handleExportSessions}
-                disabled={loading || filteredSessions.length === 0}
-                title="Export visible sessions"
-              >
-                <i className="fas fa-file-export"></i> Export CSV
-              </button>
               <button
                 type="button"
                 className={`btn-mini ${showCreateForm ? '' : 'btn-mini-green'}`}
@@ -526,7 +497,7 @@ export const InventorySessions = () => {
 
           <div className="inventory-sessions-summary-grid">
             <div className="inventory-sessions-summary-card">
-              <span>Total Sessions</span>
+              <span>Total Helper Sessions</span>
               <strong>{sessionSummary.total}</strong>
             </div>
             <div className="inventory-sessions-summary-card">
@@ -541,20 +512,8 @@ export const InventorySessions = () => {
               <span>Completed</span>
               <strong>{sessionSummary.completed}</strong>
             </div>
-            <div className="inventory-sessions-summary-card wide">
-              <span>Counted Assets</span>
-              <strong>{sessionSummary.target > 0 ? `${sessionSummary.scanned}/${sessionSummary.target}` : sessionSummary.scanned}</strong>
-              <div className="inventory-progress-track" aria-label={`${sessionSummary.completion}% counted`}>
-                <span style={{ width: `${sessionSummary.completion}%` }}></span>
-              </div>
-            </div>
           </div>
 
-          <div className="admin-monitor-list inventory-sessions-active">
-            <div className="admin-monitor-item"><span>Current Progress</span><strong>{currentSession ? getProgressLabel(currentSession) : 'No active session'}</strong></div>
-            <div className="admin-monitor-item"><span>Remaining Assets</span><strong>{currentSession ? Number(currentSession.remaining_assets || 0) : sessionSummary.remaining}</strong></div>
-            <div className="admin-monitor-item"><span>Pending Review</span><strong>{currentSession ? Number(currentSession.pending_validation || 0) : sessionSummary.pending}</strong></div>
-          </div>
 
           <div className="inventory-sessions-toolbar">
             <label className="inventory-sessions-search">
@@ -580,6 +539,7 @@ export const InventorySessions = () => {
                 <tr>
                   <th>Session</th>
                   <th>Scope</th>
+                  <th>Schedule</th>
                   <th>Status</th>
                   <th>Progress</th>
                   <th>Clerks</th>
@@ -589,7 +549,7 @@ export const InventorySessions = () => {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan="6" style={{ textAlign: 'center', padding: '20px' }}>Loading sessions...</td>
+                    <td colSpan="7" style={{ textAlign: 'center', padding: '20px' }}>Loading sessions...</td>
                   </tr>
                 ) : filteredSessions.length > 0 ? (
                   filteredSessions.map((session) => (
@@ -608,6 +568,7 @@ export const InventorySessions = () => {
                         <span className="inventory-session-row-meta">{buildStatusDetail(session)}</span>
                       </td>
                       <td>{session.scope_label || '-'}</td>
+                      <td>{session.scheduled_start_date ? <><span>{formatDate(session.scheduled_start_date)}</span><span className="inventory-session-row-meta">to {formatDate(session.scheduled_end_date)}</span></> : 'Not scheduled'}</td>
                       <td><InventoryStatusBadge label={session.status_label || '-'} /></td>
                       <td>
                         <div className="inventory-session-progress-cell">
@@ -620,22 +581,24 @@ export const InventorySessions = () => {
                       <td>{formatClerkPreview(session)}</td>
                       <td>
                         <div className="action-buttons">
-                          {Number(session.status_id) !== 13 && Number(session.status_id) !== 14 && (
+                          {[12, 16].includes(Number(session.status_id)) && (
                             <button
                               type="button"
-                              className="btn-icon btn-edit"
+                              className="btn-icon btn-blue"
                               title="Start session"
+                              aria-label="Start session"
+                              disabled={saving || loading}
                               onClick={() => handleSessionAction('start', session.inventory_count_session_id)}
                             >
-                              <i className="fas fa-play"></i>
-                              <span className="sr-only">Start</span>
+                              <i className="fas fa-play" aria-hidden="true"></i>
                             </button>
                           )}
                           {Number(session.status_id) === 13 && (
                             <button
                               type="button"
                               className="btn-icon btn-delete"
-                              title="Close session"
+                              title={Number(session.remaining_assets || 0) > 0 ? `${session.remaining_assets} assets still need scanning` : 'Complete inventory'}
+                              disabled={saving || loading || session.remaining_assets == null || Number(session.remaining_assets) > 0}
                               onClick={() => handleSessionAction('close', session.inventory_count_session_id)}
                             >
                               <i className="fas fa-stop"></i>
@@ -657,7 +620,7 @@ export const InventorySessions = () => {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="6">
+                    <td colSpan="7">
                       <InventoryEmptyState
                         icon="fas fa-clipboard-list"
                         title={sessions.length > 0 ? 'No sessions match the filters' : 'No sessions yet'}
@@ -672,7 +635,7 @@ export const InventorySessions = () => {
         </div>
 
         {selectedSession ? (
-          <aside className="panel inventory-review-summary-panel inventory-session-preview-panel">
+          <SessionDetailsModal onClose={() => setSelectedSessionId(0)}>
             <div className="inventory-session-preview-head">
               <div>
                 <span className="inventory-preview-eyebrow">Session Details</span>
@@ -763,11 +726,27 @@ export const InventorySessions = () => {
                 <div><dt>Remaining Assets</dt><dd>{Number(selectedSession.remaining_assets || 0)}</dd></div>
                 <div><dt>Pending Review</dt><dd>{Number(selectedSession.pending_validation || 0)}</dd></div>
                 <div><dt>Duplicate Scans</dt><dd>{Number(selectedSession.duplicates || 0)}</dd></div>
-                <div><dt>Start Date</dt><dd>{formatDate(selectedSession.started_at)}</dd></div>
+                <div><dt>Scheduled start</dt><dd>{selectedSession.scheduled_start_date ? formatDate(selectedSession.scheduled_start_date) : 'Not scheduled'}</dd></div>
+                <div><dt>Scheduled end</dt><dd>{selectedSession.scheduled_end_date ? formatDate(selectedSession.scheduled_end_date) : 'Not scheduled'}</dd></div>
+                <div><dt>Actual start</dt><dd>{formatDate(selectedSession.started_at)}</dd></div>
                 <div><dt>End Date</dt><dd>{formatDate(selectedSession.ended_at)}</dd></div>
                 <div><dt>Review Role</dt><dd>Property Custodian</dd></div>
               </dl>
             </div>
+
+            {selectedSession.scope_type !== 'all' && [12, 13, 16].includes(Number(selectedSession.status_id)) && <form key={`${selectedSession.inventory_count_session_id}-${selectedSession.scheduled_start_date}-${selectedSession.scheduled_end_date}`} className="inventory-session-preview-section" onSubmit={async event => {
+              event.preventDefault();
+              const dates = new FormData(event.currentTarget);
+              await submitAction({ action: 'schedule', session_id: selectedSession.inventory_count_session_id, scheduled_start_date: dates.get('scheduled_start_date') || null, scheduled_end_date: dates.get('scheduled_end_date') || null }, 'Session schedule saved.');
+            }}>
+              <h3>Schedule</h3>
+              <label htmlFor="edit-scheduled-start">Planned start</label>
+              <input id="edit-scheduled-start" name="scheduled_start_date" type="date" className="form-control" defaultValue={selectedSession.scheduled_start_date || ''} />
+              <label htmlFor="edit-scheduled-end">Planned end</label>
+              <input id="edit-scheduled-end" name="scheduled_end_date" type="date" className="form-control" defaultValue={selectedSession.scheduled_end_date || ''} />
+              <p>Enter both dates, or clear both to remove the schedule. Actual start and completion dates are recorded separately.</p>
+              <button type="submit" className="btn btn-blue" disabled={saving}>Save Schedule</button>
+            </form>}
 
             <div className="inventory-session-preview-section">
               <h3>Workflow</h3>
@@ -776,11 +755,11 @@ export const InventorySessions = () => {
                   <span></span>
                   <div><strong>Created</strong><small>Session prepared for physical count.</small></div>
                 </div>
-                <div className={`inventory-session-timeline-item ${Number(selectedSession.status_id) >= 13 ? 'is-done' : ''}`}>
+                <div className={`inventory-session-timeline-item ${selectedSession.started_at ? 'is-done' : ''}`}>
                   <span></span>
                   <div><strong>Started</strong><small>{selectedSession.started_at ? formatDate(selectedSession.started_at) : 'Waiting for custodian start.'}</small></div>
                 </div>
-                <div className={`inventory-session-timeline-item ${Number(selectedSession.status_id) >= 14 ? 'is-done' : ''}`}>
+                <div className={`inventory-session-timeline-item ${Number(selectedSession.status_id) === 14 ? 'is-done' : ''}`}>
                   <span></span>
                   <div><strong>Closed</strong><small>{selectedSession.ended_at ? formatDate(selectedSession.ended_at) : 'Close after clerk count and review.'}</small></div>
                 </div>
@@ -789,32 +768,34 @@ export const InventorySessions = () => {
 
             <div className="inventory-session-preview-section inventory-session-preview-remarks">
               <h3>Remarks</h3>
+              <p>Use this session's card in Start Inventory to show its join QR. Helpers inherit the scope above.</p>
               <p>{selectedSession.remarks || 'No session remarks available.'}</p>
             </div>
 
             <div className="inventory-session-preview-actions">
-              {Number(selectedSession.status_id) !== 13 && Number(selectedSession.status_id) !== 14 ? (
+              {[12, 16].includes(Number(selectedSession.status_id)) ? (
                 <button type="button" className="btn btn-green" onClick={() => handleSessionAction('start', selectedSession.inventory_count_session_id)} disabled={saving}>
                   <i className="fas fa-play"></i> Start Session
                 </button>
               ) : null}
               {Number(selectedSession.status_id) === 13 ? (
-                <button type="button" className="btn btn-red" onClick={() => handleSessionAction('close', selectedSession.inventory_count_session_id)} disabled={saving}>
+                <button type="button" className="btn btn-red" onClick={() => handleSessionAction('close', selectedSession.inventory_count_session_id)} disabled={saving || loading || selectedSession.remaining_assets == null || Number(selectedSession.remaining_assets) > 0}>
                   <i className="fas fa-stop"></i> Close Session
                 </button>
               ) : null}
             </div>
-          </aside>
+          </SessionDetailsModal>
         ) : null}
       </div>
 
+      {createdCodes.length > 0 && <div className="modal-overlay"><section className="modal-card" role="dialog" aria-modal="true" aria-label="Helper join QR codes" style={{ padding: 24, maxHeight: '90vh', overflowY: 'auto' }}><h3>Session created - helper join QR codes</h3><p>Save these QR codes before leaving. Share each office code with its helpers. They enter their own names in the scanner app.</p><HelperJoinCodes invitations={createdCodes} /><button type="button" className="btn btn-gray" onClick={() => setCreatedCodes([])}>Done saving codes</button></section></div>}
       {showCreateForm && (
         <div className="modal-overlay" onClick={() => !saving && setShowCreateForm(false)}>
           <div className="modal-card inventory-session-modal-card" onClick={(event) => event.stopPropagation()}>
             <div className="modal-header">
               <div>
                 <h3>Create Session</h3>
-                <p className="inventory-sessions-caption">Set the scope, assign inventory staff, and save the session when everything is ready.</p>
+                <p className="inventory-sessions-caption">Set the helper scope and schedule. You are automatically assigned as the responsible clerk.</p>
               </div>
               <button
                 type="button"
@@ -834,9 +815,19 @@ export const InventorySessions = () => {
                   className="form-control"
                   value={form.session_name}
                   onChange={(event) => setForm((prev) => ({ ...prev, session_name: event.target.value }))}
-                  placeholder="Annual count - Science Office"
+                  placeholder="Science Office inventory"
                   required
                 />
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="session-schedule-start">Scheduled start (optional)</label>
+                <input id="session-schedule-start" type="date" className="form-control" value={form.scheduled_start_date} required={!!form.scheduled_end_date} onChange={event => setForm(prev => ({ ...prev, scheduled_start_date: event.target.value }))} />
+              </div>
+              <div className="form-group">
+                <label htmlFor="session-schedule-end">Scheduled end (optional)</label>
+                <input id="session-schedule-end" type="date" className="form-control" value={form.scheduled_end_date} min={form.scheduled_start_date || undefined} required={!!form.scheduled_start_date} onChange={event => setForm(prev => ({ ...prev, scheduled_end_date: event.target.value }))} />
+                <small>Planned dates only. Start Session begins scanning and records the actual start.</small>
               </div>
 
               <div className="form-group">
@@ -929,35 +920,15 @@ export const InventorySessions = () => {
 
               <div className="inventory-sessions-form-staff">
                 <div className="form-group">
-                  <label>Assigned Clerks</label>
-                  <div className="inventory-clerk-picker">
-                    {clerks.length > 0 ? clerks.map((user) => {
-                      const userId = String(user.user_id);
-                      const checked = form.assigned_clerk_user_ids.includes(userId);
-
-                      return (
-                        <label key={user.user_id} className="inventory-scope-option">
-                          <input
-                            className="inventory-scope-checkbox"
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleClerkSelection(user.user_id)}
-                          />
-                          <span className="inventory-scope-option-text">{user.full_name}</span>
-                        </label>
-                      );
-                    }) : (
-                      <div style={{ color: '#64748b' }}>No Clerk Inventory users are available yet.</div>
-                    )}
-                  </div>
-                  <small style={{ display: 'block', marginTop: '8px', color: '#64748b' }}>
-                    {form.assigned_clerk_user_ids.length > 0
-                      ? `${form.assigned_clerk_user_ids.length} clerk${form.assigned_clerk_user_ids.length === 1 ? '' : 's'} assigned.`
-                      : 'Select one or more clerks who can join and scan this session.'}
+                  <label htmlFor="session-responsible-clerk">Responsible clerk</label>
+                  <input id="session-responsible-clerk" className="form-control" value={responsibleClerk} readOnly aria-describedby="session-responsible-clerk-help" />
+                  <small id="session-responsible-clerk-help" style={{ display: 'block', marginTop: '8px', color: '#64748b' }}>
+                    Assigned automatically to you as the session creator. You can scan all assets through the ongoing main inventory; this scope applies to helpers.
                   </small>
                 </div>
               </div>
 
+              <p className="full-width">Helpers inherit this session's scope. After saving, open Start Inventory and use Show Join QR on this session's card.</p>
               <div className="inventory-session-create-preview">
                 <span>Estimated Assets</span>
                 <strong>{selectedScopeEstimate}</strong>
@@ -981,6 +952,7 @@ export const InventorySessions = () => {
                 />
               </div>
 
+              {error && <p role="alert" className="full-width">{error}</p>}
               <div className="modal-footer full-width inventory-sessions-form-actions">
                 <button type="button" className="btn btn-gray" onClick={() => setShowCreateForm(false)} disabled={saving}>
                   Cancel

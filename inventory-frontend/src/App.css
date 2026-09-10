@@ -184,7 +184,9 @@ body {
   top: calc(100% + 12px);
   right: -72px;
   width: min(480px, calc(100vw - 32px));
-  max-height: 520px;
+  max-height: min(520px, calc(100dvh - 100px));
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   background: #ffffff;
   border: 1px solid #e4e8f0;
@@ -207,6 +209,7 @@ body {
 
 .notification-popover-list {
   max-height: 420px;
+  min-height: 0;
   overflow-y: auto;
 }
 
@@ -215,9 +218,10 @@ body {
   border: none;
   background: #fff;
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
-  gap: 14px;
-  padding: 18px 20px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 16px 20px;
+  border-radius: 0;
+  font: inherit;
   text-align: left;
   border-bottom: 1px solid #edf1f7;
   cursor: pointer;
@@ -229,7 +233,17 @@ body {
 }
 
 .notification-popover-item.unread {
-  background: #fcfdff;
+  background: #f0f4ff;
+}
+
+.notification-popover-item.unread:hover {
+  background: #e7edfc;
+}
+
+.notification-popover-item:focus-visible,
+.notification-popover-footer:focus-visible {
+  outline: 2px solid #392581;
+  outline-offset: -3px;
 }
 
 .notification-popover-icon {
@@ -269,6 +283,7 @@ body {
   flex-direction: column;
   gap: 4px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .notification-popover-copy strong {
@@ -289,7 +304,7 @@ body {
   flex: 0 0 auto;
 }
 
-.notification-popover-copy span {
+.notification-popover-copy > span {
   color: #5f6f86;
   font-size: 14px;
   line-height: 1.45;
@@ -312,6 +327,7 @@ body {
 }
 
 .notification-popover-footer {
+  flex-shrink: 0;
   width: 100%;
   border: none;
   border-top: 1px solid #edf1f7;
@@ -1981,6 +1997,7 @@ body {
   color: #c2410c;
 }
 
+.asset-condition-pill.condition-unserviceable,
 .asset-condition-pill.condition-condemned {
   background: #fee2e2;
   border-color: #fecaca;
@@ -6395,7 +6412,7 @@ textarea.form-control {
 .enduser-overview-stat-grid {
   display: grid;
   gap: 16px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-bottom: 16px;
 }
 
@@ -7042,7 +7059,7 @@ textarea.form-control {
 }
 
 .enduser-request-stat-grid {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .enduser-requests-shell {
@@ -8692,7 +8709,9 @@ textarea.form-control {
   }
 
   .notification-popover {
-    right: -8px;
+    position: fixed;
+    top: 76px;
+    right: 8px;
     width: min(360px, calc(100vw - 16px));
   }
 }
@@ -8814,6 +8833,19 @@ textarea.form-control {
 
 .report-doc-search {
   flex: 1;
+}
+
+.report-doc-filter-panel.report-accountability-panel {
+  align-items: flex-end;
+}
+
+.report-accountability-panel > div {
+  align-self: center;
+}
+
+.report-accountability-panel input.filter-select {
+  box-sizing: border-box;
+  height: 36px;
 }
 
 .report-maintenance-filter-panel {
@@ -14240,7 +14272,7 @@ textarea.form-control {
 }
 
 .inventory-session-modal-card {
-  width: 760px;
+  width: 1100px;
   max-width: 95vw;
 }
 
@@ -14776,6 +14808,26 @@ textarea.form-control {
   align-items: center;
   justify-content: center;
   font-size: 24px;
+  flex-shrink: 0;
+}
+
+.enduser-overview-amount-card {
+  gap: 12px;
+}
+
+.enduser-overview-amount-card .enduser-overview-stat-copy {
+  min-width: 0;
+}
+
+.enduser-overview-amount-card h3 {
+  font-size: 24px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.enduser-overview-table .enduser-overview-amount {
+  text-align: right;
+  white-space: nowrap;
 }
 
 .inventory-empty-icon-button {

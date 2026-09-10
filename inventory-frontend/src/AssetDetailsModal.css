@@ -1,0 +1,137 @@
+.asset-details-readable.modal-card {
+  width: min(1080px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+}
+
+.asset-details-readable .modal-header,
+.asset-details-readable .modal-footer {
+  flex-shrink: 0;
+  padding: 12px 20px;
+}
+
+.asset-details-readable .modal-header h3 {
+  font-size: 22px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.asset-details-readable .asset-view-title-meta > span:first-child {
+  font-size: 14px;
+}
+
+.asset-details-readable .modal-body {
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  padding: 16px 20px;
+}
+
+.asset-details-readable .asset-view-layout {
+  grid-template-columns: minmax(240px, 0.85fr) minmax(0, 1.65fr);
+  gap: 18px;
+}
+
+.asset-details-readable .asset-view-photo-panel {
+  position: static;
+  min-width: 0;
+  padding: 12px;
+  gap: 12px;
+}
+
+.asset-details-readable .asset-view-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: #fff;
+}
+
+.asset-details-readable .asset-view-section-title {
+  padding: 8px 12px;
+  color: #263e5c;
+  background: #edf2f8;
+  font-size: 15px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.asset-details-readable .asset-view-item,
+.asset-details-readable .asset-view-photo-identity > div {
+  padding: 9px 12px;
+}
+
+.asset-details-readable .asset-view-label,
+.asset-details-readable .asset-view-photo-identity span {
+  margin-bottom: 3px;
+  color: #526176;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.asset-details-readable .asset-view-item strong,
+.asset-details-readable .asset-view-photo-identity strong,
+.asset-details-readable .asset-view-component strong,
+.asset-details-readable .asset-view-component span,
+.asset-details-readable .asset-view-component small {
+  color: #1e334d;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.asset-details-readable .asset-view-photo-identity > div:first-child strong {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+  white-space: pre-wrap;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.asset-details-readable .asset-view-image,
+.asset-details-readable .asset-view-image-placeholder {
+  aspect-ratio: 2 / 1;
+}
+
+.asset-details-readable .asset-view-item-wide strong {
+  white-space: pre-wrap;
+}
+
+.asset-details-readable .asset-view-image-placeholder small {
+  color: #526176;
+  font-size: 13px;
+}
+
+.asset-details-readable .asset-view-component {
+  grid-template-columns: 54px minmax(0, 1fr) auto;
+  padding: 14px 16px;
+}
+
+.asset-details-readable .asset-view-component small {
+  grid-column: 2 / -1;
+}
+
+@media (max-width: 760px) {
+  .asset-details-readable .asset-view-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .asset-details-readable .asset-view-layout {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .asset-details-readable .modal-header,
+  .asset-details-readable .modal-body,
+  .asset-details-readable .modal-footer {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .asset-details-readable .asset-view-grid {
+    grid-template-columns: 1fr;
+  }
+}

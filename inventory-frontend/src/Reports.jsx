@@ -1,4 +1,6 @@
 import useSavedReportField from './useSavedReportField';
+import RpcspReport from './RpcspReport.jsx';
+import { RPCSP_ENTITY as REPORT_ENTITY, rpcspAccountability as buildAccountabilityDetails } from './rpcspReport.js';
 import PaginatedTable from './PaginatedTable';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
@@ -195,7 +197,7 @@ const SUMMARY_OLD_ACCOUNT_CODES = {
 const buildRpccppeColGroup = () =>
   `<colgroup>${RPCCPPE_COLUMN_WIDTHS.map((width) => `<col style="width:${width};" />`).join('')}</colgroup>`;
 
-const buildPhysicalCountExcel = ({ rows, meta, title, fundCluster, accountablePerson, certifiedBy, approvedBy, verifiedBy }) => {
+const buildPhysicalCountExcel = ({ rows, meta, title, fundCluster, accountabilityDetails, certifiedBy, approvedBy, verifiedBy }) => {
   const totalValue = rows.reduce((sum, row) => sum + Number(row.unit_value || 0), 0);
   const classification = title || rows[0]?.classification_name || 'PROPERTY, PLANT AND EQUIPMENT';
   const asAt = meta?.as_at ? new Date(meta.as_at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : '-';
@@ -224,7 +226,7 @@ const buildPhysicalCountExcel = ({ rows, meta, title, fundCluster, accountablePe
       <tr><td colspan="10" style="text-align:center;font-weight:bold;">As at the Year Ending ${escapeHtml(asAt)}</td></tr>
       <tr><td colspan="10"></td></tr>
       <tr><td colspan="10"><b>Fund Cluster:</b> ${escapeHtml(fundCluster || 'All Funds')}</td></tr>
-      <tr><td colspan="10">For which ${escapeHtml(accountablePerson || 'the accountable officer')} is accountable, having assumed such accountability.</td></tr>
+      <tr><td colspan="10">${escapeHtml(accountabilityDetails)}</td></tr>
       <tr>
         <th rowspan="2" style="border:1px solid #000;">ARTICLE</th>
         <th rowspan="2" style="border:1px solid #000;">DESCRIPTION</th>
@@ -376,7 +378,7 @@ const buildPhysicalCountSummaryExcel = ({ rows, year, fundCluster, preparedBy, a
   `;
 };
 
-const buildInventoryCountFormExcel = ({ rows, session }) => {
+const buildInventoryCountFormExcel = ({ rows, session, preparedBy, reviewedBy }) => {
   const sessionName = session?.session_name || 'Inventory Session';
   const scope = formatSessionScopePreview(session || {});
   const rowHtml = rows.map((row) => {
@@ -428,7 +430,7 @@ const buildInventoryCountFormExcel = ({ rows, session }) => {
         <td colspan="3" style="border:none;"></td>
         <td colspan="4" style="border:none;">Reviewed by:</td>
       </tr>
-      <tr><td colspan="11" style="border:none;height:44px;"></td></tr>
+      <tr><td colspan="4" style="border:none;text-align:center;height:44px;vertical-align:bottom;">${escapeHtml(preparedBy || '')}</td><td colspan="3" style="border:none;"></td><td colspan="4" style="border:none;text-align:center;vertical-align:bottom;">${escapeHtml(reviewedBy || '')}</td></tr>
       <tr>
         <td colspan="4" style="border:none;text-align:center;border-top:1px solid #000;">Concerned Inventory Committee Member</td>
         <td colspan="3" style="border:none;"></td>
@@ -493,6 +495,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
   const [activeTab, setActiveTab] = useState(isTechnicianReport ? 'maintenance_history' : (isClerkInventoryReport ? 'inventory_count_form' : 'physical_count_ppe'));
 
   const [physicalRows, setPhysicalRows] = useState([]);
+  const [rpcspExportTarget, setRpcspExportTarget] = useState(null);
   const [physicalMeta, setPhysicalMeta] = useState(null);
   const [physicalClassifications, setPhysicalClassifications] = useState([]);
   const [physicalFundSources, setPhysicalFundSources] = useState([]);
@@ -502,6 +505,9 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
   const [physicalYear, setPhysicalYear] = useState(String(new Date().getFullYear()));
   const [ppeSignatories, setPpeSignatories] = useSavedReportField(`ppe-signatories:${userInfo?.user_id || userType}`, { certifiedBy: '', approvedBy: '', verifiedBy: '' });
   const [physicalAccountablePerson, setPhysicalAccountablePerson] = useState('');
+  const [physicalDesignation, setPhysicalDesignation] = useState('Campus Director');
+  const [physicalAssumedOn, setPhysicalAssumedOn] = useState('');
+  const physicalAccountabilityDetails = buildAccountabilityDetails({ accountablePerson: physicalAccountablePerson, designation: physicalDesignation, assumedOn: physicalAssumedOn });
   const [summaryPreparedBy, setSummaryPreparedBy] = useSavedReportField(`summary-prepared:${userInfo?.user_id || userType}`, '');
   const [summaryApprovedBy, setSummaryApprovedBy] = useSavedReportField(`summary-approved:${userInfo?.user_id || userType}`, '');
   const [pdfExporting, setPdfExporting] = useState(false);
@@ -516,6 +522,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
   const [maintenanceDateTo, setMaintenanceDateTo] = useState('');
   const [maintenanceLocation, setMaintenanceLocation] = useState('all');
   const [inventoryCountRows, setInventoryCountRows] = useState([]);
+  const [inventorySignatories, setInventorySignatories] = useSavedReportField(`inventory-count-signatories:${userInfo?.user_id || userType}`, { preparedBy: '', reviewedBy: '' });
   const [inventoryCountLoading, setInventoryCountLoading] = useState(false);
   const [inventoryCountError, setInventoryCountError] = useState('');
   const [inventorySessionFilter, setInventorySessionFilter] = useState(0);
@@ -732,6 +739,19 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
     [physicalSummaryRows],
   );
 
+  const downloadInventoryPdf = async () => {
+    if (pdfExporting || inventoryCountLoading || inventoryCountError || !activeInventorySessionId) return;
+    setPdfExporting(true);
+    setPdfError('');
+    try {
+      const { buildInventoryCountPdf } = await import('./inventoryCountPdf');
+      const pdf = buildInventoryCountPdf({ rows: inventoryCountRows, sessionName: activeInventorySession?.session_name, scope: formatSessionScopePreview(activeInventorySession || {}), ...inventorySignatories });
+      pdf.save(`inventory-count-form-${activeInventorySessionId}.pdf`);
+    } catch {
+      setPdfError('Unable to create the inventory count PDF. Please try again.');
+    } finally { setPdfExporting(false); }
+  };
+
   const downloadPhysicalPdf = async () => {
     if (pdfExporting || physicalLoading || physicalError) return;
     setPdfExporting(true);
@@ -745,7 +765,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
         title: physicalReportTitle,
         asAt: physicalMeta?.as_at ? new Date(physicalMeta.as_at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : '-',
         year, fundCluster: summary ? formatSummaryFund(physicalFundFilter) : physicalFundFilter || 'All Funds',
-        accountablePerson: physicalAccountablePerson, preparedBy: summaryPreparedBy, approvedBy: summary ? summaryApprovedBy : ppeSignatories.approvedBy,
+        accountabilityDetails: physicalAccountabilityDetails, preparedBy: summaryPreparedBy, approvedBy: summary ? summaryApprovedBy : ppeSignatories.approvedBy,
         certifiedBy: ppeSignatories.certifiedBy, verifiedBy: ppeSignatories.verifiedBy,
       });
       pdf.save(`physical-count-${summary ? 'summary' : 'ppe'}-${year}.pdf`);
@@ -763,6 +783,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
           buildInventoryCountFormExcel({
             rows: inventoryCountRows,
             session: activeInventorySession,
+            ...inventorySignatories,
           }),
           `Inventory Count Form ${activeInventorySession?.session_name || ''}`.trim(),
           'landscape',
@@ -786,7 +807,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
             meta: physicalMeta,
             title: physicalReportTitle,
             fundCluster: physicalFundFilter || 'All Funds',
-            accountablePerson: physicalAccountablePerson,
+            accountabilityDetails: physicalAccountabilityDetails,
             ...ppeSignatories,
           }),
           `Physical Count PPE ${physicalYear || new Date().getFullYear()}`,
@@ -838,6 +859,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
         buildInventoryCountFormExcel({
           rows: inventoryCountRows,
           session: activeInventorySession,
+            ...inventorySignatories,
         }),
       );
       return;
@@ -859,7 +881,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
           meta: physicalMeta,
           title: physicalReportTitle,
           fundCluster: physicalFundFilter || 'All Funds',
-          accountablePerson: physicalAccountablePerson,
+          accountabilityDetails: physicalAccountabilityDetails,
             ...ppeSignatories,
         }),
       );
@@ -1033,9 +1055,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
               <button className={`custom-tab ${activeTab === 'inventory_count_form' ? 'active' : ''}`} onClick={() => setActiveTab('inventory_count_form')}>
                 <i className="fas fa-clipboard-list"></i> Inventory Count Form
               </button>
-              <button className={`custom-tab ${activeTab === 'disposal_list' ? 'active' : ''}`} onClick={() => setActiveTab('disposal_list')}>
-                <i className="fas fa-archive"></i> Disposal List
-              </button>
+
             </>
           ) : null}
           {!isClerkInventoryReport ? (
@@ -1046,6 +1066,9 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
               <button className={`custom-tab ${activeTab === 'physical_count_summary' ? 'active' : ''}`} onClick={() => setActiveTab('physical_count_summary')}>
                 <i className="fas fa-file-alt"></i> Physical Count Summary
               </button>
+              <button className={`custom-tab ${activeTab === 'physical_count_rpcsp' ? 'active' : ''}`} onClick={() => setActiveTab('physical_count_rpcsp')}>
+                <i className="fas fa-table"></i> RPCSP (Annex A.8)
+              </button>
               <button className={`custom-tab ${activeTab === 'disposal_list' ? 'active' : ''}`} onClick={() => setActiveTab('disposal_list')}>
                 <i className="fas fa-archive"></i> Disposal List
               </button>
@@ -1053,7 +1076,11 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
           ) : null}
         </div>
 
-        <div className="report-export-wrap">
+        {activeTab === 'physical_count_rpcsp' && <div className="report-export-wrap" ref={setRpcspExportTarget} />}
+        <div className="report-export-wrap" style={activeTab === 'physical_count_rpcsp' ? { display: 'none' } : undefined}>
+          {activeTab === 'inventory_count_form' && <button className="btn btn-blue" disabled={pdfExporting || inventoryCountLoading || Boolean(inventoryCountError) || !activeInventorySessionId} onClick={downloadInventoryPdf}>
+            <i className="fas fa-file-pdf"></i> {pdfExporting ? 'Creating PDF...' : 'Download PDF'}
+          </button>}
           {['physical_count_ppe', 'physical_count_summary'].includes(activeTab) && <button className="btn btn-blue" disabled={pdfExporting || physicalLoading || Boolean(physicalError)} onClick={downloadPhysicalPdf}>
             <i className="fas fa-file-pdf"></i> {pdfExporting ? 'Creating PDF...' : 'Download PDF'}
           </button>}
@@ -1064,6 +1091,8 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
       </div>
 
       {pdfError && <div className="report-error-inline" role="alert">{pdfError}</div>}
+
+      {activeTab === 'physical_count_rpcsp' && <RpcspReport userInfo={userInfo} exportTarget={rpcspExportTarget} />}
 
       {activeTab === 'inventory_count_form' && (
         <>
@@ -1143,11 +1172,13 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
             </p>
             <div className="inventory-count-form-signatures">
               <div>
-                <span>Prepared by:</span>
+                <label htmlFor="inventory-prepared-by">Prepared by:</label>
+                <input id="inventory-prepared-by" className="filter-select" placeholder="Enter prepared by name" maxLength={150} value={inventorySignatories.preparedBy} onChange={e => setInventorySignatories(current => ({ ...current, preparedBy: e.target.value }))} />
                 <strong>Concerned Inventory Committee Member</strong>
               </div>
               <div>
-                <span>Reviewed by:</span>
+                <label htmlFor="inventory-reviewed-by">Reviewed by:</label>
+                <input id="inventory-reviewed-by" className="filter-select" placeholder="Enter reviewed by name" maxLength={150} value={inventorySignatories.reviewedBy} onChange={e => setInventorySignatories(current => ({ ...current, reviewedBy: e.target.value }))} />
                 <strong>Chairman, Committee Member</strong>
               </div>
             </div>
@@ -1191,7 +1222,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
           <div className="panel rpccppe-panel">
             <div className="rpccppe-heading">
               <h3>LIST OF ASSETS FOR DISPOSAL / ARCHIVED DISPOSED ASSETS</h3>
-              <span>Prepared by Clerk Inventory for Property Custodian disposal finalization and records.</span>
+              <span>For Property Custodian disposal finalization and records.</span>
             </div>
             {disposalError ? <div className="report-error-inline">{disposalError}</div> : null}
             <div className="table-wrapper rpccppe-table-wrap">
@@ -1254,15 +1285,13 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
               {physicalFundSources.map((fund) => <option key={fund} value={fund}>{fund}</option>)}
             </select>
             <input className="filter-select report-year-input" type="number" min="2000" max="2100" value={physicalYear} onChange={(e) => setPhysicalYear(e.target.value)} aria-label="Report year" />
-            {activeTab === 'physical_count_ppe' ? (
-              <input className="filter-select report-accountable-input" type="text" placeholder="Accountable person" value={physicalAccountablePerson} onChange={(e) => setPhysicalAccountablePerson(e.target.value)} />
-            ) : (
+            {activeTab === 'physical_count_summary' && (
               <>
                 <input className="filter-select report-accountable-input" type="text" placeholder="Prepared by" value={summaryPreparedBy} onChange={(e) => setSummaryPreparedBy(e.target.value)} />
                 <input className="filter-select report-accountable-input" type="text" placeholder="Approved by" value={summaryApprovedBy} onChange={(e) => setSummaryApprovedBy(e.target.value)} />
               </>
             )}
-            <button className="btn-reset-light" onClick={() => { setPhysicalSearch(''); setPhysicalClassificationFilter(''); setPhysicalFundFilter(''); setPhysicalAccountablePerson(''); setSummaryPreparedBy(''); setSummaryApprovedBy(''); }}>
+            <button className="btn-reset-light" onClick={() => { setPhysicalSearch(''); setPhysicalClassificationFilter(''); setPhysicalFundFilter(''); setPhysicalAccountablePerson(''); setPhysicalDesignation('Campus Director'); setPhysicalAssumedOn(''); setSummaryPreparedBy(''); setSummaryApprovedBy(''); }}>
               <i className="fas fa-sync-alt"></i> Reset
             </button>
           </div>
@@ -1271,6 +1300,17 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
 
       {activeTab === 'physical_count_ppe' && (
         <>
+          <div className="panel report-doc-filter-panel report-accountability-panel" aria-label="PPE accountability">
+            <div style={{ display: 'grid', gap: 6, flex: '1 1 100%' }}><strong>Agency / Entity</strong><span>{REPORT_ENTITY}</span></div>
+            {[
+              ['Accountable person', physicalAccountablePerson, setPhysicalAccountablePerson, 'text'],
+              ['Designation', physicalDesignation, setPhysicalDesignation, 'text'],
+              ['Accountability assumed on', physicalAssumedOn, setPhysicalAssumedOn, 'date'],
+            ].map(([label, value, onChange, type]) => <label key={label} style={{ display: 'grid', gap: 6, flex: '1 1 240px' }}>
+              <strong>{label}</strong>
+              <input className="filter-select" type={type} maxLength={250} value={value} onChange={event => onChange(event.target.value)} />
+            </label>)}
+          </div>
           <div className="panel report-doc-filter-panel" aria-label="Report signatories">
             {[
               ['certifiedBy', 'Certified Correct by', 'Supply Officer / Designate'],
@@ -1290,7 +1330,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
             </div>
             <div className="rpccppe-meta">
               <p><strong>Fund Cluster:</strong> {physicalFundFilter || 'All Funds'}</p>
-              <p>For which {physicalAccountablePerson || 'the accountable officer'} is accountable, having assumed such accountability.</p>
+              <p>{physicalAccountabilityDetails}</p>
             </div>
             {physicalError && <div className="report-error-inline">{physicalError}</div>}
             <div className="table-wrapper rpccppe-table-wrap">

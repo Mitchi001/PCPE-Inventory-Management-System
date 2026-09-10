@@ -616,7 +616,8 @@ class _HelperJoinScreenState extends State<HelperJoinScreen> {
   final ApiService _api = ApiService();
   final MobileScannerController _scannerController = MobileScannerController();
   final TextEditingController _sessionQrController = TextEditingController();
-  final TextEditingController _nameController = TextEditingController();
+
+  final TextEditingController _helperNameController = TextEditingController();
 
   bool _scannerOpen = false;
   bool _joining = false;
@@ -627,7 +628,7 @@ class _HelperJoinScreenState extends State<HelperJoinScreen> {
   void dispose() {
     _scannerController.dispose();
     _sessionQrController.dispose();
-    _nameController.dispose();
+    _helperNameController.dispose();
     super.dispose();
   }
 
@@ -657,7 +658,7 @@ class _HelperJoinScreenState extends State<HelperJoinScreen> {
     setState(() {
       _sessionQrController.text = value;
       _scannerOpen = false;
-      _message = 'Session QR detected. Enter your name to join.';
+      _message = 'Invitation detected. Review your assigned scope to join.';
       _messageDanger = false;
     });
     _scannerController.stop();
@@ -665,19 +666,15 @@ class _HelperJoinScreenState extends State<HelperJoinScreen> {
 
   Future<void> _join() async {
     final sessionQr = _sessionQrController.text.trim();
-    final helperName = _nameController.text.trim();
+    var helperName = _helperNameController.text.trim();
 
+    if (helperName.isEmpty || helperName.length > 120) {
+      setState(() { _message = 'Enter your name (up to 120 characters).'; _messageDanger = true; });
+      return;
+    }
     if (sessionQr.isEmpty) {
       setState(() {
         _message = 'Scan or enter the session QR code first.';
-        _messageDanger = true;
-      });
-      return;
-    }
-
-    if (helperName.isEmpty) {
-      setState(() {
-        _message = 'Please enter your name before joining.';
         _messageDanger = true;
       });
       return;
@@ -690,11 +687,23 @@ class _HelperJoinScreenState extends State<HelperJoinScreen> {
     });
 
     try {
+      final invitation = await _api.previewHelperInvitation(sessionQr);
+      if (invitation['requires_helper_name'] != true) {
+        helperName = invitation['helper_name']?.toString() ?? helperName;
+      }
+      if (!mounted) return;
+      final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+        title: const Text('Join assigned scope'),
+        content: Text('Helper: $helperName\nInventory: ${invitation['session_name']}\nHelper session: ${invitation['scope_session_name'] ?? invitation['session_name']}\nAssigned scope: ${invitation['office_name']}\nAccess expires: ${invitation['expires_at']}\n\n${_intValue(invitation['status_id']) == 13 && (invitation['helper_scope_status_id'] == null || _intValue(invitation['helper_scope_status_id']) == 13) ? 'Counting is ongoing.' : 'You can join now. Scanning is available when both the inventory and your helper session are ongoing.'}'),
+        actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Join'))],
+      ));
+      if (confirmed != true) return;
       final response = await _api.joinHelperSession(
         sessionQrCode: sessionQr,
         helperName: helperName,
         deviceId: await _deviceId(),
       );
+      helperName = response['helper']?['helper_name']?.toString() ?? helperName;
       final token = response['helper_token']?.toString() ?? '';
       final session = Map<String, dynamic>.from(
         response['joined_session'] ?? {},
@@ -705,6 +714,7 @@ class _HelperJoinScreenState extends State<HelperJoinScreen> {
       }
 
       final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('queue_owner_id', 'helper:${response['helper']['inventory_session_helper_id']}');
       await prefs.setString('helper_token', token);
       await prefs.setString('helper_name', helperName);
       await prefs.setInt(
@@ -776,7 +786,7 @@ class _HelperJoinScreenState extends State<HelperJoinScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Scan the session QR',
+                    'Enter your name and scan the scope QR',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
@@ -785,12 +795,20 @@ class _HelperJoinScreenState extends State<HelperJoinScreen> {
                   ),
                   SizedBox(height: 6),
                   Text(
-                    'The clerk starts the physical count and shows this QR code. Your scans will be recorded under your name.',
+                    'Enter your own name, then scan the office QR shared by your clerk. Confirm the inventory and session scope before joining.',
                     style: TextStyle(color: Color(0xFF64748B)),
                   ),
                 ],
               ),
             ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _helperNameController,
+            enabled: !_joining,
+            maxLength: 120,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(labelText: 'Your name', hintText: 'Enter your full name', border: OutlineInputBorder()),
           ),
           const SizedBox(height: 14),
           if (_scannerOpen)
@@ -810,21 +828,12 @@ class _HelperJoinScreenState extends State<HelperJoinScreen> {
           TextField(
             controller: _sessionQrController,
             decoration: const InputDecoration(
-              labelText: 'Session QR Code',
+              labelText: 'Helper invitation QR',
               prefixIcon: Icon(Icons.qr_code_2),
-              helperText: 'Example: PCPE_SESSION:12',
+              helperText: 'Use the scoped invitation issued by your clerk.',
             ),
           ),
           const SizedBox(height: 12),
-          TextField(
-            controller: _nameController,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _joining ? null : _join(),
-            decoration: const InputDecoration(
-              labelText: 'Your Name',
-              prefixIcon: Icon(Icons.badge_outlined),
-            ),
-          ),
           if (_message.isNotEmpty) ...[
             const SizedBox(height: 12),
             _MessageBox(message: _message, danger: _messageDanger),
@@ -842,7 +851,7 @@ class _HelperJoinScreenState extends State<HelperJoinScreen> {
                     ),
                   )
                 : const Icon(Icons.login),
-            label: Text(_joining ? 'Joining...' : 'Start Helping'),
+            label: Text(_joining ? 'Joining...' : 'Review invitation'),
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 14),
             ),
@@ -1230,7 +1239,7 @@ class _InspectorInspectionScreenState extends State<InspectorInspectionScreen> {
         {'condition_rate_id': 2, 'condition_label': 'Good'},
         {'condition_rate_id': 3, 'condition_label': 'Fair'},
         {'condition_rate_id': 4, 'condition_label': 'Poor'},
-        {'condition_rate_id': 5, 'condition_label': 'Needs Replacement'},
+        {'condition_rate_id': 5, 'condition_label': 'Unserviceable'},
       ];
     }
     _conditionId =
@@ -4024,7 +4033,7 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
     {'value': '2', 'label': 'Good'},
     {'value': '3', 'label': 'Fair'},
     {'value': '4', 'label': 'Poor'},
-    {'value': '5', 'label': 'Needs Replacement'},
+    {'value': '5', 'label': 'Unserviceable'},
   ];
 
   int get _sessionId => _intValue(widget.session['inventory_count_session_id']);
@@ -4033,6 +4042,7 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
   @override
   void initState() {
     super.initState();
+    if (_isHelper) _locationController.text = widget.session['helper_office_name']?.toString() ?? '';
     _refreshPendingQueue();
     _syncQueuedScans(silent: true);
   }
@@ -4109,6 +4119,7 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
           scannedLocation: item['scanned_location']?.toString() ?? '',
           remarks: item['remarks']?.toString() ?? '',
           helperToken: item['helper_token']?.toString(),
+          foundInAssignedScope: item['found_in_assigned_scope'] == true,
         );
         synced += 1;
       } on ApiException catch (error) {
@@ -4232,6 +4243,16 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
       return;
     }
 
+    final requiresScopeConfirmation = _preview?['requires_scope_confirmation'] == true;
+    if (requiresScopeConfirmation) {
+      final confirmed = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+        title: const Text('Asset recorded in another office'),
+        content: Text('Was this asset physically found in your assigned office: ${_preview?['helper_office_name']}? Confirm only if you are inspecting it there. This will be recorded as a location discrepancy.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Found in assigned office'))],
+      ));
+      if (confirmed != true) return;
+    }
+    if (!mounted) return;
     final isDuplicate = _intValue(_preview!['is_duplicate']) == 1;
     if (isDuplicate) {
       final proceed = await showDialog<bool>(
@@ -4266,6 +4287,7 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
 
     final offlinePayload = {
       'session_id': _sessionId,
+      'found_in_assigned_scope': requiresScopeConfirmation,
       'qr_code': qrValue,
       'condition_rate_id': _intValue(_conditionId),
       'scanned_location': _locationController.text.trim(),
@@ -4285,6 +4307,7 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
         scannedLocation: _locationController.text.trim(),
         remarks: _remarksController.text.trim(),
         helperToken: widget.helperToken,
+        foundInAssignedScope: requiresScopeConfirmation,
       );
 
       if (!mounted) return;
@@ -4292,7 +4315,7 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
         _lastSavedScan = response;
         _preview = null;
         _qrController.clear();
-        _locationController.clear();
+        _locationController.text = _isHelper ? widget.session['helper_office_name']?.toString() ?? '' : '';
         _remarksController.clear();
         _conditionId = '2';
         _message = response['message']?.toString() ?? 'Scan saved.';
@@ -4325,7 +4348,7 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
         };
         _preview = null;
         _qrController.clear();
-        _locationController.clear();
+        _locationController.text = _isHelper ? widget.session['helper_office_name']?.toString() ?? '' : '';
         _remarksController.clear();
         _conditionId = '2';
         _message = 'No connection. Scan saved offline and will sync later.';
@@ -4453,7 +4476,7 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
                     const SizedBox(height: 8),
                     _ModePill(
                       icon: Icons.badge_outlined,
-                      label: 'Helper: ${widget.helperName ?? 'Helper'}',
+                      label: 'Helper: ${widget.helperName ?? 'Helper'} - ${widget.session['helper_office_name'] ?? 'Assigned office'}',
                     ),
                   ],
                 ],
@@ -4596,6 +4619,7 @@ class _AssetScannerScreenState extends State<AssetScannerScreen> {
             const SizedBox(height: 12),
             TextField(
               controller: _locationController,
+              readOnly: _isHelper,
               decoration: const InputDecoration(
                 labelText: 'Scanned Location',
                 prefixIcon: Icon(Icons.location_on_outlined),

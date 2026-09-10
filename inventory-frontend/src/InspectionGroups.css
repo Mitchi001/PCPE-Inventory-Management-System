@@ -1,0 +1,26 @@
+.inspection-group-modal.modal-card {
+  width: min(1180px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+}
+
+.inspection-group-modal .modal-body {
+  min-height: 0;
+  overflow: auto;
+}
+
+.inspection-group-modal .modal-header,
+.inspection-group-modal .modal-footer {
+  flex-shrink: 0;
+}
+
+.inspection-group-modal .modal-header p {
+  margin: 6px 0 0;
+  color: #526176;
+}
+
+.inspection-group-modal td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

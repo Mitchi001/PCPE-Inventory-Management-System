@@ -957,14 +957,21 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
     if (!canManage) return;
     const isReturnRequest = inferType(log?.maintenance_type) === 'return';
     if (isReturnRequest && !canAcceptReturnRequests) return;
-    if (!window.confirm(isReturnRequest ? 'Decline this return request?' : 'Decline this maintenance request?')) return;
+    const declineReason = window.prompt('Why is this request being declined? Explain what the requester should correct.');
+    if (declineReason === null) return;
+    if (!declineReason.trim()) {
+      setMessageType('error');
+      setMessage('A decline reason is required.');
+      return;
+    }
     try {
       const res = await axios.post(
         API_URL,
         {
           action: isReturnRequest ? 'decline_return_request' : 'update_maintenance_status',
           maintenance_log_id: Number(log.maintenance_log_id),
-          maintenance_status: 'declined'
+          maintenance_status: 'declined',
+          decline_reason: declineReason.trim()
         },
         { withCredentials: true }
       );

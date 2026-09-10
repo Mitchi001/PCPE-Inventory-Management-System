@@ -105,9 +105,9 @@ export const InventorySummaryCards = ({ cards }) => (
             <i className={card.icon}></i>
           </span>
         </div>
-        <div className="custodian-kpi-track">
+        {card.showProgress !== false && <div className="custodian-kpi-track">
           <span className={`custodian-kpi-fill ${card.tone}`} style={{ width: `${Math.min(100, Math.max(20, Number(card.percent || 40)))}%` }}></span>
-        </div>
+        </div>}
       </div>
     ))}
   </div>
@@ -137,6 +137,7 @@ export const InventoryConfirmModal = ({
   onNoteChange,
   notePlaceholder = '',
   noteRequired = false,
+  children,
   onConfirm,
   onClose
 }) => {
@@ -153,6 +154,7 @@ export const InventoryConfirmModal = ({
         </div>
         <div className="modal-body">
           <p className="confirm-modal-message">{message}</p>
+          {children}
           {onNoteChange ? (
             <div className="form-group" style={{ marginTop: '12px' }}>
               <label>

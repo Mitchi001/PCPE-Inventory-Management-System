@@ -1,0 +1,41 @@
+.inventory-role-page .inventory-review-compact {
+  padding: 16px;
+}
+
+.inventory-review-compact .inventory-toolbar-panel {
+  padding: 0;
+  margin: 0 0 12px;
+  gap: 12px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.inventory-review-compact .inventory-toolbar-panel input,
+.inventory-review-compact .inventory-toolbar-panel select,
+.inventory-review-compact .inventory-toolbar-panel .btn {
+  min-height: 38px;
+  height: 38px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.inventory-review-compact .panel-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 0;
+  margin: 0;
+  border-top: 1px solid #e3eaf4;
+}
+
+.inventory-review-compact .panel-header-row h3 { margin: 0; }
+.inventory-review-compact .table-wrapper { margin: 0; }
+.inventory-review-compact .inventory-table-state { padding: 20px 12px; }
+
+@media (max-width: 750px) {
+  .inventory-role-page .inventory-review-compact { padding: 12px; }
+  .inventory-review-compact .inventory-toolbar-panel .btn { min-height: 44px; height: auto; }
+}

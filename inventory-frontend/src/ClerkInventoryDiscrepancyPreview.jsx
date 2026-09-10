@@ -1,4 +1,8 @@
 import PaginatedTable from './PaginatedTable';
+import axios from 'axios';
+import { LARAVEL_API_URLS } from './api';
+import './ClerkInventoryDiscrepancyPreview.css';
+import SessionDetailsModal from './SessionDetailsModal';
 import { useEffect, useMemo, useState } from 'react';
 import {
   formatDateTime,
@@ -56,6 +60,9 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
   const [ownershipFilter, setOwnershipFilter] = useState('team');
   const [selectedSessionId, setSelectedSessionId] = useState(0);
   const [selectedRecord, setSelectedRecord] = useState(null);
+  const [moreFilters, setMoreFilters] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [freshness, setFreshness] = useState(null);
   const { sessions, currentSession, joinedSessionId, joinedSession } = useInventorySessionsData(userInfo, { enabled: isActive });
   const currentStatusId = Number(currentSession?.status_id || 0);
   const joinedStatusId = Number(joinedSession?.status_id || 0);
@@ -67,12 +74,27 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
   const defaultSessionId = Number(activeSession?.inventory_count_session_id || joinedSessionId || 0);
   const activeSessionId = Number(selectedSessionId || defaultSessionId || 0);
   const selectedSession = sessions.find((session) => Number(session.inventory_count_session_id) === activeSessionId) || activeSession;
-  const { records, loading, error } = useInventoryCountRecords({
+  const { records, loading, error, refresh } = useInventoryCountRecords({
     sessionId: activeSessionId,
     view: 'discrepancies',
     enabled: Boolean(activeSessionId) && isActive,
     refreshMs: 15000
   });
+
+  useEffect(() => {
+    if (!isActive || !activeSessionId || loading || error) return undefined;
+    let cancelled = false;
+    axios.get(LARAVEL_API_URLS.inventoryCounts, { withCredentials: true, params: { session_id: activeSessionId, view: 'version' } })
+      .then(response => { if (!cancelled) setFreshness({ sessionId: activeSessionId, scans: Number(response.data?.version?.total_scans || 0), at: new Date() }); })
+      .catch(() => { if (!cancelled) setFreshness(null); });
+    return () => { cancelled = true; };
+  }, [activeSessionId, isActive, records, loading, error]);
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try { await refresh(); } finally { setRefreshing(false); }
+  };
+  const hasFilters = Boolean(search.trim() || issueFilter !== 'all' || statusFilter !== 'all' || locationFilter !== 'all' || scannerFilter !== 'all' || ownershipFilter !== 'team');
+  const chooseIssue = issue => { clearFilters(); setIssueFilter(issue); };
 
   useEffect(() => {
     if (!initialIssueKey) return;
@@ -101,6 +123,7 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
   };
 
   const handleSessionChange = (sessionId) => {
+    setSelectedRecord(null);
     setSelectedSessionId(Number(sessionId || 0));
     clearFilters();
   };
@@ -140,7 +163,7 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
       tone: 'orange',
       percent: summary.total > 0 ? 72 : 20,
       active: issueFilter === 'all',
-      onClick: () => setIssueFilter('all')
+      onClick: () => chooseIssue('all')
     },
     {
       key: 'location',
@@ -151,7 +174,7 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
       tone: 'blue',
       percent: summary.location > 0 ? 62 : 20,
       active: issueFilter === 'location',
-      onClick: () => setIssueFilter('location')
+      onClick: () => chooseIssue('location')
     },
     {
       key: 'condition',
@@ -162,7 +185,7 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
       tone: 'green',
       percent: summary.condition > 0 ? 64 : 20,
       active: issueFilter === 'condition',
-      onClick: () => setIssueFilter('condition')
+      onClick: () => chooseIssue('condition')
     },
     {
       key: 'duplicate',
@@ -173,7 +196,7 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
       tone: 'yellow',
       percent: summary.duplicate > 0 ? 54 : 20,
       active: issueFilter === 'duplicate',
-      onClick: () => setIssueFilter('duplicate')
+      onClick: () => chooseIssue('duplicate')
     },
     {
       key: 'unregistered',
@@ -184,18 +207,18 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
       tone: 'red',
       percent: summary.unregistered > 0 ? 58 : 20,
       active: issueFilter === 'unregistered',
-      onClick: () => setIssueFilter('unregistered')
+      onClick: () => chooseIssue('unregistered')
     },
     {
       key: 'pending',
       title: 'Pending Review',
       value: summary.pending,
-      caption: 'Awaiting custodian action',
+      caption: 'Awaiting Inspector review',
       icon: 'fas fa-hourglass-half',
       tone: 'orange',
       percent: summary.pending > 0 ? 68 : 20,
       active: statusFilter === 'pending',
-      onClick: () => setStatusFilter('pending')
+      onClick: () => { clearFilters(); setStatusFilter('pending'); }
     }
   ];
 
@@ -231,16 +254,17 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
   }, [issueFilter, locationFilter, ownershipFilter, records, scannerFilter, search, statusFilter, userInfo?.user_id]);
 
   return (
-    <div className="app-container inventory-role-page">
+    <div className="app-container inventory-role-page discrepancy-preview-page">
       <InventoryPageHeader
         icon="fas fa-search"
         title="Discrepancy Preview"
         subtitle={selectedSession
           ? `Review discrepancy findings for ${selectedSession.session_name}.`
-          : 'View-only summary for Clerk Inventory before findings move into property custodian review.'}
+          : 'Review inventory findings and follow up on Inspector review.'}
+        actions={<div className="discrepancy-refresh"><small>{!error && freshness?.sessionId === activeSessionId ? `Updated ${formatDateTime(freshness.at)}` : 'Waiting for current data'}</small><button className="btn btn-gray" disabled={loading || refreshing || !activeSessionId} onClick={handleRefresh}>{refreshing ? 'Refreshing...' : 'Refresh'}</button></div>}
       />
 
-      <InventorySummaryCards cards={cards} />
+      <InventorySummaryCards cards={cards.map(card => ({ ...card, showProgress: false, value: loading ? '…' : error ? '—' : card.value, active: card.key === 'pending' ? statusFilter === 'pending' : statusFilter === 'all' && card.active }))} />
 
       <div className="panel inventory-toolbar-panel">
         <div className="search-input-icon inventory-search">
@@ -262,10 +286,6 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
           ))}
         </select>
 
-        <select className="filter-select inventory-filter" value={ownershipFilter} onChange={(event) => setOwnershipFilter(event.target.value)}>
-          <option value="team">Team Scans</option>
-          <option value="mine">My Scans</option>
-        </select>
 
         <select className="filter-select inventory-filter" value={issueFilter} onChange={(event) => setIssueFilter(event.target.value)}>
           <option value="all">All Issues</option>
@@ -277,12 +297,18 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
 
         <select className="filter-select inventory-filter" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
           <option value="all">All Statuses</option>
-          {statusOptions.map((status) => (
+          {uniqueSortedOptions(['pending', ...statusOptions]).map((status) => (
             <option value={normalize(status)} key={status}>{status}</option>
           ))}
         </select>
 
-        <select className="filter-select inventory-filter" value={locationFilter} onChange={(event) => setLocationFilter(event.target.value)} disabled={locationOptions.length === 0}>
+        <button type="button" className="btn btn-gray" aria-expanded={moreFilters} aria-controls="discrepancy-more-filters" onClick={() => setMoreFilters(value => !value)}>More Filters{locationFilter !== 'all' || scannerFilter !== 'all' || ownershipFilter !== 'team' ? ' •' : ''}</button>
+        {hasFilters && <button type="button" className="btn btn-gray" onClick={clearFilters}>Clear Filters</button>}
+        <div id="discrepancy-more-filters" className="discrepancy-more-filters" hidden={!moreFilters}>
+        <select aria-label="Scan ownership" className="filter-select inventory-filter" value={ownershipFilter} onChange={(event) => setOwnershipFilter(event.target.value)}>
+          <option value="team">Team Scans</option><option value="mine">My Scans</option>
+        </select>
+        <select aria-label="Location" className="filter-select inventory-filter" value={locationFilter} onChange={(event) => setLocationFilter(event.target.value)} disabled={locationOptions.length === 0}>
           <option value="all">All Locations</option>
           {locationOptions.map((location) => (
             <option value={location} key={location}>{location}</option>
@@ -296,9 +322,7 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
           ))}
         </select>
 
-        <button type="button" className="btn btn-gray" onClick={clearFilters}>
-          <i className="fas fa-filter-circle-xmark"></i> Clear Filters
-        </button>
+        </div>
       </div>
 
       <div className="panel inventory-panel-table">
@@ -312,10 +336,8 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
             <thead>
               <tr>
                 <th>Issue</th>
-                <th>Asset</th>
-                <th>Property Number</th>
-                <th>Expected</th>
-                <th>Observed</th>
+                <th>Asset / Property Number</th>
+                <th>Expected / Observed</th>
                 <th>Severity</th>
                 <th>Scanned By</th>
                 <th>Scan Date/Time</th>
@@ -326,15 +348,15 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan="10" className="inventory-table-state">Loading discrepancy preview...</td>
+                  <td colSpan="8" className="inventory-table-state">Loading discrepancy preview...</td>
                 </tr>
               ) : error ? (
                 <tr>
-                  <td colSpan="10" className="inventory-table-state">{error}</td>
+                  <td colSpan="8" className="inventory-table-state">{error}</td>
                 </tr>
               ) : !activeSessionId ? (
                 <tr>
-                  <td colSpan="10">
+                  <td colSpan="8">
                     <InventoryEmptyState
                       icon="fas fa-play-circle"
                       title="Start inventory first"
@@ -351,10 +373,8 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
                       <td>
                         <InventoryStatusBadge label={getDiscrepancyType(record)} tone={getIssueTone(issueKey)} />
                       </td>
-                      <td>{record.asset_name || '-'}</td>
-                      <td>{record.property_number || record.qr_code_string || '-'}</td>
-                      <td>{getExpectedValue(record)}</td>
-                      <td>{getObservedValue(record)}</td>
+                      <td><strong>{record.asset_name || '-'}</strong><small>{record.property_number || record.qr_code_string || '-'}</small></td>
+                      <td><div><strong>Expected:</strong> {getExpectedValue(record)}</div><div><strong>Observed:</strong> {getObservedValue(record)}</div></td>
                       <td>
                         <InventoryStatusBadge label={severity.label} tone={severity.tone} />
                       </td>
@@ -376,11 +396,11 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
                 })
               ) : (
                 <tr>
-                  <td colSpan="10">
+                  <td colSpan="8">
                     <InventoryEmptyState
-                      icon="fas fa-check-circle"
-                      title="No discrepancies found"
-                      description="No discrepancy records match the current filters."
+                      icon={records.length > 0 ? 'fas fa-filter' : freshness?.sessionId === activeSessionId && freshness.scans > 0 ? 'fas fa-check-circle' : 'fas fa-qrcode'}
+                      title={records.length > 0 ? 'No findings match these filters' : freshness?.sessionId !== activeSessionId ? 'No discrepancy records available' : freshness.scans === 0 ? 'No scans yet' : 'No discrepancies detected in recorded scans'}
+                      description={records.length > 0 ? 'Clear or adjust the filters to see other findings.' : freshness?.sessionId !== activeSessionId ? 'Refresh to check the current scan activity.' : freshness.scans === 0 ? 'Start scanning to identify discrepancies.' : 'Continue counting the remaining assets. This does not mean the inventory is complete.'}
                     />
                   </td>
                 </tr>
@@ -391,8 +411,8 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
       </div>
 
       {selectedRecord ? (
-        <div className="modal-overlay confirm-overlay" onClick={() => setSelectedRecord(null)}>
-          <div className="modal-card confirm-modal inventory-discrepancy-modal" onClick={(event) => event.stopPropagation()}>
+        <SessionDetailsModal label="Discrepancy details" onClose={() => setSelectedRecord(null)}>
+          <div className="inventory-discrepancy-modal discrepancy-modal-content">
             <div className="modal-header">
               <h3>Discrepancy Details</h3>
               <button type="button" className="close-btn" onClick={() => setSelectedRecord(null)} aria-label="Close discrepancy details">
@@ -426,7 +446,7 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
               <button type="button" className="btn btn-gray" onClick={() => setSelectedRecord(null)}>Close</button>
             </div>
           </div>
-        </div>
+        </SessionDetailsModal>
       ) : null}
     </div>
   );

@@ -1,276 +1,141 @@
-import PaginatedTable from './PaginatedTable';
 import { useMemo, useState } from 'react';
 import axios from 'axios';
+import './InventoryReviewCompact.css';
+import PaginatedTable from './PaginatedTable';
+
+import { formatInspectorDateTime, selectReviewSession, useInspectorSession } from './inspectorUi';
+import { buildInventoryReviewRows } from './inventoryReviewRows';
+import { inventoryReviewPeriods, periodReviewRecords, sessionInventoryYear } from './inventoryReviewPeriods';
 import { invalidateApiCache, LARAVEL_API_URLS } from './api';
-import {
-  formatDateTime,
-  InventoryConfirmModal,
-  InventoryEmptyState,
-  InventoryPageHeader,
-  InventoryStatusBadge,
-  InventoryToast,
-  usePanelToast
-} from './inventoryPanels/InventoryPanelShared';
-import {
-  getDiscrepancyType,
-  getExpectedValue,
-  getObservedValue,
-  useInventoryCountRecords,
-  useInventorySessionsData
-} from './inventoryPanels/inventoryRoleData';
+import { InventoryConfirmModal, InventoryPageHeader, InventoryStatusBadge, InventoryToast, usePanelToast } from './inventoryPanels/InventoryPanelShared';
+import { useInventoryCountRecords } from './inventoryPanels/inventoryRoleData';
 
-const ACTION_CONFIG = {
-  confirmed: {
-    title: 'Verify discrepancy',
-    label: 'Verify Discrepancy',
-    tone: 'btn-blue'
-  },
-  rejected: {
-    title: 'Reject discrepancy',
-    label: 'Reject Discrepancy',
-    tone: 'btn-green'
-  },
-  recheck: {
-    title: 'Mark for recheck',
-    label: 'Mark for Recheck',
-    tone: 'btn-gray'
-  }
-};
-
-const InspectorDiscrepancyValidation = ({ userInfo, isActive = true }) => {
+const InventoryReviewQueue = ({ isActive, sessionData }) => {
   const [search, setSearch] = useState('');
+  const [selectedYear, setSelectedYear] = useState(null);
   const [typeFilter, setTypeFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [pendingAction, setPendingAction] = useState(null);
-  const [actionRemarks, setActionRemarks] = useState('');
+  const [statusFilter, setStatusFilter] = useState(['active', 'completed', 'all', 'pending', 'recheck', 'confirmed', 'rejected'].includes(sessionData.reviewFilter) ? sessionData.reviewFilter : 'active');
+  const [selected, setSelected] = useState(null);
+  const [decision, setDecision] = useState('confirmed');
+  const [remarks, setRemarks] = useState('');
   const [saving, setSaving] = useState(false);
-  const { currentSession, joinedSessionId } = useInventorySessionsData(userInfo, { enabled: isActive });
-  const activeSessionId = joinedSessionId || Number(currentSession?.inventory_count_session_id || 0);
-  const { records, loading, error, refresh } = useInventoryCountRecords({
-    sessionId: activeSessionId,
-    view: 'discrepancies',
-    enabled: Boolean(activeSessionId) && isActive,
-    refreshMs: 12000
+  const { sessions: allSessions, activeSessionId: requestedSessionId, loading: sessionsLoading, error: sessionError, refresh: refreshSessions } = sessionData;
+  const reviewData = useInventoryCountRecords({
+    sessionId: 0, view: 'review', enabled: isActive, refreshMs: 12000
   });
+  const { records, loading: recordsLoading, error: recordsError, refresh } = reviewData;
+  const currentYear = sessionData.inventoryYear || new Date().getFullYear();
+  const periods = inventoryReviewPeriods(allSessions, records, currentYear);
+  const year = periods.includes(selectedYear) ? selectedYear : currentYear;
+  const sessions = useMemo(() => allSessions.filter(session => sessionInventoryYear(session) === year), [allSessions, year]);
+  const activeSessionId = sessions.some(session => Number(session.inventory_count_session_id) === Number(requestedSessionId)) ? requestedSessionId : 0;
+  const loading = sessionsLoading || recordsLoading;
+  const error = sessionError || recordsError;
   const { toast, showToast } = usePanelToast();
-
-  const filteredRecords = useMemo(() => {
-    const query = String(search).trim().toLowerCase();
-
-    return records.filter((record) => {
-      const discrepancyType = getDiscrepancyType(record);
-      const matchesSearch = !query || [
-        record.asset_name,
-        record.property_number,
-        record.scanned_by_name,
-        discrepancyType,
-        record.discrepancy_remarks
-      ].some((value) => String(value || '').toLowerCase().includes(query));
-
-      const matchesType = typeFilter === 'all' || discrepancyType === typeFilter;
-      const matchesStatus = statusFilter === 'all' || String(record.discrepancy_status || 'pending').toLowerCase() === statusFilter.toLowerCase();
-
-      return matchesSearch && matchesType && matchesStatus;
-    });
-  }, [records, search, statusFilter, typeFilter]);
-
+  const rows = useMemo(() => buildInventoryReviewRows(periodReviewRecords(records, sessions, activeSessionId)).map(row => {
+    const session = sessions.find(item => Number(item.inventory_count_session_id) === Number(row.inventory_count_session_id));
+    return { ...row, session_name: row.session_name || session?.session_name || `Session #${row.inventory_count_session_id}`, session_scope: session?.scope_label || row.asset_office_name || 'Office not recorded' };
+  }), [records, sessions, activeSessionId]);
+  const activeCount = rows.filter(row => row.review.needsReview).length;
+  const filtered = rows.filter(row => {
+    const matchesStatus = statusFilter === 'all' || (statusFilter === 'active' ? row.review.needsReview : statusFilter === 'completed' ? ['confirmed', 'rejected'].includes(row.review.status) : row.review.status === statusFilter);
+    const query = search.trim().toLowerCase();
+    return matchesStatus && (typeFilter === 'all' || row.type.includes(typeFilter)) &&
+      (!query || [row.asset_name, row.property_number, row.scanned_by_name, row.review_remarks, row.remarks, row.session_name, row.session_scope].some(value => String(value || '').toLowerCase().includes(query)));
+  });
+  const openReview = row => { setSelected(row); setDecision('confirmed'); setRemarks(''); };
   const runAction = async () => {
-    if (!pendingAction) return;
-    const trimmedRemarks = actionRemarks.trim();
-    if (!trimmedRemarks) {
-      showToast('Remarks are required before submitting validation.', 'error');
+    if (!selected || saving || !remarks.trim()) return;
+    if (!rows.find(row => row.key === selected.key)?.review.needsReview) {
+      setSelected(null);
+      showToast('This finding has already been reviewed. Refresh to see the saved decision.', 'error');
       return;
     }
-
     setSaving(true);
     try {
-      const response = await axios.post(
-        LARAVEL_API_URLS.inventoryCounts,
-        {
-          action: 'validate_discrepancy',
-          inventory_count_id: Number(pendingAction.record.inventory_count_id),
-          status: pendingAction.status,
-          validation_remarks: trimmedRemarks
-        },
-        { withCredentials: true }
-      );
-
+      const response = await axios.post(LARAVEL_API_URLS.inventoryCounts, {
+        action: 'review_finding', inventory_count_id: Number(selected.inventory_count_id), issue_type: selected.issue_type,
+        status: decision, validation_remarks: remarks.trim()
+      }, { withCredentials: true });
       invalidateApiCache(LARAVEL_API_URLS.inventoryCounts);
       invalidateApiCache(LARAVEL_API_URLS.inventorySessions);
-      showToast(response.data?.message || 'Discrepancy status updated.');
-      setPendingAction(null);
-      setActionRemarks('');
-      await refresh();
+      showToast(response.data?.message || 'Inventory finding reviewed.');
+      setSelected(null);
+      await Promise.all([refresh(), refreshSessions()]);
     } catch (requestError) {
-      showToast(requestError?.response?.data?.message || 'Unable to update discrepancy status.', 'error');
-    } finally {
-      setSaving(false);
-    }
+      showToast(requestError.response?.data?.message || 'Unable to save review.', 'error');
+      if (requestError.response?.status === 409) { setSelected(null); await refresh(); }
+    } finally { setSaving(false); }
   };
-
-  return (
-    <div className="app-container inventory-role-page">
-      <InventoryToast toast={toast} />
-
-      <InventoryPageHeader
-        icon="fas fa-check-double"
-        title="Discrepancy Validation"
-        subtitle="Validate discrepancy items from the field team using confirmation modals and color-coded statuses."
-      />
-
-      <div className="panel inventory-toolbar-panel">
-        <div className="search-input-icon inventory-search">
-          <i className="fas fa-search"></i>
-          <input
-            type="text"
-            placeholder="Search asset, property number, or clerk name"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </div>
-
-        <select className="filter-select inventory-filter" value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
-          <option value="all">All Discrepancy Types</option>
-          <option value="Location Mismatch">Location Mismatch</option>
-          <option value="Condition Mismatch">Condition Mismatch</option>
-          <option value="Duplicate Scan">Duplicate Scan</option>
-          <option value="Missing / Unregistered">Missing / Unregistered</option>
-        </select>
-
-        <select className="filter-select inventory-filter" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
-          <option value="all">All Statuses</option>
-          <option value="pending">Pending</option>
-          <option value="confirmed">Verified</option>
-          <option value="rejected">Rejected</option>
-          <option value="recheck">Recheck</option>
-        </select>
-      </div>
-
-      <div className="panel inventory-panel-table">
-        <div className="panel-header-row">
-          <h3>Validation Queue</h3>
-          <InventoryStatusBadge label={activeSessionId ? 'Active Queue' : 'Waiting for Session'} tone={activeSessionId ? 'blue' : 'yellow'} />
-        </div>
-
-        {!activeSessionId && !loading ? (
-          <InventoryEmptyState
-            icon="fas fa-clipboard-check"
-            title="No review session selected"
-            description="An active or joined inventory session is required before discrepancy validation records can load."
-          />
-        ) : (
-          <div className="table-wrapper">
-            <PaginatedTable className="custom-table">
-              <thead>
-                <tr>
-                  <th>Asset Name</th>
-                  <th>Property Number</th>
-                  <th>Discrepancy Type</th>
-                  <th>Expected Value</th>
-                  <th>Observed Value</th>
-                  <th>Scanned By</th>
-                  <th>Date/Time</th>
-                  <th>Validation Remarks</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  <tr>
-                    <td colSpan="9" className="inventory-table-state">Loading discrepancy queue...</td>
-                  </tr>
-                ) : error ? (
-                  <tr>
-                    <td colSpan="9" className="inventory-table-state">{error}</td>
-                  </tr>
-                ) : filteredRecords.length > 0 ? (
-                  filteredRecords.map((record) => {
-                    const discrepancyType = getDiscrepancyType(record);
-
-                    return (
-                      <tr key={record.inventory_count_id}>
-                        <td>{record.asset_name || '-'}</td>
-                        <td>{record.property_number || record.qr_code_string || '-'}</td>
-                        <td>{discrepancyType}</td>
-                        <td>{getExpectedValue(record)}</td>
-                        <td>{getObservedValue(record)}</td>
-                        <td>{record.scanned_by_name || '-'}</td>
-                        <td>{formatDateTime(record.scanned_at)}</td>
-                        <td>{record.discrepancy_remarks || '-'}</td>
-                        <td>
-                          <div className="inventory-action-stack">
-                            <button
-                              type="button"
-                              className="btn-mini"
-                              onClick={() => {
-                                setActionRemarks('');
-                                setPendingAction({ record, status: 'confirmed' });
-                              }}
-                            >
-                              Verify
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-mini btn-mini-green"
-                              onClick={() => {
-                                setActionRemarks('');
-                                setPendingAction({ record, status: 'rejected' });
-                              }}
-                            >
-                              Reject
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-mini btn-mini-amber"
-                              onClick={() => {
-                                setActionRemarks('');
-                                setPendingAction({ record, status: 'recheck' });
-                              }}
-                            >
-                              Recheck
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                ) : (
-                  <tr>
-                    <td colSpan="9" className="inventory-table-state">
-                      No discrepancy records available for the selected filters.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </PaginatedTable>
-          </div>
-        )}
-      </div>
-
-      <InventoryConfirmModal
-        open={Boolean(pendingAction)}
-        title={pendingAction ? ACTION_CONFIG[pendingAction.status]?.title || 'Confirm action' : 'Confirm action'}
-        message={pendingAction
-          ? `Apply "${ACTION_CONFIG[pendingAction.status]?.label}" to ${pendingAction.record.asset_name || 'this asset'}?`
-          : ''}
-        confirmLabel={saving ? 'Saving...' : (pendingAction ? ACTION_CONFIG[pendingAction.status]?.label || 'Confirm' : 'Confirm')}
-        confirmTone={pendingAction ? ACTION_CONFIG[pendingAction.status]?.tone || 'btn-blue' : 'btn-blue'}
-        confirmDisabled={saving || !actionRemarks.trim()}
-        noteLabel="Validation Remarks"
-        noteValue={actionRemarks}
-        onNoteChange={setActionRemarks}
-        notePlaceholder="Explain why this discrepancy is verified, rejected, or needs recheck."
-        noteRequired
-        onConfirm={runAction}
-        onClose={() => {
-          if (!saving) {
-            setPendingAction(null);
-            setActionRemarks('');
-          }
-        }}
-      />
+  return <div className="app-container inventory-role-page">
+    <InventoryToast toast={toast} />
+    <InventoryPageHeader icon="fas fa-clipboard-check" title="Inventory Review" subtitle="Review inventory findings and view completed decisions." />
+    <section className="panel inventory-review-compact">
+    <div className="inventory-toolbar-panel">
+      {periods.length > 1 ? <label>Inventory period<select value={year} disabled={loading || saving} onChange={event => { setSelectedYear(Number(event.target.value)); setStatusFilter('active'); selectReviewSession(0, 'active'); }}>
+        {periods.map(period => <option key={period} value={period}>{period === currentYear ? `Current inventory — ${period}` : `Previous inventory — ${period}`}</option>)}
+      </select></label> : <span>Current inventory — {currentYear}</span>}
     </div>
-  );
+    <div className="inventory-toolbar-panel">
+      <label>Review session<select value={activeSessionId} onChange={event => selectReviewSession(event.target.value, statusFilter)} disabled={sessionsLoading || saving}>
+        <option value="0">All sessions</option>
+        {sessions.map(session => <option key={session.inventory_count_session_id} value={session.inventory_count_session_id}>{session.session_name || `Session #${session.inventory_count_session_id}`}</option>)}
+      </select></label>
+      <label className="inventory-search">Search assets<input type="search" placeholder="Asset, property number, session, or office" value={search} onChange={event => setSearch(event.target.value)} /></label>
+      <label>Issue type<select value={typeFilter} onChange={event => setTypeFilter(event.target.value)}>
+        <option value="all">All issue types</option>{['Condition Mismatch', 'Location Mismatch', 'Duplicate Scan', 'Missing / Unregistered'].map(type => <option key={type}>{type}</option>)}
+      </select></label>
+      <label>Review status<select value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
+        <option value="active">Needs Review</option>
+        <option value="completed">Completed</option>
+        <option value="all">All statuses</option>
+        <option value="pending">Pending</option>
+        <option value="recheck">Recheck requested</option>
+        <option value="confirmed">Verified</option>
+        <option value="rejected">Rejected</option>      </select></label>
+      <button className="btn btn-gray" onClick={() => { setSearch(''); setTypeFilter('all'); setStatusFilter('active'); selectReviewSession(0, 'active'); }}>Clear filters</button>
+      <button className="btn btn-gray" disabled={loading || saving} onClick={() => { refreshSessions(); refresh(); }}>Refresh</button>
+    </div>
+    <div className="inventory-review-results">
+      <div className="panel-header-row"><h3>Inventory findings</h3><span className="inspector-review-complete">{loading ? 'Loading findings...' : `${activeCount} need review · ${rows.filter(row => ["confirmed", "rejected"].includes(row.review.status)).length} completed · ${filtered.length} shown`}</span></div>
+      {error ? <div className="inventory-table-state" role="alert">{error} <button className="btn-mini" onClick={() => { refreshSessions(); refresh(); }}>Retry</button></div> :
+        <div className="table-wrapper"><PaginatedTable className="custom-table" loading={loading} hidePaginationWhenEmpty>
+          <thead><tr><th>Asset</th><th>Session / Office</th><th>Issue</th><th>Recorded value</th><th>Observed value</th><th>Status</th><th>Reviewer / remarks</th><th>Action</th></tr></thead>
+          <tbody>{loading ? <tr><td colSpan="8" className="inventory-table-state">Loading inventory findings...</td></tr> : filtered.length ? filtered.map(row => <tr key={row.key}>
+            <td className="inspector-session-name"><strong>{row.asset_name || 'Unregistered asset'}</strong><small>{row.property_number || row.qr_code_string || '-'}</small></td>
+            <td className="inspector-session-name"><strong>{row.session_name}</strong><small>{row.session_scope}</small></td>
+            <td>{row.type}</td><td>{row.expected || '-'}</td><td className="inspector-observed">{row.observed || '-'}</td>
+            <td><InventoryStatusBadge label={row.review.label} tone={row.review.tone} /></td>
+            <td className="inspector-findings">{row.reviewer?.trim() || (row.review.needsReview ? 'Awaiting review' : 'Reviewer not recorded')}<small>{row.review_remarks || '-'}</small></td>
+            <td><button className="btn-mini" disabled={saving} onClick={() => openReview(row)}>{row.review.needsReview ? 'Review' : 'View decision'}</button></td>
+          </tr>) : <tr><td colSpan="8" className="inventory-table-state">No findings match your filters.</td></tr>}</tbody>
+        </PaginatedTable></div>}
+    </div>
+    </section>
+
+    <InventoryConfirmModal open={Boolean(selected)} title={selected?.review.needsReview ? 'Review inventory finding' : 'Review decision'}
+      message={selected ? `${selected.asset_name || 'Unregistered asset'} - ${selected.property_number || selected.qr_code_string || ''}` : ''}
+      confirmLabel={selected?.review.needsReview ? (saving ? 'Saving...' : decision === 'confirmed' ? selected.issue_type === 'condition' ? 'Approve condition' : 'Verify finding' : decision === 'rejected' ? 'Reject finding' : 'Request recheck') : 'Close'}
+      confirmTone={decision === 'rejected' ? 'btn-red' : decision === 'recheck' ? 'btn-gray' : 'btn-green'}
+      confirmDisabled={saving || (selected?.review.needsReview && !remarks.trim())}
+      noteLabel="Review remarks" noteValue={remarks} onNoteChange={selected?.review.needsReview ? setRemarks : undefined} noteRequired
+      notePlaceholder="Explain your decision based on the inspection findings."
+      onConfirm={selected?.review.needsReview ? runAction : () => setSelected(null)} onClose={() => { if (!saving) setSelected(null); }}>
+      {selected && <div className="inspector-finding-detail">
+        <dl><div><dt>Session</dt><dd>{selected.session_name}</dd></div><div><dt>Office / scope</dt><dd>{selected.session_scope}</dd></div><div><dt>Issue</dt><dd>{selected.type}</dd></div><div><dt>Recorded value</dt><dd>{selected.expected || '-'}</dd></div><div><dt>Observed value</dt><dd>{selected.observed || '-'}</dd></div>
+          <div><dt>Scanned by</dt><dd>{selected.scanned_by_name || '-'}</dd></div><div><dt>Scanned at</dt><dd>{formatInspectorDateTime(selected.scanned_at)}</dd></div><div><dt>Clerk remarks</dt><dd>{selected.remarks || '-'}</dd></div>
+          <div><dt>Review status</dt><dd><InventoryStatusBadge label={selected.review.label} tone={selected.review.tone} /></dd></div>
+          {selected.review_remarks && <div><dt>Previous decision remarks</dt><dd>{selected.review_remarks}</dd></div>}
+        </dl>
+        {selected.review.needsReview && <label>Decision<select value={decision} disabled={saving} onChange={event => setDecision(event.target.value)}>
+          <option value="confirmed">{selected.issue_type === 'condition' ? 'Approve condition finding' : 'Verify finding'}</option><option value="rejected">Reject finding</option><option value="recheck">Request recheck</option>
+        </select></label>}
+      </div>}
+    </InventoryConfirmModal>
+  </div>;
 };
 
-export default InspectorDiscrepancyValidation;
+export default function InventoryReview({ userInfo, isActive = true, initialTab, onNavigate }) {
+  const sessionData = useInspectorSession(userInfo, isActive, { allSessions: true });
+  return <InventoryReviewQueue key={`${sessionData.activeSessionId}:${sessionData.selectionVersion}:${initialTab || 'active'}`} initialTab={initialTab} onNavigate={onNavigate} sessionData={sessionData} isActive={isActive} />;
+}

@@ -10,26 +10,25 @@ export const STAFF_NAV_ITEMS = {
     { page: 'assets', label: 'Assets', icon: 'fas fa-cube' },
     { page: 'propertytags', label: 'Property Tags', icon: 'fas fa-tags' },
     { page: 'issuance', label: 'Issuance', icon: 'fas fa-exchange-alt' },
-    { page: 'maintenanceRequests', label: 'Return Requests', icon: 'fas fa-clipboard-list' },
-    { page: 'disposalVerification', label: 'Asset Disposal', icon: 'fas fa-recycle' },
     { page: 'alerts', label: 'Asset Life Cycle', icon: 'fas fa-exclamation-triangle' },
+    { page: 'maintenanceRequests', label: 'Return Requests', icon: 'fas fa-clipboard-list' },
+    { page: 'disposalVerification', label: 'Unserviceable Property', icon: 'fas fa-recycle' },
     { page: 'reports', label: 'Reports', icon: 'fas fa-file-alt' },
   ],
   'Clerk Inventory': [
     { page: 'dashboard', label: 'Dashboard', icon: 'fas fa-th-large' },
-    { page: 'inventorySessions', label: 'Inventory Sessions', icon: 'fas fa-clipboard-check' },
     {
       page: 'physicalCountGroup',
       label: 'Physical Inventory',
       icon: 'fas fa-qrcode',
       children: [
+        { page: 'inventorySessions', label: 'Inventory Sessions', icon: 'fas fa-clipboard-check' },
         { page: 'clerkInventorySessions', label: 'Start Inventory', icon: 'fas fa-play-circle' },
         { page: 'scannedAssets', label: 'Scanned Assets', icon: 'fas fa-list-check' },
         { page: 'discrepancyPreview', label: 'Discrepancy Preview', icon: 'fas fa-search' }
       ]
     },
     { page: 'reports', label: 'Reports', icon: 'fas fa-file-alt' },
-    { page: 'notifications', label: 'Notifications', icon: 'fas fa-bell' }
   ],
   Technician: [
     { page: 'technicianDashboard', label: 'Dashboard', icon: 'fas fa-th-large' },
@@ -77,17 +76,16 @@ export const STAFF_NAV_ITEMS = {
   ],
   Inspector: [
     { page: 'dashboard', label: 'Dashboard', icon: 'fas fa-th-large' },
-    { page: 'physicalCountReview', label: 'Review Sessions', icon: 'fas fa-clipboard-check' },
-    { page: 'discrepancyValidation', label: 'Discrepancies', icon: 'fas fa-check-double' },
-    { page: 'conditionVerification', label: 'Condition Review', icon: 'fas fa-stethoscope' },
-    { page: 'disposalVerification', label: 'Asset Disposal', icon: 'fas fa-recycle' },
-    { page: 'inspectorAssigned', label: 'Assigned Inspections', icon: 'fas fa-clipboard-list' },
+    { page: 'inspectorAssigned', label: 'My Inspections', icon: 'fas fa-clipboard-list' },
+    { page: 'discrepancyValidation', label: 'Inventory Review', icon: 'fas fa-clipboard-check' },
+    { page: 'disposalVerification', label: 'Unserviceable Property', icon: 'fas fa-recycle' },
     { page: 'inspectorHistory', label: 'Inspection History', icon: 'fas fa-history' },
   ],
   'End User': [
     { page: 'overview', label: 'Dashboard', icon: 'fas fa-th-large' },
     { page: 'assets', label: 'My Assets', icon: 'fas fa-boxes' },
-    { page: 'requests', label: 'Requests & Alerts', icon: 'far fa-bell' },
+    { page: 'requests', label: 'My Requests', icon: 'fas fa-clipboard-list' },
+  { page: 'notifications', label: 'Notifications', icon: 'far fa-bell' },
     { page: 'profile', label: 'Profile & Settings', icon: 'fas fa-cog' }
   ],
   default: [
@@ -101,6 +99,7 @@ const USER_MANAGER_ROLES = new Set(['Admin', ...HEAD_TECHNICIAN_ROLES]);
 const DATA_MANAGEMENT_ROLES = new Set(['Admin']);
 const AUDIT_LOG_ROLES = new Set(['Admin']);
 const HIDDEN_ROLE_PAGES = {
+  'Clerk Inventory': new Set(['notifications']),
   'Property Custodian': new Set(['physicalCountReview', 'discrepancyValidation', 'conditionVerification']),
 };
 
@@ -111,7 +110,7 @@ const itemContainsPage = (item, page) => {
 };
 
 const normalizeDisabledPages = (disabledPages = []) => new Set(
-  Array.isArray(disabledPages) ? disabledPages.map((page) => String(page)) : []
+  Array.isArray(disabledPages) ? disabledPages.flatMap(page => ['physicalCountReview', 'conditionVerification'].includes(String(page)) ? [String(page), 'discrepancyValidation'] : [String(page)]) : []
 );
 
 const filterDisabledItems = (items, disabledSet) => items
@@ -138,6 +137,7 @@ export const canManageSystemSettings = (role) => MANAGER_ROLES.has(role);
 export const canViewAuditLogs = (role) => AUDIT_LOG_ROLES.has(role);
 
 export const canAccessStaffPage = (role, page, disabledPages = []) => {
+  if (['physicalCountReview', 'conditionVerification'].includes(page)) page = 'discrepancyValidation';
   if (normalizeDisabledPages(disabledPages).has(page)) {
     return false;
   }

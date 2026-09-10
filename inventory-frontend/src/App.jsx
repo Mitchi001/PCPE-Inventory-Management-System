@@ -1,4 +1,6 @@
 import PageErrorBoundary from './PageErrorBoundary';
+import { getDeclineDetails } from './requestDecline';
+import { sortNotifications } from './notificationOrder';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import Login from './Login';
@@ -7,6 +9,8 @@ import { addAuthExpiredListener, installUnauthorizedInterceptor, LARAVEL_API_URL
 import { canAccessStaffPage, canManageDataManagement, canManageUsers, canViewAuditLogs, getStaffNavItems } from './access';
 import { buildInventoryNotifications } from './inventoryPanels/inventoryRoleData';
 import './App.css';
+import './InspectorPanel.css';
+import { selectReviewSession } from './inspectorUi';
 
 const Dashboard = lazy(() => import('./Dashboard'));
 const Issuance = lazy(() => import('./Issuance'));
@@ -27,9 +31,7 @@ const ClerkInventorySessions = lazy(() => import('./ClerkInventorySessions'));
 const PhysicalCount = lazy(() => import('./PhysicalCount'));
 const ScannedAssets = lazy(() => import('./ScannedAssets'));
 const DiscrepancyPreview = lazy(() => import('./DiscrepancyPreview'));
-const PhysicalCountReview = lazy(() => import('./PhysicalCountReview'));
 const DiscrepancyValidation = lazy(() => import('./DiscrepancyValidation'));
-const ConditionVerification = lazy(() => import('./ConditionVerification'));
 const DisposalVerification = lazy(() => import('./DisposalVerification'));
 const InventoryRoleNotifications = lazy(() => import('./InventoryRoleNotifications'));
 const InspectorModule = lazy(() => import('./InspectorModule'));
@@ -148,10 +150,12 @@ function App() {
   });
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [notificationLoading, setNotificationLoading] = useState(false);
+  const [notificationRefresh, setNotificationRefresh] = useState(0);
   const [notificationItems, setNotificationItems] = useState([]);
   const [seenNotificationIds, setSeenNotificationIds] = useState([]);
   const [issuanceTabTarget, setIssuanceTabTarget] = useState({ tab: 'issued', key: 0 });
   const [propertyTagTarget, setPropertyTagTarget] = useState({ assetId: '', key: 0 });
+  const [helperSessionTarget, setHelperSessionTarget] = useState({ sessionId: null, key: 0 });
   const [scannedAssetsTarget, setScannedAssetsTarget] = useState({ view: '', key: 0 });
   const [discrepancyPreviewTarget, setDiscrepancyPreviewTarget] = useState({ issue: '', key: 0 });
   const [assetActionTarget, setAssetActionTarget] = useState({ action: '', key: 0 });
@@ -182,12 +186,17 @@ function App() {
   const roleLabel = userInfo.user_type || 'User';
   const notificationStorageKey = userInfo?.user_id ? getNotificationSeenStorageKey(userInfo.user_id) : '';
   const unreadNotificationCount = notificationItems.filter((item) => !seenNotificationIds.includes(item.id)).length;
+  const notificationPreviewItems = sortNotifications(notificationItems, seenNotificationIds).slice(0, 5);
   const currentMaintenanceTab = MAINTENANCE_TAB_BY_PAGE[currentPage] || '';
   const isNavItemActive = (item) => item.page === currentPage || (Array.isArray(item.children) && item.children.some((child) => isNavItemActive(child)));
   const handleNavSelection = (page) => {
+    if (page === 'discrepancyValidation') selectReviewSession(0);
     setCurrentPage(page);
   };
   const handleDashboardNavigate = (page, options = {}) => {
+    if (page === 'clerkInventorySessions') {
+      setHelperSessionTarget({ sessionId: options.sessionId || null, key: Date.now() });
+    }
     if (page === 'issuance' && options.tab) {
       setIssuanceTabTarget({ tab: options.tab, overdue: Boolean(options.overdue), key: Date.now() });
     }
@@ -486,7 +495,7 @@ function App() {
       if (isAdmin) {
         requests.push([LARAVEL_API_URLS.endUsers, { withCredentials: true }]);
       }
-    } else {
+    } else if (userInfo.user_type === 'Property Custodian') {
       requests.push([LARAVEL_API_URLS.dashboard, { withCredentials: true }]);
     }
 
@@ -497,7 +506,7 @@ function App() {
     }, 150);
 
     return () => window.clearTimeout(timer);
-  }, [authenticated, canGenerateInventoryReports, canManageAssets, canManageData, canManageUserRecords, canUseInventoryRoutes, canViewMaintenanceLogs, isAdmin]);
+  }, [authenticated, canGenerateInventoryReports, canManageAssets, canManageData, canManageUserRecords, canUseInventoryRoutes, canViewMaintenanceLogs, isAdmin, userInfo.user_type]);
 
   useEffect(() => {
     if (!authenticated) {
@@ -513,13 +522,13 @@ function App() {
         if (userInfo.user_type === 'End User') {
           const currentUserId = Number(userInfo?.user_id || 0);
           const [alertsResponse, issuanceResponse] = await Promise.all([
-            getCachedApi(LARAVEL_API_URLS.alerts, {
+            axios.get(LARAVEL_API_URLS.alerts, {
               withCredentials: true,
               params: { action: 'maintenance_logs', limit: 200 }
             }),
-            getCachedApi(LARAVEL_API_URLS.issuance, {
+            axios.get(LARAVEL_API_URLS.issuance, {
               withCredentials: true,
-              params: { end_user_id: currentUserId }
+              params: { end_user_id: userInfo?.end_user_id || currentUserId }
             })
           ]);
 
@@ -538,7 +547,7 @@ function App() {
                 scheduled: `${assetLabel} has been scheduled for staff review.`,
                 ongoing: `${assetLabel} is currently being processed by the Head Technician.`,
                 resolved: `${assetLabel} request has been approved or completed.`,
-                declined: `${assetLabel} request was declined.`
+                declined: `${assetLabel} request was declined. ${getDeclineDetails(log.remarks)?.reason || 'Open the request for details and next steps.'}`
               };
 
               return {
@@ -547,7 +556,7 @@ function App() {
                 body: bodyByStatus[status] || `${assetLabel} has a new update.`,
                 date: log.created_at || log.maintenance_date,
                 tone: status === 'declined' ? 'danger' : status === 'resolved' || status === 'ongoing' ? 'info' : 'warning',
-                target: { type: 'endUserRequests' }
+                target: { type: 'endUserRequests', requestId: log.maintenance_log_id }
               };
             });
 
@@ -564,8 +573,7 @@ function App() {
             }));
 
           const nextItems = [...requestNotifications, ...assignmentNotifications]
-            .sort((left, right) => String(safeDate(right.date)).localeCompare(String(safeDate(left.date))))
-            .slice(0, 5);
+            .sort((left, right) => String(safeDate(right.date)).localeCompare(String(safeDate(left.date))));
 
           if (isMounted) {
             setNotificationItems(nextItems);
@@ -724,7 +732,7 @@ function App() {
     return () => {
       isMounted = false;
     };
-  }, [authenticated, canManageAssets, canUseInventoryRoutes, canViewMaintenanceLogs, isClerkInventory, userInfo?.user_id, userInfo?.user_type]);
+  }, [authenticated, canManageAssets, canUseInventoryRoutes, canViewMaintenanceLogs, isClerkInventory, userInfo?.user_id, userInfo?.end_user_id, userInfo?.user_type, notificationRefresh]);
 
   const markNotificationsSeen = (ids = []) => {
     if (!notificationStorageKey || ids.length === 0) return;
@@ -744,7 +752,7 @@ function App() {
 
     setNotificationOpen(false);
     if (target?.type === 'endUserRequests') {
-      endUserDashboardRef.current?.openRequestsTab();
+      endUserDashboardRef.current?.openRequestsTab(target.requestId);
       return;
     }
     if (target?.type === 'endUserAssets') {
@@ -756,7 +764,7 @@ function App() {
       return;
     }
     if (userInfo.user_type === 'End User') {
-      endUserDashboardRef.current?.openRequestsTab();
+      endUserDashboardRef.current?.openNotificationsTab();
       return;
     }
     if (isClerkInventory) {
@@ -846,7 +854,7 @@ function App() {
 
   // Show End User Dashboard for faculty/end users (user_type_id = 3)
   if (userInfo.user_type === 'End User') {
-    const showEndUserRequests = !disabledPages.includes('requests');
+    const showEndUserNotifications = !disabledPages.includes('notifications');
     const showEndUserProfile = !disabledPages.includes('profile');
 
     return (
@@ -863,7 +871,7 @@ function App() {
           </div>
           <div className="header-user-controls">
             <div className="user-profile-actions">
-              {showEndUserRequests && (
+              {showEndUserNotifications && (
                 <div className="notification-popover-wrap" ref={notificationWrapRef}>
                 <button
                   type="button"
@@ -874,7 +882,7 @@ function App() {
                   onClick={toggleNotifications}
                 >
                   <i className="fas fa-bell"></i>
-                  {unreadNotificationCount > 0 && <span className="header-icon-badge">{Math.min(unreadNotificationCount, 9)}</span>}
+                  {unreadNotificationCount > 0 && <span className="header-icon-badge">{unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}</span>}
                 </button>
                 {notificationOpen && (
                   <div className="notification-popover" role="dialog" aria-label="Notifications">
@@ -885,7 +893,7 @@ function App() {
                       {notificationLoading ? (
                         <div className="notification-popover-empty">Loading notifications...</div>
                       ) : notificationItems.length > 0 ? (
-                        notificationItems.map((item) => (
+                        notificationPreviewItems.map((item) => (
                           (() => {
                             const isUnread = !seenNotificationIds.includes(item.id);
                             return (
@@ -895,13 +903,10 @@ function App() {
                             className={`notification-popover-item ${isUnread ? 'unread' : ''}`}
                             onClick={() => openNotificationTarget(item, true)}
                           >
-                            <span className={`notification-popover-icon ${item.tone}`}>
-                              <i className={item.tone === 'warning' || item.tone === 'yellow' ? 'fas fa-clipboard-list' : item.tone === 'danger' ? 'fas fa-exclamation-triangle' : item.tone === 'success' ? 'fas fa-box-open' : 'fas fa-comment-alt'}></i>
-                            </span>
                             <span className="notification-popover-copy">
                               <strong>
                                 {item.title}
-                                {isUnread && <span className="notification-item-unread-dot"></span>}
+                                {isUnread && <span className="notification-item-unread-dot" role="img" aria-label="Unread"></span>}
                               </strong>
                               <span>{item.body}</span>
                               <small>{formatNotificationDate(item.date)}</small>
@@ -946,7 +951,7 @@ function App() {
         {/* END USER DASHBOARD */}
           <div className="main-layout">
           <DeferredPage minHeight="480px">
-            <EndUserDashboard ref={endUserDashboardRef} userInfo={userInfo} onLogout={handleLogout} onProfileUpdate={handleProfileUpdate} />
+            <EndUserDashboard onRefreshNotifications={() => setNotificationRefresh(value => value + 1)} notificationItems={notificationItems} notificationLoading={notificationLoading} seenNotificationIds={seenNotificationIds} onMarkNotificationsRead={markNotificationsSeen} onOpenNotification={item => openNotificationTarget(item, true)} ref={endUserDashboardRef} userInfo={userInfo} onLogout={handleLogout} onProfileUpdate={handleProfileUpdate} />
           </DeferredPage>
         </div>
       </div>
@@ -955,7 +960,7 @@ function App() {
 
   // Show Staff/Admin Dashboard (Property Custodian)
   return (
-    <div className={`app-wrapper ${isMobileViewport ? 'mobile-shell' : ''}`}>
+    <div className={`app-wrapper ${userInfo?.user_type === 'Inspector' ? 'inspector-shell' : ''} ${isMobileViewport ? 'mobile-shell' : ''}`}>
       {/* TOP HEADER */}
       <header className="top-header end-user-header">
         <button
@@ -988,7 +993,7 @@ function App() {
                   onClick={toggleNotifications}
                 >
                   <i className="fas fa-bell"></i>
-                  {unreadNotificationCount > 0 && <span className="header-icon-badge">{Math.min(unreadNotificationCount, 9)}</span>}
+                  {unreadNotificationCount > 0 && <span className="header-icon-badge">{unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}</span>}
                 </button>
                 {notificationOpen && (
                   <div className="notification-popover" role="dialog" aria-label="Notifications">
@@ -999,7 +1004,7 @@ function App() {
                       {notificationLoading ? (
                         <div className="notification-popover-empty">Loading notifications...</div>
                       ) : notificationItems.length > 0 ? (
-                        notificationItems.map((item) => (
+                        notificationPreviewItems.map((item) => (
                           (() => {
                             const isUnread = !seenNotificationIds.includes(item.id);
                             return (
@@ -1009,13 +1014,10 @@ function App() {
                             className={`notification-popover-item ${isUnread ? 'unread' : ''}`}
                             onClick={() => openNotificationTarget(item, true)}
                           >
-                            <span className={`notification-popover-icon ${item.tone}`}>
-                              <i className={item.tone === 'warning' || item.tone === 'yellow' ? 'fas fa-clipboard-list' : item.tone === 'danger' ? 'fas fa-exclamation-triangle' : item.tone === 'success' ? 'fas fa-box-open' : 'fas fa-comment-alt'}></i>
-                            </span>
                             <span className="notification-popover-copy">
                               <strong>
                                 {item.title}
-                                {isUnread && <span className="notification-item-unread-dot"></span>}
+                                {isUnread && <span className="notification-item-unread-dot" role="img" aria-label="Unread"></span>}
                               </strong>
                               <span>{item.body}</span>
                               <small>{formatNotificationDate(item.date)}</small>
@@ -1117,7 +1119,7 @@ function App() {
               ) : (
                 <li key={item.page}>
                   <button
-                    className={currentPage === item.page ? 'active' : ''}
+                    className={(currentPage === item.page || (['physicalCountReview', 'conditionVerification'].includes(currentPage) && item.page === 'discrepancyValidation')) ? 'active' : ''}
                     onClick={() => handleNavSelection(item.page)}
                     title={item.label}
                   >
@@ -1149,7 +1151,7 @@ function App() {
                 {isClerkInventory ? (
                   <ClerkDashboard onNavigate={handleDashboardNavigate} userInfo={userInfo} isActive={currentPage === 'dashboard'} />
                 ) : isInspector ? (
-                  <InspectorModule userInfo={userInfo} mode="dashboard" isActive={currentPage === 'dashboard'} />
+                  <InspectorModule onNavigate={setCurrentPage} userInfo={userInfo} mode="dashboard" isActive={currentPage === 'dashboard'} />
                 ) : (
                   <Dashboard userType={userInfo.user_type} onNavigate={handleDashboardNavigate} />
                 )}
@@ -1190,12 +1192,12 @@ function App() {
           )}
           {visitedPages.has('inventorySessions') && canUseInventoryRoutes && (
             <div style={{ display: currentPage === 'inventorySessions' ? 'block' : 'none' }}>
-              <DeferredPage><InventorySessions /></DeferredPage>
+              <DeferredPage><InventorySessions userInfo={userInfo} onNavigate={handleDashboardNavigate} isActive={currentPage === 'inventorySessions'} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('clerkInventorySessions') && (
             <div style={{ display: currentPage === 'clerkInventorySessions' ? 'block' : 'none' }}>
-              <DeferredPage><ClerkInventorySessions onNavigate={setCurrentPage} userInfo={userInfo} isActive={currentPage === 'clerkInventorySessions'} /></DeferredPage>
+              <DeferredPage><ClerkInventorySessions sessionTarget={helperSessionTarget} onNavigate={handleDashboardNavigate} userInfo={userInfo} isActive={currentPage === 'clerkInventorySessions'} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('physicalCount') && (
@@ -1213,19 +1215,9 @@ function App() {
               <DeferredPage><DiscrepancyPreview userInfo={userInfo} isActive={currentPage === 'discrepancyPreview'} initialIssue={discrepancyPreviewTarget.issue} initialIssueKey={discrepancyPreviewTarget.key} /></DeferredPage>
             </div>
           )}
-          {visitedPages.has('physicalCountReview') && (
-            <div style={{ display: currentPage === 'physicalCountReview' ? 'block' : 'none' }}>
-              <DeferredPage><PhysicalCountReview userInfo={userInfo} isActive={currentPage === 'physicalCountReview'} onNavigate={setCurrentPage} /></DeferredPage>
-            </div>
-          )}
-          {visitedPages.has('discrepancyValidation') && (
-            <div style={{ display: currentPage === 'discrepancyValidation' ? 'block' : 'none' }}>
-              <DeferredPage><DiscrepancyValidation userInfo={userInfo} isActive={currentPage === 'discrepancyValidation'} /></DeferredPage>
-            </div>
-          )}
-          {visitedPages.has('conditionVerification') && (
-            <div style={{ display: currentPage === 'conditionVerification' ? 'block' : 'none' }}>
-              <DeferredPage><ConditionVerification userInfo={userInfo} isActive={currentPage === 'conditionVerification'} /></DeferredPage>
+          {(visitedPages.has('physicalCountReview') || visitedPages.has('discrepancyValidation') || visitedPages.has('conditionVerification')) && (
+            <div style={{ display: ['physicalCountReview', 'discrepancyValidation', 'conditionVerification'].includes(currentPage) ? 'block' : 'none' }}>
+              <DeferredPage><DiscrepancyValidation initialTab={currentPage === 'physicalCountReview' ? 'sessions' : undefined} onNavigate={setCurrentPage} userInfo={userInfo} isActive={['physicalCountReview', 'discrepancyValidation', 'conditionVerification'].includes(currentPage)} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('disposalVerification') && (
@@ -1260,7 +1252,7 @@ function App() {
           )}
           {visitedPages.has('notifications') && (
             <div style={{ display: currentPage === 'notifications' ? 'block' : 'none' }}>
-              <DeferredPage><InventoryRoleNotifications role="clerk" userInfo={userInfo} isActive={currentPage === 'notifications'} /></DeferredPage>
+              <DeferredPage><InventoryRoleNotifications role="clerk" userInfo={userInfo} isActive={currentPage === 'notifications'} seenIds={seenNotificationIds} onMarkRead={markNotificationsSeen} onOpen={item => openNotificationTarget(item, true)} /></DeferredPage>
             </div>
           )}
           {currentPage === 'alerts' && <DeferredPage><Alerts userType={userInfo.user_type} /></DeferredPage>}

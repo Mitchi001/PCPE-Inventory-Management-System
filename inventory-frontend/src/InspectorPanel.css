@@ -1,0 +1,83 @@
+.inspector-shell { --inspector-muted: #526176; }
+.inspector-shell .app-container { padding: 24px; background: #f6f7fb; min-height: calc(100vh - 76px); }
+.inspector-shell :is(.page-header-row, .inventory-role-header) { padding: 20px 24px; margin-bottom: 20px; border: 1px solid #e0e5ee; box-shadow: none; border-radius: 12px; background: #fff; }
+.inspector-shell .inspection-page > .page-header-row { display: block; }
+.inspector-shell :is(.page-title, .dashboard-title) { font-size: 26px; line-height: 1.3; margin: 0; }
+.inspector-shell :is(.dashboard-subtitle, .report-subtitle, .inspector-page-description) { font-size: 14px; color: var(--inspector-muted); margin: 8px 0 0; line-height: 1.5; }
+.inspector-shell .panel { border: 1px solid #e0e5ee; border-radius: 12px; box-shadow: none; padding: 20px; }
+.inspector-shell .panel-header-row { margin-bottom: 16px; flex-wrap: wrap; gap: 16px; }
+.inspector-shell .panel-header-row h3 { font-size: 17px; }
+.inspector-shell :is(.custom-table th, .custom-table td) { font-size: 14px; padding: 14px 16px; line-height: 1.5; }
+.inspector-shell .custom-table th { color: #526176; background: #f3f5f9; font-weight: 600; }
+.inspector-shell .custom-table td { color: #25354b; }
+.inspector-shell .custom-table tbody tr:hover { background: #faf9fe; }
+.inspector-shell .custom-table tr.inspector-selected { background: #f0ebfc; box-shadow: inset 3px 0 #49318c; }
+.inspector-shell .table-wrapper { overflow-x: auto; }
+.inspector-shell :is(.btn-mini, .disposal-action) { min-height: 36px; padding: 8px 12px; font-size: 13px; border-radius: 6px; white-space: nowrap; }
+.inspector-shell .btn-mini-green { background: #15803d; color: white; }
+.inspector-shell :is(.btn-mini-red, .btn-red) { background: #b42318; color: white; }
+.inspector-shell :is(.btn-mini-amber, .btn-amber) { background: #fef3c7; color: #854d0e; }
+.inspector-shell :is(button, input, select, textarea):focus-visible { outline: 3px solid #8063cc; outline-offset: 3px; }
+.inspector-shell button:disabled { cursor: not-allowed; opacity: .6; }
+.inspector-shell :is(.inventory-status-badge, .inspection-status) { font-size: 12px; font-weight: 600; }
+.inspector-shell :is(.inspection-row span, .inspection-history-row span, .inspection-history-row small, .inventory-review-metrics, .inventory-detail-list dt, .table-pagination, .disposal-scope) { font-size: 13px; color: var(--inspector-muted); }
+.inspector-shell .inspection-summary-card { padding: 20px; min-height: 110px; }
+.inspector-shell .inspection-summary-card p { font-size: 14px; color: var(--inspector-muted); }
+.inspector-shell .inspection-summary-card h3 { font-size: 30px; }
+.inspector-shell .inspection-two-col { grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); }
+.inspector-shell .inspection-row { grid-template-columns: minmax(180px, 2fr) repeat(3, minmax(95px, 1fr)) auto auto; padding: 16px; background: #fff; }
+.inspector-shell .inspection-two-col .inspection-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.inspector-shell .inspection-two-col .inspection-row > div:first-child { grid-column: 1 / -1; }
+.inspector-shell .inspector-priority { display: inline-block; padding: 3px 8px; border-radius: 5px; font-size: 13px; background: #edf1f5; }
+.inspector-shell .inspector-priority.high { background: #fff3d6; color: #854d0e; }
+.inspector-shell .inspector-priority.urgent { background: #fee2e2; color: #991b1b; }
+.inspector-shell :is(.inventory-toolbar-panel, .inspector-toolbar, .inspection-filter-row) { display: flex; flex-direction: row; align-items: flex-end; flex-wrap: wrap; gap: 14px; margin-bottom: 18px; }
+.inspector-shell :is(.inspector-toolbar, .inventory-toolbar-panel, .inspection-filter-row) label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #526176; }
+.inspector-shell :is(.inspector-toolbar, .inventory-toolbar-panel, .inspection-filter-row) :is(input, select) { width: 100%; min-height: 42px; border: 1px solid #cbd5e1; background: white; border-radius: 7px; padding: 9px 12px; font: inherit; color: #25354b; box-sizing: border-box; }
+.inspector-shell :is(.inspector-search, .inventory-search) { flex: 1 1 320px; max-width: none; width: auto; }
+.inspector-shell .inventory-search input { width: 100%; }
+.inspector-shell .inventory-toolbar-panel > label { max-width: 100%; min-width: 0; }
+.inspector-shell .inspection-search { flex: 1 1 280px; min-width: 0; }
+.inspector-shell .inventory-filter { min-width: 170px; }
+.inspector-shell .inspector-session-name { min-width: 190px; }
+.inspector-shell :is(.inspector-session-name, .inspector-findings) small { display: block; font-size: 13px; color: var(--inspector-muted); margin-top: 5px; }
+.inspector-shell .inspector-findings { min-width: 220px; max-width: 460px; overflow-wrap: anywhere; white-space: normal; }
+.inspector-shell .inspector-observed { font-weight: 600; background: #fffbeb; }
+.inspector-review-complete { color: #526176; font-size: 13px; }
+.inspector-review-complete small { display: block; margin-top: 4px; }
+.inspector-review-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.inspector-review-tabs button { border: 1px solid #d9d1ec; border-radius: 8px; background: white; color: #49318c; padding: 12px 18px; font: inherit; cursor: pointer; }
+.inspector-review-tabs button[aria-pressed="true"] { background: #49318c; color: white; }
+.inspector-review-tabs span { margin-left: 8px; font-weight: 700; }
+.inspector-finding-detail dl { display: grid; gap: 12px; margin: 20px 0; }
+.inspector-finding-detail dl > div { display: grid; grid-template-columns: 135px minmax(0, 1fr); gap: 12px; }
+.inspector-finding-detail dt { color: #526176; }
+.inspector-finding-detail dd { margin: 0; overflow-wrap: anywhere; }
+.inspector-finding-detail label { display: grid; gap: 8px; }
+.inspector-finding-detail select { padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; }
+.inspector-session-select { padding: 0; border: 0; background: none; color: #352175; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.inspector-session-select:hover { text-decoration: underline; }
+.inspector-session-progress { min-width: 190px; }
+.inspector-progress-counts { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; font-size: 13px; }
+.inspector-progress-counts button { border: 0; background: none; padding: 0; color: #49318c; font: inherit; text-decoration: underline; cursor: pointer; }
+.inspector-review-breakdown { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 16px 0; }
+.inspector-review-breakdown button { display: grid; gap: 6px; padding: 12px 6px; border: 1px solid #d9d1ec; border-radius: 8px; background: #faf8ff; color: #352175; font: inherit; cursor: pointer; }
+.inspector-review-breakdown strong { font-size: 22px; }
+.inspector-review-breakdown span { font-size: 12px; }
+.inspector-shell .inventory-role-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.inspector-shell .inventory-table-state { padding: 40px 20px; color: var(--inspector-muted); font-size: 14px; }
+.inspector-shell .inspector-queue-links { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 20px; }
+@media (max-width: 1200px) {
+  .inspector-shell :is(.inspection-two-col, .inventory-role-grid-wide) { grid-template-columns: minmax(0, 1fr); }
+  .inspector-shell .inspection-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .inspector-shell .inspection-row > div:first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .inspector-shell .app-container { padding: 12px; }
+  .inspector-shell :is(.panel, .page-header-row, .inventory-role-header) { padding: 16px; }
+  .inspector-shell :is(.page-title, .dashboard-title) { font-size: 22px; }
+  .inspector-shell :is(.inventory-role-header, .inventory-toolbar-panel, .inspector-toolbar, .inspection-filter-row) { align-items: stretch; flex-direction: column; }
+  .inspector-shell .inspection-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .inspector-shell .inspection-actions { justify-content: flex-start; }
+  .inspector-shell :is(.inspector-search, .inventory-search, .inspection-search) { flex: 0 1 auto; width: 100%; }
+}

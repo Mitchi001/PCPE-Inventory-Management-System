@@ -1,11 +1,12 @@
 import PaginatedTable from './PaginatedTable';
+import UnserviceableReports from './UnserviceableReports';
+import { formatInspectorDateTime as formatDateTime } from './inspectorUi';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { createPortal } from 'react-dom';
 import './DisposalVerification.css';
 import { LARAVEL_API_URLS, invalidateApiCache } from './api';
 import {
-  formatDateTime,
   InventoryConfirmModal,
   InventoryToast,
   usePanelToast
@@ -208,7 +209,7 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
 
   const tabs = [
     { key: 'pending', label: 'Pending Review', statuses: ['pending', 'inspector_reviewed', ''] },
-    { key: 'approved', label: 'Approved for Disposal', statuses: ['candidate'] },
+    { key: 'approved', label: 'For Disposal', statuses: ['candidate'] },
     { key: 'disposed', label: 'Disposed', statuses: ['disposed'] },
     { key: 'rejected', label: 'Rejected', statuses: ['not_candidate'] },
   ];
@@ -257,7 +258,7 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
       {!detailOnly && <>
       <div className="page-header-row">
         <div>
-          <h2 className="page-title"><i className="fas fa-recycle" aria-hidden="true"></i> Asset Disposal</h2>
+          <h2 className="page-title"><i className="fas fa-recycle" aria-hidden="true"></i> Unserviceable Property</h2>
           <p className="report-subtitle">Review recommendations, complete approved disposals, and access past decisions.</p>
         </div>
         <button className="btn btn-gray" onClick={fetchRecords} disabled={loading}><i className="fas fa-sync-alt" aria-hidden="true" /> {loading ? 'Loading…' : 'Refresh'}</button>
@@ -267,6 +268,7 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
           {entry.label}<span>{records.filter((item) => entry.statuses.includes(item.disposal_verification_status || '')).length}</span>
         </button>)}
       </div>
+      {canDecide && ['approved', 'disposed'].includes(activeTab) && <details key={activeTab} className="unserviceable-report-menu"><summary>Generate Report / Saved Reports — Appendix 74 and Annex A.10</summary><UnserviceableReports stage={activeTab === 'disposed' ? 'disposed' : 'candidate'} /></details>}
       <div className="disposal-toolbar">
         <label className="disposal-search">Search assets<input type="search" placeholder="Name, property number, or reference" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
         <label>Source<select value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)}><option value="">All sources</option><option value="disposal_case">Disposal cases / returns</option><option value="inventory_count">Physical count</option></select></label>
@@ -274,10 +276,10 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
         <label>Updated to<input type="date" value={dateTo} min={dateFrom || undefined} onChange={(event) => setDateTo(event.target.value)} /></label>
         {(search || sourceFilter || dateFrom || dateTo) && <button className="btn btn-gray" onClick={() => { setSearch(''); setSourceFilter(''); setDateFrom(''); setDateTo(''); }}>Clear filters</button>}
       </div>
-      <p className="disposal-scope">Return cases across sessions{activeSessionId ? ` · Physical count: session #${activeSessionId}` : ' · Select an inventory session to include physical-count records'} · Counts reflect records loaded.</p>
+      <p className="disposal-scope">Return cases across sessions{activeSessionId ? ` · Physical count: session #${activeSessionId}` : ' · Select an inventory session to include physical-count records'} · Review records by disposal stage.</p>
       {loadError && <div className="disposal-error" role="alert">{loadError} <button onClick={fetchRecords} disabled={loading}>Retry</button></div>}
       <div className="disposal-table-wrap" aria-busy={loading}>
-        <PaginatedTable className="custom-table disposal-table">
+        <PaginatedTable className="custom-table disposal-table" loading={loading}>
           <thead><tr><th>Asset</th><th>Source</th><th>Status</th><th>Last updated</th><th>Action</th></tr></thead>
           <tbody>
             {filtered.map((item) => <tr key={getRecordKey(item)}>
@@ -291,7 +293,6 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
           </tbody>
         </PaginatedTable>
       </div>
-      <p className="disposal-scope" aria-live="polite">{filtered.length} {filtered.length === 1 ? 'record' : 'records'} shown</p>
       </>}
 
       {detailOnly && !selected && <div className="disposal-detail-overlay" onClick={closeDetails}>

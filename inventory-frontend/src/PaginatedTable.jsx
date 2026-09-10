@@ -3,7 +3,7 @@ import { cloneElement, isValidElement, useEffect, useState } from 'react';
 import TablePagination from './TablePagination.jsx';
 import { flattenTableChildren, isDataRow, pageRange } from './paginationRows.js';
 
-export default function PaginatedTable({ children, ...props }) {
+export default function PaginatedTable({ children, loading = false, hidePaginationWhenEmpty = false, ...props }) {
   const [printing, setPrinting] = useState(false);
   useEffect(() => {
     const before = () => flushSync(() => setPrinting(true));
@@ -30,8 +30,8 @@ export default function PaginatedTable({ children, ...props }) {
   });
   return <>
     <table {...props}>{content}</table>
-    <TablePagination total={dataRows.length} page={current} pages={pages} start={start} end={end} pageSize={paging.size}
+    {(!hidePaginationWhenEmpty || dataRows.length > 0) && <TablePagination loading={loading} total={dataRows.length} page={current} pages={pages} start={start} end={end} pageSize={paging.size}
       onPageChange={page => setPaging({ ...paging, identity, page })}
-      onPageSizeChange={size => setPaging({ identity, page: 1, size })} />
+      onPageSizeChange={size => setPaging({ identity, page: 1, size })} />}
   </>;
 }

@@ -1,0 +1,19 @@
+.inventory-main-overview {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(240px, 1.2fr) auto;
+  align-items: center;
+  gap: 18px;
+  padding: 18px 20px;
+  margin: 0;
+}
+.inventory-main-overview h2 { margin: 4px 0; font-size: 22px; }
+.inventory-main-overview p, .inventory-main-overview small, .inventory-main-overview-progress span { font-size: 13px; color: #59677d; }
+.inventory-main-overview p { margin: 4px 0 8px; }
+.inventory-main-overview-progress { display: grid; gap: 8px; }
+.inventory-main-overview progress { width: 100%; height: 8px; accent-color: #47318c; }
+.inventory-sessions-panel .inventory-sessions-summary-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 900px) {
+  .inventory-main-overview { grid-template-columns: minmax(0, 1fr); }
+  .inventory-main-overview > button { justify-self: start; }
+  .inventory-sessions-panel .inventory-sessions-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

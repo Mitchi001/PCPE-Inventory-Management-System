@@ -1,3 +1,5 @@
+import SessionScansTable from './SessionScansTable';
+import './ClerkInventoryScannedAssets.css';
 import PaginatedTable from './PaginatedTable';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
@@ -18,11 +20,6 @@ import {
 } from './inventoryPanels/inventoryRoleData';
 import { LARAVEL_API_URLS } from './api';
 
-const sessionQrValue = (sessionId) => `PCPE_SESSION:${sessionId}`;
-
-const sessionQrImageUrl = (sessionId, size = 180) =>
-  `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(sessionQrValue(sessionId))}`;
-
 const viewableSessionStatusIds = new Set([13, 16]);
 
 const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, initialView = '', initialViewKey = 0 }) => {
@@ -32,7 +29,7 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
   const [statusFilter, setStatusFilter] = useState('all');
   const [locationFilter, setLocationFilter] = useState('all');
   const [workView, setWorkView] = useState('scanLog');
-  const [showHelperQr, setShowHelperQr] = useState(false);
+  const [scanTab, setScanTab] = useState('all');
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const [targetAssets, setTargetAssets] = useState([]);
@@ -42,7 +39,7 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
   const [targetRefreshKey, setTargetRefreshKey] = useState(0);
   const scanVersionRef = useRef('');
   const tableWrapperRef = useRef(null);
-  const { currentSession, joinedSessionId, joinedSession } = useInventorySessionsData(userInfo, { enabled: isActive });
+  const { currentSession, joinedSession, sessions, inventoryYear } = useInventorySessionsData(userInfo, { enabled: isActive });
   const currentStatusId = Number(currentSession?.status_id || 0);
   const joinedStatusId = Number(joinedSession?.status_id || 0);
   const activeSession = viewableSessionStatusIds.has(currentStatusId)
@@ -57,18 +54,20 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
     enabled: Boolean(activeSessionId) && isActive,
     refreshMs: 0
   });
-  const countIsStarted = Number(activeSession?.status_id || 0) === 13;
-  const helperQrCode = activeSessionId ? sessionQrValue(activeSessionId) : '';
 
   useEffect(() => {
     if (!initialViewKey) return;
-    if (initialView === 'toScan') {
+    if (initialView === 'toScan' || initialView === 'missing') {
+      setScanTab('all');
       setWorkView('toScan');
       setStatusFilter('all');
-      setConditionFilter('all');
+      setConditionFilter(initialView === 'missing' ? 'mismatch' : 'all');
+      setLocationFilter('all');
+      if (initialView === 'missing') setSearch('');
       return;
     }
     if (initialView === 'scanLog') {
+      setScanTab('all');
       setWorkView('scanLog');
     }
   }, [initialView, initialViewKey]);
@@ -250,36 +249,10 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
       .sort((left, right) => right.count - left.count);
   }, [ownershipRecords]);
 
-  const locationOptions = useMemo(() => {
-    const sourceItems = workView === 'scanLog' ? ownershipRecords : targetAssets;
-    const locations = new Set();
-
-    sourceItems.forEach((item) => {
-      const location = String(
-        workView === 'scanLog'
-          ? item.scanned_location_name || item.expected_location_name || ''
-          : item.expected_location_name || ''
-      ).trim();
-
-      if (location && location !== '-') {
-        locations.add(location);
-      }
-    });
-
-    return [...locations].sort((left, right) => left.localeCompare(right));
-  }, [ownershipRecords, targetAssets, workView]);
-
-  useEffect(() => {
-    if (locationFilter !== 'all' && !locationOptions.includes(locationFilter)) {
-      setLocationFilter('all');
-    }
-  }, [locationFilter, locationOptions]);
-
   const filteredRecords = useMemo(() => {
     const query = String(search).trim().toLowerCase();
 
     return ownershipRecords.filter((record) => {
-      const recordLocation = String(record.scanned_location_name || record.expected_location_name || '').trim();
       const matchesSearch = !query || [
         record.asset_name,
         record.property_number,
@@ -312,17 +285,19 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
         : conditionFilter === 'mismatch'
           ? scanStatus.includes('mismatch') || Number(record.is_duplicate || 0) === 1 || record.asset_id === null || scanStatus.includes('unregistered')
         : conditionLabel === conditionFilter;
-      const matchesLocation = locationFilter === 'all' || recordLocation === locationFilter;
-
-      return matchesSearch && matchesStatus && matchesCondition && matchesLocation;
+      return matchesSearch && matchesStatus && matchesCondition;
     });
-  }, [conditionFilter, locationFilter, ownershipRecords, search, statusFilter]);
+  }, [conditionFilter, ownershipRecords, search, statusFilter]);
+
+  const targetLocationOptions = useMemo(() => [...new Set(targetAssets
+    .map(asset => String(asset.expected_location_name || '').trim())
+    .filter(location => location && location !== '-'))].sort((a, b) => a.localeCompare(b)), [targetAssets]);
+  const targetLocationFilter = targetLocationOptions.includes(locationFilter) ? locationFilter : 'all';
 
   const filteredTargetAssets = useMemo(() => {
     const query = String(search).trim().toLowerCase();
 
     return targetAssets.filter((asset) => {
-      const assetLocation = String(asset.expected_location_name || '').trim();
       const matchesSearch = !query || [
         asset.asset_name,
         asset.property_number,
@@ -339,11 +314,11 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
         : statusFilter === 'matched'
           ? scanCount > 0
           : true;
-      const matchesLocation = locationFilter === 'all' || assetLocation === locationFilter;
-
+      const matchesLocation = targetLocationFilter === 'all'
+        || String(asset.expected_location_name || '').trim() === targetLocationFilter;
       return matchesSearch && matchesStatus && matchesLocation;
     });
-  }, [conditionFilter, locationFilter, search, statusFilter, targetAssets]);
+  }, [conditionFilter, search, statusFilter, targetAssets, targetLocationFilter]);
 
   const reviewCount = scanSummary.needsReview;
 
@@ -382,7 +357,7 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
   };
 
   return (
-    <div className="app-container inventory-role-page">
+    <div className="app-container inventory-role-page clerk-scanned-assets-page">
       <InventoryPageHeader
         icon="fas fa-list-check"
         title="Scanned Assets"
@@ -410,28 +385,49 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
         ))}
       </div>
 
-      <div className="panel inventory-review-strip">
-        <div className="inventory-review-tab-stack">
-          <div className="inventory-review-tabs" aria-label="Scanned assets view">
-            <button type="button" className={workView === 'scanLog' ? 'active' : ''} onClick={() => setWorkView('scanLog')}>
-              Scan Log
-            </button>
-            <button type="button" className={workView === 'toScan' ? 'active' : ''} onClick={() => setWorkView('toScan')}>
-              To Scan
-            </button>
+      <div className="inventory-scan-section-tabs">
+          <div className="inventory-review-tabs" role="tablist" aria-label="Scan tables">
+            {[
+              ['all', 'All Scans'],
+              ['sessionScans', 'Session Scans']
+            ].map(([view, label], index, tabs) => (
+              <button type="button" role="tab" id={`scans-tab-${view}`} key={view}
+                aria-selected={scanTab === view} aria-controls={`scans-panel-${view}`}
+                tabIndex={scanTab === view ? 0 : -1}
+                className={scanTab === view ? 'active' : ''} onClick={() => setScanTab(view)}
+                onKeyDown={event => {
+                  const nextIndex = event.key === 'ArrowRight' ? (index + 1) % tabs.length
+                    : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length
+                      : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null;
+                  if (nextIndex === null) return;
+                  event.preventDefault();
+                  setScanTab(tabs[nextIndex][0]);
+                  document.getElementById(`scans-tab-${tabs[nextIndex][0]}`)?.focus();
+                }}>
+                {label}
+              </button>
+            ))}
           </div>
-          {activeSessionId ? (
-            <button
-              type="button"
-              className="inventory-helper-qr-inline-btn"
-              onClick={() => setShowHelperQr(true)}
-              disabled={!countIsStarted}
-              title={countIsStarted ? 'Show helper scanner QR' : 'Start the inventory first to show the helper QR'}
-            >
-              <i className={`fas ${countIsStarted ? 'fa-qrcode' : 'fa-lock'}`}></i>
-              Helper QR
+          <span className="session-scans-info">
+            <button type="button" className="session-scans-info-button" aria-label={scanTab === 'sessionScans' ? 'About session scans' : 'About all scans'} aria-describedby="session-scans-info-text">
+              <i className="fas fa-circle-info" aria-hidden="true" />
             </button>
-          ) : null}
+            <span className="session-scans-info-tooltip" id="session-scans-info-text" role="tooltip">
+              {scanTab === 'sessionScans'
+                ? 'Scans within the selected session’s office or department, including scans by other team members.'
+                : 'Review scan records for the main inventory in Scan Log, or use To Scan to check which assets have been scanned and which are still missing.'}
+            </span>
+          </span>
+      </div>
+
+      <div role="tabpanel" id="scans-panel-all" aria-labelledby="scans-tab-all" hidden={scanTab !== 'all'} tabIndex={0}>
+      <div className="panel inventory-scan-toolbar">
+      <div className="inventory-review-strip">
+        <div className="inventory-review-tab-stack">
+          <div className="inventory-review-tabs" role="group" aria-label="All scans view">
+            <button type="button" aria-pressed={workView === 'scanLog'} className={workView === 'scanLog' ? 'active' : ''} onClick={() => setWorkView('scanLog')}>Scan Log</button>
+            <button type="button" aria-pressed={workView === 'toScan'} className={workView === 'toScan' ? 'active' : ''} onClick={() => setWorkView('toScan')}>To Scan</button>
+          </div>
         </div>
         <div className="inventory-refresh-status">
           <button
@@ -447,7 +443,7 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
         </div>
       </div>
 
-      <div className="panel inventory-toolbar-panel">
+      <div className="inventory-toolbar-panel">
         <div className="search-input-icon inventory-search">
           <i className="fas fa-search"></i>
           <input
@@ -480,21 +476,10 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
               <option value="good">Good</option>
               <option value="fair">Fair</option>
               <option value="poor">Poor</option>
-              <option value="condemned">Condemned</option>
+              <option value="unserviceable">Unserviceable</option>
               <option value="mismatch">With Discrepancy</option>
             </select>
 
-            <select
-              className="filter-select inventory-filter"
-              value={locationFilter}
-              onChange={(event) => setLocationFilter(event.target.value)}
-              disabled={locationOptions.length === 0}
-            >
-              <option value="all">All Locations</option>
-              {locationOptions.map((location) => (
-                <option value={location} key={location}>{location}</option>
-              ))}
-            </select>
           </>
         ) : (
           <>
@@ -513,23 +498,19 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
               <option value="matched">Scanned</option>
               <option value="missing">Missing</option>
             </select>
-
-            <select
-              className="filter-select inventory-filter"
-              value={locationFilter}
-              onChange={(event) => setLocationFilter(event.target.value)}
-              disabled={locationOptions.length === 0}
-            >
+            <select className="filter-select inventory-filter" aria-label="Filter assets by location"
+              value={targetLocationFilter} onChange={event => setLocationFilter(event.target.value)}
+              disabled={targetLocationOptions.length === 0}>
               <option value="all">All Locations</option>
-              {locationOptions.map((location) => (
-                <option value={location} key={location}>{location}</option>
-              ))}
+              {targetLocationOptions.map(location => <option key={location} value={location}>{location}</option>)}
             </select>
           </>
         )}
       </div>
 
-      {scannerContributors.length > 0 ? (
+      </div>
+
+      {workView === 'scanLog' && scannerContributors.length > 0 ? (
         <div className="inventory-scanner-contributors" aria-label="Scanner contributions">
           {scannerContributors.slice(0, 6).map((scanner) => (
             <span key={scanner.name}>
@@ -694,26 +675,12 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
         </div>
       </div>
 
-      {showHelperQr ? (
-        <div className="modal-overlay inventory-helper-qr-overlay" onClick={() => setShowHelperQr(false)}>
-          <div className="modal-card inventory-helper-qr-modal" onClick={(event) => event.stopPropagation()}>
-            <div className="modal-header">
-              <h3>Helper Scanner QR</h3>
-              <button type="button" className="close-btn" onClick={() => setShowHelperQr(false)} aria-label="Close helper QR">
-                <i className="fas fa-times"></i>
-              </button>
-            </div>
-            <div className="inventory-helper-qr-modal-body">
-              <img
-                src={sessionQrImageUrl(activeSessionId, 260)}
-                alt={`Helper QR for ${activeSession?.session_name || 'active inventory'}`}
-              />
-              <strong>{helperQrCode}</strong>
-              <span>{activeSession?.session_name || 'Active inventory'}</span>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      </div>
+
+      <div role="tabpanel" id="scans-panel-sessionScans" aria-labelledby="scans-tab-sessionScans" hidden={scanTab !== 'sessionScans'} tabIndex={0}>
+        <SessionScansTable sessions={sessions} inventoryYear={activeSession?.inventory_year || inventoryYear} isActive={isActive && scanTab === 'sessionScans'} refreshKey={targetRefreshKey} />
+      </div>
+
     </div>
   );
 };

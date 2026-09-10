@@ -37,4 +37,43 @@ void main() {
     final api = ApiService(client: MockClient((_) async => http.Response('{"message":"Session closed"}', 409)));
     await expectLater(api.saveScan(sessionId: 1, qrCode: 'A'), throwsA(isA<ApiException>().having((e) => e.isPermanentScanFailure, 'permanent', true).having((e) => e.message, 'message', 'Session closed')));
   });
+  test('invitation preview uses the scoped QR without account credentials', () async {
+    SharedPreferences.setMockInitialValues({'api_token': 'private-clerk-token'});
+    final api = ApiService(client: MockClient((request) async {
+      expect(request.headers['Authorization'], isNull);
+      expect(jsonDecode(request.body)['action'], 'helper_preview');
+      expect(jsonDecode(request.body)['session_qr_code'], 'PCPE_HELPER:token');
+      return http.Response('{"helper_name":"Helper","office_name":"Library"}', 200);
+    }));
+    expect((await api.previewHelperInvitation('PCPE_HELPER:token'))['office_name'], 'Library');
+  });
+  test('helper scan transmits explicit misplaced-asset confirmation', () async {
+    SharedPreferences.setMockInitialValues({});
+    final api = ApiService(client: MockClient((request) async {
+      final body = jsonDecode(request.body);
+      expect(body['helper_token'], 'helper-access');
+      expect(body['found_in_assigned_scope'], true);
+      return http.Response('{}', 200);
+    }));
+    await api.saveScan(sessionId: 1, qrCode: 'A', helperToken: 'helper-access', foundInAssignedScope: true);
+  });
+  test('revoked helper access is a permanent queue failure', () async {
+    SharedPreferences.setMockInitialValues({});
+    final api = ApiService(client: MockClient((_) async => http.Response('{"message":"Helper access revoked"}', 403)));
+    await expectLater(api.saveScan(sessionId: 1, qrCode: 'A', helperToken: 'revoked'), throwsA(isA<ApiException>().having((error) => error.isPermanentScanFailure, 'permanent', true)));
+  });
+  test('scope join sends the helper entered name and device without clerk credentials', () async {
+    SharedPreferences.setMockInitialValues({'api_token': 'clerk-secret'});
+    final api = ApiService(client: MockClient((request) async {
+      expect(request.headers['Authorization'], isNull);
+      final body = jsonDecode(request.body);
+      expect(body['action'], 'helper_join');
+      expect(body['helper_name'], 'Ana');
+      expect(body['device_id'], 'phone-A');
+      expect(body['session_qr_code'], 'PCPE_HELPER:scope');
+      return http.Response('{"helper":{"helper_name":"Ana"},"helper_token":"member-token"}', 200);
+    }));
+    final result = await api.joinHelperSession(sessionQrCode: 'PCPE_HELPER:scope', helperName: 'Ana', deviceId: 'phone-A');
+    expect(result['helper']['helper_name'], 'Ana');
+  });
 }

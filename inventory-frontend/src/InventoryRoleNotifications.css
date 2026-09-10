@@ -1,0 +1,77 @@
+.inventory-notification-list {
+  display: grid;
+  gap: 8px;
+}
+
+.inventory-notification-row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  width: 100%;
+  padding: 16px;
+  border: 1px solid #e3eaf4;
+  border-radius: 8px;
+  background: #fff;
+  color: #1a3660;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.inventory-notification-row.unread {
+  background: #f4f7ff;
+  border-color: #cbd9f5;
+}
+
+.inventory-notification-row:hover {
+  background: #edf3fc;
+}
+
+.inventory-notification-row:focus-visible {
+  outline: 2px solid #392581;
+  outline-offset: 2px;
+}
+
+.inventory-notification-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #eeeafa;
+  color: #392581;
+}
+
+.inventory-notification-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+.inventory-notification-copy strong {
+  font-size: 15px;
+}
+
+.inventory-notification-copy > span {
+  color: #526581;
+  font-size: 14px;
+}
+
+.inventory-notification-copy small {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.inventory-notification-unread {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 8px;
+  border-radius: 50%;
+  background: #392581;
+}

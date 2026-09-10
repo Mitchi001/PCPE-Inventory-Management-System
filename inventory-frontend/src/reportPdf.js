@@ -4,20 +4,20 @@ import { autoTable } from 'jspdf-autotable';
 const money = value => Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const text = value => String(value ?? '');
 
-export function buildReportPdf({ summary = false, rows, title, asAt, year, fundCluster, accountablePerson, preparedBy, approvedBy, certifiedBy, verifiedBy }) {
+export function buildReportPdf({ summary = false, semiExpendable = false, accountabilityDetails, rows, title, asAt, year, fundCluster, accountablePerson, preparedBy, approvedBy, certifiedBy, verifiedBy }) {
   const doc = new jsPDF({ orientation: summary ? 'portrait' : 'landscape', unit: 'mm', format: 'legal' });
   const width = doc.internal.pageSize.getWidth();
   const height = doc.internal.pageSize.getHeight();
   const margin = 12;
   const tableWidth = width - margin * 2;
-  const reportTitle = summary ? 'SUMMARY OF PHYSICAL COUNT OF PROPERTY, PLANT AND EQUIPMENT' : 'REPORT ON PHYSICAL COUNT OF PROPERTY, PLANT AND EQUIPMENT';
+  const reportTitle = semiExpendable ? 'REPORT ON THE PHYSICAL COUNT OF SEMI-EXPENDABLE PROPERTY' : summary ? 'SUMMARY OF PHYSICAL COUNT OF PROPERTY, PLANT AND EQUIPMENT' : 'REPORT ON PHYSICAL COUNT OF PROPERTY, PLANT AND EQUIPMENT';
   doc.setProperties({ title: `${reportTitle} ${year}`, author: 'Bohol Island State University', subject: fundCluster || 'All Funds' });
 
   const headingLines = summary ? [
     'Republic of the Philippines', 'BOHOL ISLAND STATE UNIVERSITY',
     'Candijay Campus, Cogtong', 'Candijay, Bohol', reportTitle,
     `As of December 31, ${year}`, fundCluster || 'ALL FUND CLUSTERS',
-  ] : [reportTitle, title || 'PROPERTY, PLANT AND EQUIPMENT',
+  ] : semiExpendable ? ['Annex A.8', reportTitle, title || 'SEMI-EXPENDABLE PROPERTY', '(Type of Semi-Expendable Property)', `As at ${asAt || '-'}`] : [reportTitle, title || 'PROPERTY, PLANT AND EQUIPMENT',
     '(Type of Property, Plant & Equipment)', `As at the Year Ending ${asAt || '-'}`];
   const drawHeader = () => {
     let y = 12;
@@ -31,7 +31,7 @@ export function buildReportPdf({ summary = false, rows, title, asAt, year, fundC
     if (!summary) {
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(9);
-      const details = doc.splitTextToSize(`Fund Cluster: ${fundCluster || 'All Funds'}\nFor which ${accountablePerson || 'the accountable officer'} is accountable, having assumed such accountability.`, tableWidth);
+      const details = doc.splitTextToSize(`Fund Cluster: ${fundCluster || 'All Funds'}\n${accountabilityDetails || `For which ${accountablePerson || 'the accountable officer'} is accountable, having assumed such accountability.`}`, tableWidth);
       doc.text(details, margin, y + 2);
       y += details.length * 4 + 4;
     }
@@ -43,9 +43,9 @@ export function buildReportPdf({ summary = false, rows, title, asAt, year, fundC
     [{ content: 'Account Code', colSpan: 2 }, { content: 'Account Title', rowSpan: 2 }, { content: 'Total Amount', rowSpan: 2 }],
     ['OLD', 'NEW'],
   ] : [
-    [...['ARTICLE', 'DESCRIPTION', 'PROPERTY NUMBER', 'UNIT OF MEASURE', 'UNIT VALUE', 'QUANTITY per PROPERTY CARD', 'QUANTITY per PHYSICAL COUNT']
+    [...['ARTICLE', 'DESCRIPTION', semiExpendable ? 'Semi-Expendable Property No.' : 'PROPERTY NUMBER', 'UNIT OF MEASURE', 'UNIT VALUE', semiExpendable ? 'Balance per Card (Quantity)' : 'QUANTITY per PROPERTY CARD', semiExpendable ? 'On Hand Per Count (Quantity)' : 'QUANTITY per PHYSICAL COUNT']
       .map(content => ({ content, rowSpan: 2 })), { content: 'Shortage/Overage', colSpan: 2 }, { content: 'REMARKS', rowSpan: 2 }],
-    ['Qty', 'Value'],
+    [semiExpendable ? 'Quantity' : 'Qty', 'Value'],
   ];
   const body = rows.map(row => summary ? [row.old_account_code || '', row.new_account_code || '-', row.account_title || '-', row.total_amount ? money(row.total_amount) : '-'] : [
     row.article_name || '-', row.description || '-', row.property_number || '-', row.unit_of_measure || 'unit', money(row.unit_value),
@@ -61,7 +61,7 @@ export function buildReportPdf({ summary = false, rows, title, asAt, year, fundC
   autoTable(doc, {
     startY, margin: { top: startY, bottom: 15, left: margin, right: margin },
     head, body: body.length ? body : [[{ content: 'No property records found.', colSpan: summary ? 4 : 10 }]],
-    foot: [summary ? [{ content: 'Grand Total', colSpan: 3 }, money(total)] : [{ content: 'SUB-TOTAL', colSpan: 4 }, money(total), { content: '', colSpan: 5 }]],
+    foot: semiExpendable ? [] : [summary ? [{ content: 'Grand Total', colSpan: 3 }, money(total)] : [{ content: 'SUB-TOTAL', colSpan: 4 }, money(total), { content: '', colSpan: 5 }]],
     showFoot: 'lastPage', theme: 'grid', rowPageBreak: 'avoid',
     styles: { font: 'helvetica', fontSize: summary ? 10 : 8, cellPadding: 2, lineColor: 30, lineWidth: 0.15, textColor: 0, overflow: 'linebreak' },
     headStyles: { fillColor: 245, textColor: 0, fontStyle: 'bold', halign: 'center', valign: 'middle' },
@@ -70,6 +70,9 @@ export function buildReportPdf({ summary = false, rows, title, asAt, year, fundC
   });
   const signatures = summary ? [
     ['Prepared by:', 'Approved:'], [text(preparedBy), text(approvedBy)], ['Supply Officer - Designate', 'Campus Director'],
+  ] : semiExpendable ? [
+    ['Certified Correct by:', 'Certified Correct by:', 'Witnessed by:'], [text(certifiedBy), text(approvedBy), text(verifiedBy)],
+    ['Signature over Printed Name of Inventory Chair and Members', 'Signature over Printed Name of Head of Agency/Entity or Authorized Representative', 'Signature over Printed Name of COA Representative'],
   ] : [
     ['Certified Correct by:', 'Approved by:', 'Verified by:'], [text(certifiedBy), text(approvedBy), text(verifiedBy)], ['Supply Officer / Designate', 'Campus Director', 'COA Representative'],
   ];

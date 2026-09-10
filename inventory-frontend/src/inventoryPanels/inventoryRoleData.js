@@ -7,7 +7,7 @@ const FALLBACK_CONDITION_OPTIONS = [
   { value: '2', label: 'Good' },
   { value: '3', label: 'Fair' },
   { value: '4', label: 'Poor' },
-  { value: '5', label: 'Condemned' }
+  { value: '5', label: 'Unserviceable' }
 ];
 
 const INVENTORY_ALLOWED_ROLES = new Set(['Property Custodian', 'Clerk Inventory', 'Inspector']);
@@ -34,7 +34,7 @@ export const getConditionTone = (label = '') => {
   const normalized = String(label).trim().toLowerCase();
   if (['new', 'good', 'matched'].includes(normalized)) return 'green';
   if (['fair', 'pending', 'needs review'].includes(normalized)) return 'yellow';
-  if (['poor', 'condemned', 'rejected', 'mismatch'].some((keyword) => normalized.includes(keyword))) return 'red';
+  if (['poor', 'unserviceable', 'condemned', 'rejected', 'mismatch'].some((keyword) => normalized.includes(keyword))) return 'red';
   return 'blue';
 };
 
@@ -180,6 +180,7 @@ export const useInventoryConditionRates = (enabled = true) => {
 
 export const useInventorySessionsData = (userInfo, options = {}) => {
   const { refreshMs = 0, enabled = true } = options;
+  const [inventoryYear, setInventoryYear] = useState(null);
   const [sessions, setSessions] = useState([]);
   const [currentSession, setCurrentSession] = useState(null);
   const [joinedSessionId, setJoinedSessionId] = useState(0);
@@ -218,6 +219,7 @@ export const useInventorySessionsData = (userInfo, options = {}) => {
             || null
           );
 
+      setInventoryYear(Number(response.data?.inventory_year) || null);
       setSessions(nextSessions);
       setCurrentSession(nextCurrentSession);
       setJoinedSessionId(nextJoinedSessionId);
@@ -321,6 +323,7 @@ export const useInventorySessionsData = (userInfo, options = {}) => {
 
   return {
     sessions,
+    inventoryYear,
     currentSession,
     joinedSessionId,
     joinedSession,
@@ -341,7 +344,7 @@ export const useInventoryCountRecords = ({ sessionId, view = 'scans', enabled = 
   const hasLoadedRef = useRef(false);
 
   const loadRecords = useCallback(async ({ silent = false } = {}) => {
-    if (!enabled || !sessionId || authBlockedRef.current) {
+    if (!enabled || (!sessionId && view !== 'review') || authBlockedRef.current) {
       setRecords([]);
       setLoading(false);
       hasLoadedRef.current = false;
@@ -377,7 +380,7 @@ export const useInventoryCountRecords = ({ sessionId, view = 'scans', enabled = 
   }, [enabled, sessionId, view]);
 
   useEffect(() => {
-    if (!enabled || !sessionId) {
+    if (!enabled || (!sessionId && view !== 'review')) {
       setLoading(false);
       authBlockedRef.current = false;
       hasLoadedRef.current = false;
@@ -389,14 +392,14 @@ export const useInventoryCountRecords = ({ sessionId, view = 'scans', enabled = 
   }, [enabled, loadRecords, sessionId, view]);
 
   useEffect(() => {
-    if (!refreshMs || !enabled || !sessionId || authBlockedRef.current) return undefined;
+    if (!refreshMs || !enabled || (!sessionId && view !== 'review') || authBlockedRef.current) return undefined;
 
     const timer = window.setInterval(() => {
       loadRecords({ silent: true });
     }, refreshMs);
 
     return () => window.clearInterval(timer);
-  }, [enabled, loadRecords, refreshMs, sessionId]);
+  }, [enabled, loadRecords, refreshMs, sessionId, view]);
 
   return {
     records,
@@ -444,6 +447,8 @@ export const useInventoryMonitor = ({ userInfo = null, enabled = true, refreshMs
         current_session: response.data?.current_session || null,
         joined_session: response.data?.joined_session || null,
         joined_session_id: Number(response.data?.joined_session_id || 0),
+        review_summary: response.data?.review_summary || null,
+        helper_activity: response.data?.helper_activity || [],
         stats: response.data?.stats || {
           total_scanned: 0,
           duplicates: 0,
@@ -512,7 +517,7 @@ export const useInventoryMonitor = ({ userInfo = null, enabled = true, refreshMs
   };
 };
 
-export const buildInventoryNotifications = ({ role, joinedSession, records = [], discrepancies = [], sessions = [] }) => {
+export const buildInventoryNotifications = ({ role, joinedSession, records = [], discrepancies = [], sessions = [], preview = true }) => {
   const items = [];
   const isReviewRole = role === 'review';
 
@@ -526,7 +531,7 @@ export const buildInventoryNotifications = ({ role, joinedSession, records = [],
     });
   }
 
-  discrepancies.slice(0, 2).forEach((record) => {
+  (preview ? discrepancies.slice(0, 2) : discrepancies).forEach((record) => {
     items.push({
       id: `discrepancy-${record.inventory_count_id}`,
       title: isReviewRole ? 'Validation Needed' : 'Discrepancy Found',
@@ -536,7 +541,7 @@ export const buildInventoryNotifications = ({ role, joinedSession, records = [],
     });
   });
 
-  records.slice(0, 2).forEach((record) => {
+  (preview ? records.slice(0, 2) : records).forEach((record) => {
     items.push({
       id: `record-${record.inventory_count_id}`,
       title: isReviewRole ? 'Review Activity' : 'Recent Scan Recorded',
@@ -548,7 +553,7 @@ export const buildInventoryNotifications = ({ role, joinedSession, records = [],
 
   sessions
     .filter((session) => Number(session.status_id) === 13)
-    .slice(0, 1)
+    .slice(0, preview ? 1 : sessions.length)
     .forEach((session) => {
       items.push({
         id: `session-${session.inventory_count_session_id}`,
@@ -561,7 +566,7 @@ export const buildInventoryNotifications = ({ role, joinedSession, records = [],
 
   return items
     .sort((left, right) => String(right.date || '').localeCompare(String(left.date || '')))
-    .slice(0, 5);
+    .slice(0, preview ? 5 : items.length);
 };
 
 export const useFilteredRecords = (records, predicate) => useMemo(() => records.filter(predicate), [records, predicate]);

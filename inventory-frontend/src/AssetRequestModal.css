@@ -1,0 +1,38 @@
+.shared-asset-request-modal {
+  width: min(640px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 40px);
+  padding: 0;
+  margin: auto;
+  border: 0;
+  border-radius: 20px;
+  box-sizing: border-box;
+  color: #132b4b;
+  background: #fff;
+  box-shadow: 0 24px 64px #0f172a47;
+}
+.shared-asset-request-modal::backdrop { background: #0f172a88; }
+.shared-asset-request-modal form { display: flex; flex-direction: column; max-height: calc(100dvh - 40px); }
+.shared-asset-request-modal .modal-header,
+.shared-asset-request-modal .modal-footer { flex-shrink: 0; padding: 20px 24px; background: #f8fafc; }
+.shared-asset-request-modal .modal-header p { margin: 6px 0 0; font-size: 13px; color: #64748b; }
+.shared-asset-request-modal .modal-body { overflow-y: auto; padding: 24px; min-height: 0; }
+.shared-asset-request-modal .form-group { margin-bottom: 20px; }
+.shared-asset-request-modal .form-group:last-child { margin-bottom: 0; }
+.shared-asset-request-modal label,
+.shared-asset-request-modal legend { display: block; margin-bottom: 10px; font-size: 13px; font-weight: 600; }
+.shared-asset-request-modal .form-control { box-sizing: border-box; width: 100%; padding: 12px; border: 1px solid #dbe2ea; border-radius: 12px; font: inherit; }
+.shared-asset-request-modal textarea { min-height: 120px; resize: vertical; }
+.shared-request-types { margin: 0 0 20px; padding: 0; border: 0; min-width: 0; }
+.shared-request-type-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.shared-request-type-grid.four-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.shared-request-type-grid button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 12px; border: 1px solid #d5dfef; border-radius: 12px; color: #4a5c73; background: white; font-size: 13px; }
+.shared-request-type-grid button.active { background: #1a365d; border-color: #1a365d; color: white; }
+.shared-asset-request-modal .modal-footer { display: flex; justify-content: flex-end; gap: 12px; }
+.shared-asset-request-modal .modal-footer .btn { min-width: 132px; min-height: 42px; }
+@media (max-width: 420px) {
+  .shared-request-type-grid { grid-template-columns: 1fr; }
+  .shared-asset-request-modal .modal-header,
+  .shared-asset-request-modal .modal-body,
+  .shared-asset-request-modal .modal-footer { padding: 16px; }
+}
