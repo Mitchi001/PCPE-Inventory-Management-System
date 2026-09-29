@@ -1,8 +1,15 @@
+import UnserviceableReportLibrary from './UnserviceableReportLibrary';
+import ReportVersions from './ReportVersions';
+import PhysicalReportControls from './PhysicalReportControls.jsx';
+import ReportPreview from './ReportPreview.jsx';
+import './ReportImprovements.css';
 import useSavedReportField from './useSavedReportField';
 import RpcspReport from './RpcspReport.jsx';
+import RspiReport from './RspiReport.jsx';
+import RrspReport from './RrspReport.jsx';
 import { RPCSP_ENTITY as REPORT_ENTITY, rpcspAccountability as buildAccountabilityDetails } from './rpcspReport.js';
 import PaginatedTable from './PaginatedTable';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS } from './api';
 import { formatSessionScopePreview, useInventorySessionsData } from './inventoryPanels/inventoryRoleData';
@@ -59,8 +66,8 @@ const downloadExcelHtml = (filename, html) => {
   URL.revokeObjectURL(link.href);
 };
 
-const printExcelHtml = (html, title = 'Physical Count PPE Report', orientation = 'landscape') => {
-  const printWindow = window.open('', '_blank', 'width=1200,height=800');
+const printExcelHtml = (html, title = 'Physical Count PPE Report', orientation = 'landscape', preparedWindow = null) => {
+  const printWindow = preparedWindow || window.open('', '_blank', 'width=1200,height=800');
   if (!printWindow) return;
 
   printWindow.document.write(`<!DOCTYPE html>
@@ -210,7 +217,7 @@ const buildPhysicalCountExcel = ({ rows, meta, title, fundCluster, accountabilit
       <td>${escapeHtml(row.unit_of_measure || 'unit')}</td>
       <td style="text-align:right;">${formatExcelMoney(row.unit_value)}</td>
       <td style="text-align:center;">${row.quantity_property_card ?? 1}</td>
-      <td style="text-align:center;">${row.quantity_physical_count ?? 0}</td>
+      <td style="text-align:center;">${row.quantity_physical_count ?? 'Pending'}</td>
       <td style="text-align:center;">${row.shortage_quantity ?? ''}</td>
       <td style="text-align:right;">${row.shortage_value ? formatExcelMoney(row.shortage_value) : ''}</td>
       <td>${escapeHtml(row.remarks || '-')}</td>
@@ -218,7 +225,7 @@ const buildPhysicalCountExcel = ({ rows, meta, title, fundCluster, accountabilit
   `).join('');
 
   return `
-    <table>
+    <p>${escapeHtml(meta?.version_label || 'Draft')}</p><table>
       ${buildRpccppeColGroup()}
       <tr><td colspan="10" style="text-align:center;font-weight:bold;">REPORT ON PHYSICAL COUNT OF PROPERTY, PLANT AND EQUIPMENT</td></tr>
       <tr><td colspan="10" style="text-align:center;font-weight:bold;">${escapeHtml(classification)}</td></tr>
@@ -316,7 +323,7 @@ const formatSummaryFund = (fundCluster) => {
   return fund.toUpperCase();
 };
 
-const buildPhysicalCountSummaryExcel = ({ rows, year, fundCluster, preparedBy, approvedBy }) => {
+const buildPhysicalCountSummaryExcel = ({ versionLabel = '', rows, year, fundCluster, preparedBy, approvedBy }) => {
   const total = rows.reduce((sum, row) => sum + Number(row.total_amount || 0), 0);
   const rowHtml = rows.map((row) => `
     <tr>
@@ -328,7 +335,7 @@ const buildPhysicalCountSummaryExcel = ({ rows, year, fundCluster, preparedBy, a
   `).join('');
 
   return `
-    <table class="summary-print-table">
+    <p>${escapeHtml(versionLabel || 'Draft')}</p><table class="summary-print-table">
       <colgroup>
         <col style="width:8%;" />
         <col style="width:18%;" />
@@ -442,57 +449,15 @@ const buildInventoryCountFormExcel = ({ rows, session, preparedBy, reviewedBy })
   `;
 };
 
-const buildDisposalListExcel = ({ rows }) => {
-  const totalValue = rows.reduce((sum, row) => sum + Number(row.asset_value || 0), 0);
-  const rowHtml = rows.map((row, index) => `
-    <tr>
-      <td style="text-align:center;">${index + 1}</td>
-      <td>${escapeHtml(row.article_name || '-')}</td>
-      <td>${escapeHtml(row.description || '-')}</td>
-      <td>${escapeHtml(row.property_number || '-')}</td>
-      <td>${escapeHtml(row.classification_name || '-')}</td>
-      <td style="text-align:right;">${formatExcelMoney(row.asset_value)}</td>
-      <td>${escapeHtml(row.status_label || '-')}</td>
-      <td>${escapeHtml(row.disposal_reason || row.inspector_findings || '-')}</td>
-      <td>${escapeHtml(row.reference_number || row.case_reference_number || row.iirup_number || '-')}</td>
-      <td>${escapeHtml(formatDate(row.date_disposed || row.case_date_disposed))}</td>
-      <td>${escapeHtml(row.disposal_remarks || row.final_remarks || row.validation_remarks || '-')}</td>
-    </tr>
-  `).join('');
-
-  return `
-    <table>
-      <tr><td colspan="11" style="border:none;text-align:center;font-weight:bold;">Bohol Island State University</td></tr>
-      <tr><td colspan="11" style="border:none;text-align:center;">Candijay Campus</td></tr>
-      <tr><td colspan="11" style="border:none;text-align:center;font-weight:bold;">LIST OF ASSETS FOR DISPOSAL / ARCHIVED DISPOSED ASSETS</td></tr>
-      <tr><td colspan="11" style="border:none;height:14px;"></td></tr>
-      <tr>
-        <th>No.</th>
-        <th>Article</th>
-        <th>Description</th>
-        <th>Property Number</th>
-        <th>Classification</th>
-        <th>Amount</th>
-        <th>Status</th>
-        <th>Basis / Reason</th>
-        <th>Reference</th>
-        <th>Date Disposed</th>
-        <th>Remarks</th>
-      </tr>
-      ${rowHtml}
-      <tr>
-        <td colspan="5" style="font-weight:bold;">TOTAL</td>
-        <td style="text-align:right;font-weight:bold;">${formatExcelMoney(totalValue)}</td>
-        <td colspan="5"></td>
-      </tr>
-    </table>
-  `;
-};
-
-const Reports = ({ userType, userInfo, isActive = true }) => {
+const Reports = ({ userType, userInfo, isActive = true, navigationTarget = null, onNavigate }) => {
   const isTechnicianReport = userType === 'Technician';
   const isClerkInventoryReport = userType === 'Clerk Inventory';
   const [activeTab, setActiveTab] = useState(isTechnicianReport ? 'maintenance_history' : (isClerkInventoryReport ? 'inventory_count_form' : 'physical_count_ppe'));
+  const [lastNavigationKey, setLastNavigationKey] = useState(null);
+  if (navigationTarget && navigationTarget.key !== lastNavigationKey) {
+    setLastNavigationKey(navigationTarget.key);
+    setActiveTab('unserviceable_reports');
+  }
 
   const [physicalRows, setPhysicalRows] = useState([]);
   const [rpcspExportTarget, setRpcspExportTarget] = useState(null);
@@ -512,7 +477,8 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
   const [summaryApprovedBy, setSummaryApprovedBy] = useSavedReportField(`summary-approved:${userInfo?.user_id || userType}`, '');
   const [pdfExporting, setPdfExporting] = useState(false);
   const [pdfError, setPdfError] = useState('');
-  const [physicalLoading, setPhysicalLoading] = useState(false);
+  const [physicalLoading, setPhysicalLoading] = useState(true);
+  const physicalRequest = useRef(null);
   const [physicalError, setPhysicalError] = useState('');
   const [maintenanceRows, setMaintenanceRows] = useState([]);
   const [maintenanceLoading, setMaintenanceLoading] = useState(false);
@@ -526,16 +492,6 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
   const [inventoryCountLoading, setInventoryCountLoading] = useState(false);
   const [inventoryCountError, setInventoryCountError] = useState('');
   const [inventorySessionFilter, setInventorySessionFilter] = useState(0);
-  const [disposalRows, setDisposalRows] = useState([]);
-  const [disposalMeta, setDisposalMeta] = useState(null);
-  const [disposalClassifications, setDisposalClassifications] = useState([]);
-  const [disposalFundSources, setDisposalFundSources] = useState([]);
-  const [disposalLoading, setDisposalLoading] = useState(false);
-  const [disposalError, setDisposalError] = useState('');
-  const [disposalSearch, setDisposalSearch] = useState('');
-  const [disposalClassificationFilter, setDisposalClassificationFilter] = useState('');
-  const [disposalFundFilter, setDisposalFundFilter] = useState('');
-  const [disposalStatusFilter, setDisposalStatusFilter] = useState('active');
   const { sessions: inventorySessions, currentSession, joinedSessionId, joinedSession } = useInventorySessionsData(userInfo, {
     enabled: isClerkInventoryReport && isActive,
     refreshMs: 15000,
@@ -553,10 +509,13 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
     || null;
 
   const fetchPhysicalCountPpe = useCallback(() => {
+    physicalRequest.current?.abort();
+    const controller = new AbortController();
+    physicalRequest.current = controller;
     setPhysicalLoading(true);
     axios
       .get(API_URL, {
-        withCredentials: true,
+        withCredentials: true, signal: controller.signal,
         params: {
           mode: 'physical_count_ppe',
           search: physicalSearch.trim(),
@@ -566,6 +525,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
         },
       })
       .then((res) => {
+        if (controller.signal.aborted) return;
         setPhysicalError('');
         setPhysicalRows(Array.isArray(res.data?.rows) ? res.data.rows : []);
         setPhysicalMeta(res.data?.meta || null);
@@ -573,11 +533,12 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
         setPhysicalFundSources(Array.isArray(res.data?.fund_sources) ? res.data.fund_sources : []);
       })
       .catch((err) => {
+        if (controller.signal.aborted) return;
         setPhysicalRows([]);
         setPhysicalMeta(null);
         setPhysicalError(err?.response?.data?.message || 'Failed to load physical count PPE report.');
       })
-      .finally(() => setPhysicalLoading(false));
+      .finally(() => { if (!controller.signal.aborted) setPhysicalLoading(false); });
   }, [physicalClassificationFilter, physicalFundFilter, physicalSearch, physicalYear]);
 
   const fetchMaintenanceHistory = useCallback(() => {
@@ -626,34 +587,6 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
       .finally(() => setInventoryCountLoading(false));
   }, [activeInventorySessionId]);
 
-  const fetchDisposalList = useCallback(() => {
-    setDisposalLoading(true);
-    axios
-      .get(API_URL, {
-        withCredentials: true,
-        params: {
-          mode: 'disposal_list',
-          search: disposalSearch.trim(),
-          classification_id: disposalClassificationFilter || '',
-          fund_source: disposalFundFilter || '',
-          status: disposalStatusFilter,
-        },
-      })
-      .then((res) => {
-        setDisposalError('');
-        setDisposalRows(Array.isArray(res.data?.rows) ? res.data.rows : []);
-        setDisposalMeta(res.data?.meta || null);
-        setDisposalClassifications(Array.isArray(res.data?.classifications) ? res.data.classifications : []);
-        setDisposalFundSources(Array.isArray(res.data?.fund_sources) ? res.data.fund_sources : []);
-      })
-      .catch((err) => {
-        setDisposalRows([]);
-        setDisposalMeta(null);
-        setDisposalError(err?.response?.data?.message || 'Failed to load disposal list.');
-      })
-      .finally(() => setDisposalLoading(false));
-  }, [disposalClassificationFilter, disposalFundFilter, disposalSearch, disposalStatusFilter]);
-
   useEffect(() => {
     if (!isTechnicianReport) return undefined;
     const timer = window.setTimeout(() => {
@@ -671,19 +604,11 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
   }, [activeTab, fetchInventoryCountForm, isClerkInventoryReport]);
 
   useEffect(() => {
-    if (activeTab !== 'disposal_list') return undefined;
-    const timer = window.setTimeout(() => {
-      fetchDisposalList();
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [activeTab, fetchDisposalList]);
-
-  useEffect(() => {
     if (activeTab !== 'physical_count_ppe' && activeTab !== 'physical_count_summary') return undefined;
     const timer = window.setTimeout(() => {
       fetchPhysicalCountPpe();
     }, 0);
-    return () => window.clearTimeout(timer);
+    return () => { window.clearTimeout(timer); physicalRequest.current?.abort(); };
   }, [activeTab, fetchPhysicalCountPpe]);
 
   const maintenanceHistoryRows = useMemo(() => {
@@ -753,30 +678,59 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
   };
 
   const downloadPhysicalPdf = async () => {
-    if (pdfExporting || physicalLoading || physicalError) return;
+    if (pdfExporting || physicalLoading || physicalError || !physicalMeta?.can_finalize) return;
     setPdfExporting(true);
     setPdfError('');
     try {
+      const report = await fetchFinalPhysicalReport();
       const { buildReportPdf } = await import('./reportPdf');
       const summary = activeTab === 'physical_count_summary';
-      const year = physicalYear || new Date().getFullYear();
+      const year = report.meta.year;
       const pdf = buildReportPdf({
-        summary, rows: summary ? physicalSummaryRows : physicalRows,
-        title: physicalReportTitle,
-        asAt: physicalMeta?.as_at ? new Date(physicalMeta.as_at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : '-',
+        summary, rows: summary ? buildPhysicalCountSummaryRows(report.rows, report.classifications) : report.rows,
+        versionLabel: report.meta.version_label, title: physicalReportTitle,
+        asAt: report.meta.as_at ? new Date(report.meta.as_at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : '-',
         year, fundCluster: summary ? formatSummaryFund(physicalFundFilter) : physicalFundFilter || 'All Funds',
         accountabilityDetails: physicalAccountabilityDetails, preparedBy: summaryPreparedBy, approvedBy: summary ? summaryApprovedBy : ppeSignatories.approvedBy,
         certifiedBy: ppeSignatories.certifiedBy, verifiedBy: ppeSignatories.verifiedBy,
       });
       pdf.save(`physical-count-${summary ? 'summary' : 'ppe'}-${year}.pdf`);
-    } catch {
-      setPdfError('Unable to create the PDF. Please try again.');
+    } catch (err) {
+      setPdfError(err.response?.data?.message || 'Unable to create the PDF. Please try again.');
     } finally {
       setPdfExporting(false);
     }
   };
 
-  const handleExport = (mode) => {
+  const fetchFinalPhysicalReport = async () => {
+    const response = await axios.post(API_URL, {
+      presentation: { title: physicalReportTitle, accountabilityDetails: physicalAccountabilityDetails, ...ppeSignatories, summaryPreparedBy, summaryApprovedBy, summary: activeTab === 'physical_count_summary' },
+      mode: 'physical_count_ppe', final: 1, year: physicalYear,
+      search: physicalSearch.trim(), classification_id: physicalClassificationFilter, fund_source: physicalFundFilter,
+    }, { withCredentials: true });
+    return response.data;
+  };
+
+  const handleExport = async (mode) => {
+    let exportRows = physicalRows;
+    let exportMeta = physicalMeta;
+    let exportSummary = physicalSummaryRows;
+    let preparedWindow = null;
+    if (['physical_count_ppe', 'physical_count_summary'].includes(activeTab)) {
+      if (pdfExporting || physicalLoading || physicalError || !physicalMeta?.can_finalize) return;
+      setPdfError('');
+      if (mode === 'print') {
+        preparedWindow = window.open('', '_blank', 'width=1200,height=800');
+        if (!preparedWindow) { setPdfError('Allow pop-ups to print this report.'); return; }
+      }
+      setPdfExporting(true);
+      try {
+        const report = await fetchFinalPhysicalReport();
+        exportRows = report.rows; exportMeta = report.meta;
+        exportSummary = buildPhysicalCountSummaryRows(report.rows, report.classifications);
+      } catch (err) { preparedWindow?.close(); setPdfError(err.response?.data?.message || 'Unable to verify this report for export.'); return; }
+      finally { setPdfExporting(false); }
+    }
     if (mode === 'print') {
       if (activeTab === 'inventory_count_form') {
         printExcelHtml(
@@ -791,26 +745,18 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
         return;
       }
 
-      if (activeTab === 'disposal_list') {
-        printExcelHtml(
-          buildDisposalListExcel({ rows: disposalRows }),
-          'List of Assets for Disposal',
-          'landscape',
-        );
-        return;
-      }
-
       if (activeTab === 'physical_count_ppe') {
         printExcelHtml(
           buildPhysicalCountExcel({
-            rows: physicalRows,
-            meta: physicalMeta,
+            rows: exportRows,
+            meta: exportMeta,
             title: physicalReportTitle,
             fundCluster: physicalFundFilter || 'All Funds',
             accountabilityDetails: physicalAccountabilityDetails,
             ...ppeSignatories,
           }),
           `Physical Count PPE ${physicalYear || new Date().getFullYear()}`,
+          'landscape', preparedWindow,
         );
         return;
       }
@@ -818,14 +764,14 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
       if (activeTab === 'physical_count_summary') {
         printExcelHtml(
           buildPhysicalCountSummaryExcel({
-            rows: physicalSummaryRows,
+            versionLabel: exportMeta.version_label, rows: exportSummary,
             year: physicalYear || new Date().getFullYear(),
             fundCluster: physicalFundFilter,
             preparedBy: summaryPreparedBy,
             approvedBy: summaryApprovedBy,
           }),
           `Physical Count Summary ${physicalYear || new Date().getFullYear()}`,
-          'portrait',
+          'portrait', preparedWindow,
         );
         return;
       }
@@ -865,20 +811,12 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
       return;
     }
 
-    if (activeTab === 'disposal_list') {
-      downloadExcelHtml(
-        'assets-for-disposal-list.xls',
-        buildDisposalListExcel({ rows: disposalRows }),
-      );
-      return;
-    }
-
     if (activeTab === 'physical_count_ppe') {
       downloadExcelHtml(
         `physical-count-ppe-${physicalYear || new Date().getFullYear()}.xls`,
         buildPhysicalCountExcel({
-          rows: physicalRows,
-          meta: physicalMeta,
+          rows: exportRows,
+          meta: exportMeta,
           title: physicalReportTitle,
           fundCluster: physicalFundFilter || 'All Funds',
           accountabilityDetails: physicalAccountabilityDetails,
@@ -892,7 +830,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
       downloadExcelHtml(
         `physical-count-summary-${physicalYear || new Date().getFullYear()}.xls`,
         buildPhysicalCountSummaryExcel({
-          rows: physicalSummaryRows,
+          versionLabel: exportMeta.version_label, rows: exportSummary,
           year: physicalYear || new Date().getFullYear(),
           fundCluster: physicalFundFilter,
           preparedBy: summaryPreparedBy,
@@ -1037,6 +975,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
 
   return (
     <div className="app-container report-page-v2">
+
       <div className="page-header-row">
         <div>
           <h2 className="page-title"><i className="fas fa-chart-pie"></i> Reports</h2>
@@ -1050,6 +989,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
 
       <div className="panel report-toolbar-panel">
         <div className="report-tab-switch">
+          <button className={`custom-tab ${activeTab === 'unserviceable_reports' ? 'active' : ''}`} onClick={() => setActiveTab('unserviceable_reports')}>Unserviceable Property Reports</button>
           {isClerkInventoryReport ? (
             <>
               <button className={`custom-tab ${activeTab === 'inventory_count_form' ? 'active' : ''}`} onClick={() => setActiveTab('inventory_count_form')}>
@@ -1069,30 +1009,37 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
               <button className={`custom-tab ${activeTab === 'physical_count_rpcsp' ? 'active' : ''}`} onClick={() => setActiveTab('physical_count_rpcsp')}>
                 <i className="fas fa-table"></i> RPCSP (Annex A.8)
               </button>
-              <button className={`custom-tab ${activeTab === 'disposal_list' ? 'active' : ''}`} onClick={() => setActiveTab('disposal_list')}>
-                <i className="fas fa-archive"></i> Disposal List
+              <button className={`custom-tab ${activeTab === 'returned_semi_expendable' ? 'active' : ''}`} onClick={() => setActiveTab('returned_semi_expendable')}>
+                <i className="fas fa-file-alt"></i> RRSP (Annex A.6)
+              </button>
+              <button className={`custom-tab ${activeTab === 'semi_expendable_issued' ? 'active' : ''}`} onClick={() => setActiveTab('semi_expendable_issued')}>
+                <i className="fas fa-file-alt"></i> RSPI (Annex A.7)
               </button>
             </>
           ) : null}
         </div>
 
-        {activeTab === 'physical_count_rpcsp' && <div className="report-export-wrap" ref={setRpcspExportTarget} />}
-        <div className="report-export-wrap" style={activeTab === 'physical_count_rpcsp' ? { display: 'none' } : undefined}>
+        {['physical_count_rpcsp', 'semi_expendable_issued'].includes(activeTab) && <div className="report-export-wrap" ref={setRpcspExportTarget} />}
+        <div className="report-export-wrap" style={['physical_count_rpcsp', 'semi_expendable_issued', 'returned_semi_expendable', 'unserviceable_reports'].includes(activeTab) ? { display: 'none' } : undefined}>
           {activeTab === 'inventory_count_form' && <button className="btn btn-blue" disabled={pdfExporting || inventoryCountLoading || Boolean(inventoryCountError) || !activeInventorySessionId} onClick={downloadInventoryPdf}>
             <i className="fas fa-file-pdf"></i> {pdfExporting ? 'Creating PDF...' : 'Download PDF'}
           </button>}
-          {['physical_count_ppe', 'physical_count_summary'].includes(activeTab) && <button className="btn btn-blue" disabled={pdfExporting || physicalLoading || Boolean(physicalError)} onClick={downloadPhysicalPdf}>
-            <i className="fas fa-file-pdf"></i> {pdfExporting ? 'Creating PDF...' : 'Download PDF'}
+          {['physical_count_ppe', 'physical_count_summary'].includes(activeTab) && <button className="btn btn-blue" disabled={pdfExporting || physicalLoading || Boolean(physicalError) || !physicalMeta?.can_finalize} onClick={downloadPhysicalPdf}>
+            <i className="fas fa-file-pdf"></i> {pdfExporting ? 'Preparing report...' : 'Download final PDF'}
           </button>}
-          <button className="btn btn-outline" onClick={() => handleExport('print')}>
-            <i className="fas fa-print"></i> Print
+          <button className="btn btn-outline" disabled={['physical_count_ppe', 'physical_count_summary'].includes(activeTab) && (pdfExporting || physicalLoading || Boolean(physicalError) || !physicalMeta?.can_finalize)} onClick={() => handleExport('print')}>
+            <i className="fas fa-print"></i> {['physical_count_ppe', 'physical_count_summary'].includes(activeTab) ? 'Print final report' : 'Print'}
           </button>
         </div>
       </div>
 
+      {activeTab === 'unserviceable_reports' && <UnserviceableReportLibrary key={navigationTarget?.key || 'default'} role={userType} initialTarget={navigationTarget} onBack={navigationTarget?.returnTo === 'disposal-summary' && onNavigate ? () => onNavigate('disposalVerification', { tab: 'summary' }) : undefined} />}
+
       {pdfError && <div className="report-error-inline" role="alert">{pdfError}</div>}
 
       {activeTab === 'physical_count_rpcsp' && <RpcspReport userInfo={userInfo} exportTarget={rpcspExportTarget} />}
+      {activeTab === 'semi_expendable_issued' && <RspiReport userInfo={userInfo} exportTarget={rpcspExportTarget} />}
+      {activeTab === 'returned_semi_expendable' && <RrspReport />}
 
       {activeTab === 'inventory_count_form' && (
         <>
@@ -1186,141 +1133,38 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
         </>
       )}
 
-      {activeTab === 'disposal_list' && (
-        <>
-          <div className="report-kpi-grid">
-            <div className="panel report-kpi-card"><p>For Disposal</p><h3>{formatNumber(disposalMeta?.for_disposal || 0)}</h3></div>
-            <div className="panel report-kpi-card"><p>Disposed / Archived</p><h3>{formatNumber(disposalMeta?.disposed || 0)}</h3></div>
-            <div className="panel report-kpi-card"><p>Total Amount</p><h3>{formatCurrencyPhp(disposalMeta?.total_value || 0)}</h3></div>
-          </div>
-
-          <div className="panel report-doc-filter-panel">
-            <div className="search-input-icon report-doc-search">
-              <i className="fas fa-search"></i>
-              <input type="text" placeholder="Search article, property no., reason, or remarks..." value={disposalSearch} onChange={(e) => setDisposalSearch(e.target.value)} />
-            </div>
-            <select className="filter-select" value={disposalStatusFilter} onChange={(e) => setDisposalStatusFilter(e.target.value)}>
-              <option value="active">For Disposal Only</option>
-              <option value="disposed">Disposed / Archived</option>
-              <option value="all">All Disposal Records</option>
-            </select>
-            <select className="filter-select" value={disposalClassificationFilter} onChange={(e) => setDisposalClassificationFilter(e.target.value)}>
-              <option value="">All Classifications</option>
-              {disposalClassifications.map((row) => (
-                <option key={row.classification_id} value={row.classification_id}>{row.classification_name}</option>
-              ))}
-            </select>
-            <select className="filter-select" value={disposalFundFilter} onChange={(e) => setDisposalFundFilter(e.target.value)}>
-              <option value="">All Funds</option>
-              {disposalFundSources.map((fund) => <option key={fund} value={fund}>{fund}</option>)}
-            </select>
-            <button className="btn-reset-light" onClick={() => { setDisposalSearch(''); setDisposalClassificationFilter(''); setDisposalFundFilter(''); setDisposalStatusFilter('active'); }}>
-              <i className="fas fa-sync-alt"></i> Reset
-            </button>
-          </div>
-
-          <div className="panel rpccppe-panel">
-            <div className="rpccppe-heading">
-              <h3>LIST OF ASSETS FOR DISPOSAL / ARCHIVED DISPOSED ASSETS</h3>
-              <span>For Property Custodian disposal finalization and records.</span>
-            </div>
-            {disposalError ? <div className="report-error-inline">{disposalError}</div> : null}
-            <div className="table-wrapper rpccppe-table-wrap">
-              <PaginatedTable className="rpccppe-table">
-                <thead>
-                  <tr>
-                    <th>No.</th>
-                    <th>Article</th>
-                    <th>Description</th>
-                    <th>Property Number</th>
-                    <th>Classification</th>
-                    <th>Amount</th>
-                    <th>Status</th>
-                    <th>Basis / Reason</th>
-                    <th>Reference</th>
-                    <th>Date Disposed</th>
-                    <th>Remarks</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {!disposalLoading && disposalRows.length > 0 ? disposalRows.map((row, index) => (
-                    <tr key={`${row.asset_id}-${row.disposal_case_id || 'asset'}`}>
-                      <td className="center">{index + 1}</td>
-                      <td>{row.article_name || '-'}</td>
-                      <td>{row.description || '-'}</td>
-                      <td>{row.property_number || '-'}</td>
-                      <td>{row.classification_name || '-'}</td>
-                      <td className="numeric">{formatCurrencyPhp(row.asset_value)}</td>
-                      <td>{row.status_label || '-'}</td>
-                      <td>{row.disposal_reason || row.inspector_findings || '-'}</td>
-                      <td>{row.reference_number || row.case_reference_number || row.iirup_number || '-'}</td>
-                      <td>{formatDate(row.date_disposed || row.case_date_disposed)}</td>
-                      <td>{row.disposal_remarks || row.final_remarks || row.validation_remarks || '-'}</td>
-                    </tr>
-                  )) : (
-                    <tr><td colSpan="11" className="text-center" style={{ padding: 24, color: '#93a0b4' }}>{disposalLoading ? 'Loading disposal list...' : 'No disposal records found.'}</td></tr>
-                  )}
-                </tbody>
-              </PaginatedTable>
-            </div>
-          </div>
-        </>
-      )}
-
-      {(activeTab === 'physical_count_ppe' || activeTab === 'physical_count_summary') && (
-        <>
-          <div className="panel report-doc-filter-panel">
-            <div className="search-input-icon report-doc-search">
-              <i className="fas fa-search"></i>
-              <input type="text" placeholder="Search article, description, or property no..." value={physicalSearch} onChange={(e) => setPhysicalSearch(e.target.value)} />
-            </div>
-            <select className="filter-select" value={physicalClassificationFilter} onChange={(e) => setPhysicalClassificationFilter(e.target.value)}>
-              <option value="">All PPE Classifications</option>
-              {physicalClassifications.map((row) => (
-                <option key={row.classification_id} value={row.classification_id}>{row.classification_name}</option>
-              ))}
-            </select>
-            <select className="filter-select" value={physicalFundFilter} onChange={(e) => setPhysicalFundFilter(e.target.value)}>
-              <option value="">All Fund Clusters</option>
-              {physicalFundSources.map((fund) => <option key={fund} value={fund}>{fund}</option>)}
-            </select>
-            <input className="filter-select report-year-input" type="number" min="2000" max="2100" value={physicalYear} onChange={(e) => setPhysicalYear(e.target.value)} aria-label="Report year" />
-            {activeTab === 'physical_count_summary' && (
-              <>
-                <input className="filter-select report-accountable-input" type="text" placeholder="Prepared by" value={summaryPreparedBy} onChange={(e) => setSummaryPreparedBy(e.target.value)} />
-                <input className="filter-select report-accountable-input" type="text" placeholder="Approved by" value={summaryApprovedBy} onChange={(e) => setSummaryApprovedBy(e.target.value)} />
-              </>
-            )}
-            <button className="btn-reset-light" onClick={() => { setPhysicalSearch(''); setPhysicalClassificationFilter(''); setPhysicalFundFilter(''); setPhysicalAccountablePerson(''); setPhysicalDesignation('Campus Director'); setPhysicalAssumedOn(''); setSummaryPreparedBy(''); setSummaryApprovedBy(''); }}>
-              <i className="fas fa-sync-alt"></i> Reset
-            </button>
-          </div>
-        </>
-      )}
+      {['physical_count_ppe', 'physical_count_summary'].includes(activeTab) && <PhysicalReportControls
+        meta={physicalMeta} rows={physicalRows} loading={physicalLoading} error={physicalError}
+        filters={{ search: physicalSearch, classification: physicalClassificationFilter, fund: physicalFundFilter, year: physicalYear }}
+        onFilter={(key, value) => {
+          setPhysicalLoading(true); setPdfError(''); physicalRequest.current?.abort();
+          ({ search: setPhysicalSearch, classification: setPhysicalClassificationFilter, fund: setPhysicalFundFilter, year: setPhysicalYear })[key](value);
+        }}
+        classifications={physicalClassifications} funds={physicalFundSources} onRefresh={fetchPhysicalCountPpe}
+        onReset={() => {
+          if (physicalSearch || physicalClassificationFilter || physicalFundFilter || physicalYear !== String(new Date().getFullYear())) setPhysicalLoading(true);
+          setPhysicalSearch(''); setPhysicalClassificationFilter(''); setPhysicalFundFilter(''); setPhysicalYear(String(new Date().getFullYear())); setPdfError('');
+        }}
+        summary={activeTab === 'physical_count_summary'} entity={REPORT_ENTITY}
+        fields={activeTab === 'physical_count_summary' ? [
+          { key: 'summaryPreparedBy', label: 'Prepared by', value: summaryPreparedBy, role: 'Supply Officer / Designate' },
+          { key: 'summaryApprovedBy', label: 'Approved by', value: summaryApprovedBy, role: 'Campus Director' },
+        ] : [
+          { key: 'accountablePerson', label: 'Accountable person', value: physicalAccountablePerson },
+          { key: 'designation', label: 'Designation', value: physicalDesignation, placeholder: 'Position or title' },
+          { key: 'assumedOn', label: 'Accountability assumed on', value: physicalAssumedOn, type: 'date' },
+          { key: 'certifiedBy', label: 'Certified correct by', value: ppeSignatories.certifiedBy, role: 'Supply Officer / Designate' },
+          { key: 'approvedBy', label: 'Approved by', value: ppeSignatories.approvedBy, role: 'Campus Director' },
+          { key: 'verifiedBy', label: 'Verified by', value: ppeSignatories.verifiedBy, role: 'COA Representative' },
+        ]}
+        onField={(key, value) => {
+          const setter = { accountablePerson: setPhysicalAccountablePerson, designation: setPhysicalDesignation, assumedOn: setPhysicalAssumedOn, summaryPreparedBy: setSummaryPreparedBy, summaryApprovedBy: setSummaryApprovedBy }[key];
+          if (setter) setter(value); else setPpeSignatories(current => ({ ...current, [key]: value }));
+        }}
+      />}
 
       {activeTab === 'physical_count_ppe' && (
-        <>
-          <div className="panel report-doc-filter-panel report-accountability-panel" aria-label="PPE accountability">
-            <div style={{ display: 'grid', gap: 6, flex: '1 1 100%' }}><strong>Agency / Entity</strong><span>{REPORT_ENTITY}</span></div>
-            {[
-              ['Accountable person', physicalAccountablePerson, setPhysicalAccountablePerson, 'text'],
-              ['Designation', physicalDesignation, setPhysicalDesignation, 'text'],
-              ['Accountability assumed on', physicalAssumedOn, setPhysicalAssumedOn, 'date'],
-            ].map(([label, value, onChange, type]) => <label key={label} style={{ display: 'grid', gap: 6, flex: '1 1 240px' }}>
-              <strong>{label}</strong>
-              <input className="filter-select" type={type} maxLength={250} value={value} onChange={event => onChange(event.target.value)} />
-            </label>)}
-          </div>
-          <div className="panel report-doc-filter-panel" aria-label="Report signatories">
-            {[
-              ['certifiedBy', 'Certified Correct by', 'Supply Officer / Designate'],
-              ['approvedBy', 'Approved by', 'Campus Director'],
-              ['verifiedBy', 'Verified by', 'COA Representative'],
-            ].map(([key, label, role]) => <label key={key} style={{ display: 'grid', gap: 6, flex: '1 1 220px' }}>
-              <strong>{label}</strong>
-              <input className="filter-select" type="text" maxLength={150} placeholder={role} value={ppeSignatories[key]} onChange={event => setPpeSignatories(current => ({ ...current, [key]: event.target.value }))} />
-            </label>)}
-          </div>
+        <ReportPreview count={physicalRows.length} loading={physicalLoading}>{paginationTarget => (
           <div className="panel rpccppe-panel">
             <div className="rpccppe-heading">
               <h3>REPORT ON PHYSICAL COUNT OF PROPERTY, PLANT AND EQUIPMENT</h3>
@@ -1334,7 +1178,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
             </div>
             {physicalError && <div className="report-error-inline">{physicalError}</div>}
             <div className="table-wrapper rpccppe-table-wrap">
-              <PaginatedTable className="rpccppe-table">
+              <PaginatedTable className="rpccppe-table" loading={physicalLoading} paginationTarget={paginationTarget}>
                 <colgroup>
                   {RPCCPPE_COLUMN_WIDTHS.map((width, index) => <col key={`${width}-${index}`} style={{ width }} />)}
                 </colgroup>
@@ -1364,7 +1208,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
                       <td>{row.unit_of_measure || 'unit'}</td>
                       <td className="numeric">{formatCurrencyPhp(row.unit_value)}</td>
                       <td className="numeric">{row.quantity_property_card ?? 1}</td>
-                      <td className="numeric">{row.quantity_physical_count ?? 0}</td>
+                      <td className="numeric">{row.quantity_physical_count ?? 'Pending'}</td>
                       <td className="numeric">{row.shortage_quantity ?? ''}</td>
                       <td className="numeric">{row.shortage_value ? formatCurrencyPhp(row.shortage_value) : ''}</td>
                       <td>{row.remarks || '-'}</td>
@@ -1381,10 +1225,11 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
               </PaginatedTable>
             </div>
           </div>
-        </>
+        )}</ReportPreview>
       )}
 
       {activeTab === 'physical_count_summary' && (
+        <ReportPreview count={physicalRows.length} loading={physicalLoading}>{paginationTarget => (
         <div className="panel ppe-summary-panel">
           <div className="ppe-summary-sheet">
             <div className="ppe-summary-header">
@@ -1403,7 +1248,7 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
             </div>
             {physicalError && <div className="report-error-inline">{physicalError}</div>}
             <div className="table-wrapper ppe-summary-table-wrap">
-              <PaginatedTable className="ppe-summary-table">
+              <PaginatedTable className="ppe-summary-table" loading={physicalLoading} paginationTarget={paginationTarget}>
                 <colgroup>
                   <col style={{ width: '8%' }} />
                   <col style={{ width: '18%' }} />
@@ -1453,7 +1298,9 @@ const Reports = ({ userType, userInfo, isActive = true }) => {
             </div>
           </div>
         </div>
+        )}</ReportPreview>
       )}
+      {['inventory_count_form', 'physical_count_ppe', 'physical_count_summary', 'physical_count_rpcsp'].includes(activeTab) && <ReportVersions summarize={buildPhysicalCountSummaryRows} />}
 
     </div>
   );

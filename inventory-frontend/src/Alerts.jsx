@@ -2,10 +2,14 @@
 import axios from 'axios';
 import { useRef } from 'react';
 import { LARAVEL_API_URLS, getCachedApi } from './api';
+import './LifecycleWorkspace.css';
+import LifecycleReviewDialog from './LifecycleReviewDialog';
+import LifecycleReviewQueue from './LifecycleReviewQueue';
+import LifecycleAssetDialog from './LifecycleAssetDialog';
+import LifecycleAssetSummary from './LifecycleAssetSummary';
+import { reviewState, lifecycleQueue } from './lifecycleReviewPresentation';
 
 const API_URL = LARAVEL_API_URLS.alerts;
-
-const clampPercent = (value) => Math.max(0, Math.min(160, Number(value || 0)));
 
 const formatMoney = (value) => {
   const amount = Number(value || 0);
@@ -24,7 +28,7 @@ const getUrgency = (asset) => {
   if (riskLevel === 'critical_condition') return 'critical';
   if (riskLevel === 'near_eol') return 'warning';
 
-  if (lifePercent < 80) return 'normal';
+  if (lifePercent < Number(asset?.warning_threshold_percent ?? 80)) return 'normal';
   if (lifePercent > 100) return 'overdue';
   if (lifePercent === 100) return 'critical';
   return 'warning';
@@ -40,9 +44,9 @@ const lifecycleTone = {
   overdue: { color: '#b91c1c', fill: '#ef4444' }
 };
 
-const getBaseLifecycleLevel = (lifePercent) => {
+const getBaseLifecycleLevel = (lifePercent, warning = 80) => {
   const percent = Number(lifePercent || 0);
-  if (percent < 80) return 'normal';
+  if (percent < warning) return 'normal';
   if (percent < 100) return 'warning';
   if (percent === 100) return 'critical';
   return 'overdue';
@@ -67,9 +71,6 @@ const formatDateSafe = (value) => {
   return d.toLocaleDateString();
 };
 
-const getEffectiveLastCountDate = (item) =>
-  item?.effective_last_count_date || item?.last_physical_count_date || item?.date_added || '';
-
 const parseDateValue = (value) => {
   if (!value) return null;
   const raw = String(value).trim();
@@ -87,6 +88,7 @@ const getPhysicalCountIntervalMonths = (frequency) =>
   String(frequency || '').trim().toLowerCase() === 'semi-annual' ? 6 : 12;
 
 const isMissingCountDue = (item, physicalCountFrequency = 'Annual') => {
+  if (typeof item?.physical_count_overdue === 'boolean') return item.physical_count_overdue;
   const missingFlag = Number(item?.missing_in_physical_count || 0) === 1;
   if (!missingFlag) return false;
 
@@ -128,7 +130,20 @@ const normalizeOfficeKey = (value) => String(value || '').trim().replace(/\s+/g,
 
 const getUsefulLifeProgressMetrics = (item) => {
   const usefulLifeYears = Math.max(1, Number(item?.useful_life_years || 5));
-  const rawDate = String(item?.date_added || item?.date_acquired || '').trim();
+  if (item?.age_known === false) return { usefulLifeYears, usedPercent: null, ageYears: null, remainingYears: null, remainingYearsText: 'Needs validation' };
+  // Use the same assessed percentage as the risk rules, including overdue life.
+  if (hasDisplayValue(item?.life_percent) && Number.isFinite(Number(item.life_percent))) {
+    const usedPercent = Math.max(0, Number(item.life_percent));
+    const ageYears = usefulLifeYears * usedPercent / 100;
+    const remainingYears = Math.max(0, usefulLifeYears - ageYears);
+    return {
+      ageYears, usefulLifeYears, usedPercent, remainingYears,
+      remainingYearsText: usedPercent > 100
+        ? `${(ageYears - usefulLifeYears).toFixed(1)} yrs past useful life`
+        : usedPercent === 100 ? 'Useful life reached' : `${remainingYears.toFixed(1)} yrs remaining`
+    };
+  }
+  const rawDate = String(item?.date_acquired || item?.date_added || '').trim();
 
   if (rawDate) {
     const acquired = new Date(rawDate);
@@ -136,7 +151,7 @@ const getUsefulLifeProgressMetrics = (item) => {
       const today = new Date();
       const ageMs = Math.max(0, today.getTime() - acquired.getTime());
       const ageYears = ageMs / (1000 * 60 * 60 * 24 * 365.25);
-      const usedPercent = Math.max(0, Math.min(100, Math.round((ageYears / usefulLifeYears) * 100)));
+      const usedPercent = Math.max(0, Math.round((ageYears / usefulLifeYears) * 100));
 
       return {
         ageYears,
@@ -160,86 +175,12 @@ const getUsefulLifeProgressMetrics = (item) => {
   };
 };
 
-const getLifecycleNote = (percent) => {
+const getLifecycleNote = (percent, warning = 80) => {
   if (percent === 0) return 'No useful life progress recorded yet.';
-  if (percent < 80) return 'Useful life progress is still within the normal range.';
+  if (percent < warning) return 'Useful life progress is still within the normal range.';
   if (percent < 100) return 'Useful life progress is approaching end-of-life.';
   if (percent === 100) return 'Useful life progress has reached the critical threshold.';
   return 'Useful life progress has exceeded the planned service life.';
-};
-
-const getAppliedRiskFactors = (item, physicalCountFrequency = 'Annual') => {
-  const factors = [];
-  const conditionBand = String(item?.condition_band || '');
-  const maintenanceCount = Number(item?.maintenance_count_12m || 0);
-  const hasPhysicalCountIssue =
-    isMissingCountDue(item, physicalCountFrequency) ||
-    Number(item?.location_mismatch_flag || 0) === 1 ||
-    Number(item?.condition_mismatch_flag || 0) === 1;
-
-  if (conditionBand === 'Fair' || conditionBand === 'Poor') {
-    factors.push('Condition concern');
-  }
-
-  if (maintenanceCount >= 3) {
-    factors.push('Frequent repairs');
-  }
-
-  if (hasPhysicalCountIssue) {
-    factors.push('Physical count issue');
-  }
-
-  if (Number(item?.status_inconsistent_flag || 0) === 1) {
-    factors.push('Status inconsistency');
-  }
-
-  return factors;
-};
-
-const getRiskAdjustmentRate = (urgency) => {
-  if (urgency === 'overdue') return 0.4;
-  if (urgency === 'critical') return 0.25;
-  if (urgency === 'warning') return 0.1;
-  return 0;
-};
-
-const getRiskAdjustedLifeMetrics = (item) => {
-  const progressMetrics = getUsefulLifeProgressMetrics(item);
-  const usefulLifeYears = progressMetrics.usefulLifeYears;
-  const ageYears = progressMetrics.ageYears;
-  const urgency = String(item?.urgency || getUrgency(item));
-  const adjustmentRate = getRiskAdjustmentRate(urgency);
-  const adjustedUsefulLifeYears = Math.max(1, usefulLifeYears * (1 - adjustmentRate));
-  const adjustedUsedPercent = Math.max(0, Math.min(160, Math.round((ageYears / adjustedUsefulLifeYears) * 100)));
-  const adjustedRemainingYears = Math.max(0, adjustedUsefulLifeYears - ageYears);
-
-  return {
-    adjustedUsefulLifeYears,
-    adjustedUsedPercent,
-    adjustedRemainingYears,
-    deductedYears: Math.max(0, usefulLifeYears - adjustedUsefulLifeYears),
-    adjustmentRate
-  };
-};
-
-const buildAssetSignals = (item, physicalCountFrequency = 'Annual') => {
-  const signals = [
-    `Condition: ${item.condition_band}`,
-    `Repairs: ${Number(item.maintenance_count_12m || 0)}`,
-    `Last maintenance: ${formatDateSafe(item.last_maintenance_date)}`,
-    `Last count: ${formatDateSafe(getEffectiveLastCountDate(item))}`
-  ];
-
-  if (isMissingCountDue(item, physicalCountFrequency)) {
-    signals.push('Missing count');
-  } else if (isFirstPhysicalCountNotYetDue(item, physicalCountFrequency)) {
-    signals.push(`First ${String(physicalCountFrequency || 'Annual').toLowerCase()} count not yet due`);
-  }
-  if (Number(item.location_mismatch_flag || 0) === 1) signals.push('Location mismatch');
-  if (Number(item.condition_mismatch_flag || 0) === 1) signals.push('Count condition mismatch');
-  if (Number(item.status_inconsistent_flag || 0) === 1) signals.push('Status inconsistent');
-
-  return signals;
 };
 
 const buildFallbackRiskEscalation = (baseLevel, urgency) => {
@@ -259,7 +200,7 @@ const buildEscalationSummary = (asset) => {
     return 'Final risk matches the base lifecycle assessment.';
   }
 
-  const primaryRule = asset?.triggered_rules?.[0];
+  const primaryRule = asset?.triggered_rules?.find(rule => /^(Poor condition|Fair condition|Frequent repairs)/.test(rule));
   if (primaryRule) {
     return `Escalated by ${primaryRule.toLowerCase()}.`;
   }
@@ -267,10 +208,23 @@ const buildEscalationSummary = (asset) => {
   return 'Escalated by asset health flags beyond useful life progress.';
 };
 
+const getRiskReason = (asset) => {
+  if (asset.assessment_status === 'needs_validation') return (asset.validation_issues || []).join('; ') || 'Incomplete records require validation';
+  if (asset.accountability_review_required) return asset.accountability_alerts.join('; ');
+  if (asset.urgency === 'normal') return 'Within normal range';
+  const reasons = [...(asset.triggered_rules || [])];
+  if (asset.base_level === 'overdue') reasons.unshift('Useful life exceeded');
+  else if (asset.base_level === 'critical') reasons.unshift('Useful life reached');
+  else if (asset.base_level === 'warning') reasons.unshift('Approaching end of useful life');
+  return reasons.join('; ') || 'Asset health flags require review';
+};
+
 const Alerts = ({ userType }) => {
   const canManage = userType === 'Property Custodian';
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [assets, setAssets] = useState([]);
+  const [ruleConfig, setRuleConfig] = useState({ version: 0, parameters: { warning_threshold_percent: 80, frequent_repair_threshold: 3, repair_window_months: 12 } });
   const [stats, setStats] = useState({
     warning: 0,
     critical: 0,
@@ -299,6 +253,11 @@ const Alerts = ({ userType }) => {
   const [aiErrorByAsset, setAiErrorByAsset] = useState({});
   const [pendingNarrativeScrollAssetId, setPendingNarrativeScrollAssetId] = useState(null);
   const [showLifecycleRules, setShowLifecycleRules] = useState(false);
+  const [reviewAsset, setReviewAsset] = useState(null);
+  const [reviews, setReviews] = useState({});
+  const [reviewsLoading, setReviewsLoading] = useState(true);
+  const [reviewsError, setReviewsError] = useState('');
+  const [reviewToday, setReviewToday] = useState('');
   const narrativeSectionRef = useRef(null);
 
   const fetchNearEol = async ({ silent = false, autoRun = false, useCache = false } = {}) => {
@@ -309,7 +268,12 @@ const Alerts = ({ userType }) => {
         withCredentials: true,
         params: autoRun ? { auto_run: 1 } : {}
       });
-      setAssets(Array.isArray(res.data?.risk_assets) ? res.data.risk_assets : []);
+      const nextAssets = Array.isArray(res.data?.risk_assets) ? res.data.risk_assets : [];
+      setAssets(nextAssets);
+      setLoadError(false);
+      setMessage('');
+      if (res.data?.lifecycle_rules) setRuleConfig(res.data.lifecycle_rules);
+      setAiNarratives(previous => Object.fromEntries(Object.entries(previous).filter(([id]) => nextAssets.some(asset => String(asset.asset_id) === id))));
       setStats({
         warning: Number(res.data?.near_eol_stats?.warning || 0),
         critical: Number(res.data?.near_eol_stats?.critical || 0),
@@ -328,6 +292,7 @@ const Alerts = ({ userType }) => {
         mode: String(res.data?.ai_assistant?.mode || 'supplementary')
       });
     } catch (err) {
+      setLoadError(true);
       setMessageType('error');
       setMessage(err?.response?.data?.message || 'Failed to load Asset Life Cycle data.');
     } finally {
@@ -340,6 +305,21 @@ const Alerts = ({ userType }) => {
     const timer = setInterval(() => fetchNearEol({ silent: true }), 15000);
     return () => clearInterval(timer);
   }, [canManage]);
+
+  const fetchReviews = async () => {
+    try {
+      const response = await axios.get(LARAVEL_API_URLS.lifecycleReviews, { withCredentials: true });
+      setReviews(Object.fromEntries((response.data.reviews || []).map(review => [review.asset_id, review])));
+      setReviewToday(response.data.today);
+      setReviewsError('');
+    } catch (err) { setReviewsError(err.response?.data?.message || 'Unable to load lifecycle reviews.'); }
+    finally { setReviewsLoading(false); }
+  };
+  useEffect(() => {
+    fetchReviews();
+    const timer = setInterval(fetchReviews, 15000);
+    return () => clearInterval(timer);
+  }, []);
 
   const generateAiNarrative = async (assetId) => {
     if (!assetId) return;
@@ -362,6 +342,12 @@ const Alerts = ({ userType }) => {
       setAiNarratives((prev) => ({
         ...prev,
         [assetId]: {
+          assessment_updated_at: res.data?.assessment_updated_at,
+          assessment_rule_version: res.data?.assessment_rule_version,
+          narrative_context_version: res.data?.narrative_context_version,
+          review_id: res.data?.review_id,
+          inspection_status: res.data?.inspection_status,
+          guarded_fields: narrative.guarded_fields || [],
           risk_escalation: String(narrative.risk_escalation || '').trim(),
           risk_basis: String(narrative.risk_basis || '').trim(),
           recommendation: String(narrative.recommendation || '').trim(),
@@ -370,6 +356,7 @@ const Alerts = ({ userType }) => {
           generated_at: String(narrative.generated_at || '')
         }
       }));
+      await Promise.all([fetchNearEol({ silent: true }), fetchReviews()]);
     } catch (err) {
       setAiErrorByAsset((prev) => ({
         ...prev,
@@ -417,10 +404,10 @@ const Alerts = ({ userType }) => {
     () =>
       assets.map((item) => {
         const lifePercent = Number(item?.life_percent || 0);
-        const baseLevel = getBaseLifecycleLevel(lifePercent);
+        const baseLevel = getBaseLifecycleLevel(lifePercent, Number(item.warning_threshold_percent ?? 80));
         const urgency = getUrgency(item);
-        const conditionBand = getConditionBand(item?.condition_score);
-        const maintenanceCount = Number(item?.maintenance_count_12m || 0);
+        const conditionBand = item.recorded_condition || getConditionBand(item?.condition_score);
+        const maintenanceCount = Number(item?.repair_count_window ?? item?.maintenance_count_12m ?? 0);
         const missingCountDue = isMissingCountDue(item, physicalCountFrequency);
         const countNotYetDue = isFirstPhysicalCountNotYetDue(item, physicalCountFrequency);
         const backendTriggeredRules = sanitizeTriggeredRules(item?.triggered_rules, missingCountDue);
@@ -429,7 +416,7 @@ const Alerts = ({ userType }) => {
         if (triggeredRules.length === 0) {
           if (conditionBand === 'Poor') triggeredRules.push('Poor condition');
           if (conditionBand === 'Fair' && baseLevel !== 'normal') triggeredRules.push('Fair condition on warning+ asset');
-          if (maintenanceCount >= 3) triggeredRules.push('Frequent repairs (3+ / 12 months)');
+          if (maintenanceCount >= Number(item.frequent_repair_threshold ?? 3)) triggeredRules.push(`Frequent repairs (${item.frequent_repair_threshold ?? 3}+ / ${item.repair_window_months ?? 12} months)`);
         }
 
         return {
@@ -463,7 +450,13 @@ const Alerts = ({ userType }) => {
   }, [normalizedAssets, assetSearch, classificationFilter, officeFilter]);
 
   const filteredAssets = useMemo(
-    () => searchScopedAssets.filter((item) => urgencyFilter === 'all' || item.urgency === urgencyFilter),
+    () => searchScopedAssets.filter((item) => urgencyFilter === 'all'
+      || (urgencyFilter === 'validation' ? item.assessment_status === 'needs_validation'
+        : item.urgency === urgencyFilter && !(urgencyFilter === 'normal' && item.assessment_status === 'needs_validation')))
+      .sort((left, right) => levelRank[right.urgency] - levelRank[left.urgency]
+        || (getUsefulLifeProgressMetrics(left).usefulLifeYears - getUsefulLifeProgressMetrics(left).ageYears)
+          - (getUsefulLifeProgressMetrics(right).usefulLifeYears - getUsefulLifeProgressMetrics(right).ageYears)
+        || String(left.property_number || left.asset_id).localeCompare(String(right.property_number || right.asset_id))),
     [searchScopedAssets, urgencyFilter]
   );
 
@@ -471,13 +464,13 @@ const Alerts = ({ userType }) => {
     () =>
       searchScopedAssets.reduce(
         (counts, item) => {
-          const urgency = String(item?.urgency || 'normal');
+          const urgency = item.assessment_status === 'needs_validation' && item.urgency === 'normal' ? 'validation' : String(item?.urgency || 'normal');
           if (Object.prototype.hasOwnProperty.call(counts, urgency)) {
             counts[urgency] += 1;
           }
           return counts;
         },
-        { normal: 0, warning: 0, critical: 0, overdue: 0 }
+        { normal: 0, warning: 0, critical: 0, overdue: 0, validation: 0 }
       ),
     [searchScopedAssets]
   );
@@ -498,16 +491,6 @@ const Alerts = ({ userType }) => {
     }
   }, [offices, officeFilter]);
 
-  const lifeExtensions = useMemo(
-    () => searchScopedAssets.filter((item) => item.urgency === 'warning' && item.base_level === 'warning'),
-    [searchScopedAssets]
-  );
-
-  const replacementRequests = useMemo(
-    () => searchScopedAssets.filter((item) => item.urgency === 'critical' || item.urgency === 'overdue'),
-    [searchScopedAssets]
-  );
-
   const selectedAsset = useMemo(
     () => filteredAssets.find((item) => Number(item.asset_id) === Number(selectedAssetId)) || null,
     [filteredAssets, selectedAssetId]
@@ -520,13 +503,11 @@ const Alerts = ({ userType }) => {
     remainingYears: 5,
     remainingYearsText: '5.0 yrs remaining'
   };
-  const selectedAssetPercent = clampPercent(selectedAssetProgress.usedPercent || 0);
-  const selectedAssetBaseLevel = getBaseLifecycleLevel(selectedAssetPercent);
+  const selectedAssetPercent = selectedAssetProgress.usedPercent || 0;
+  const selectedAssetBaseLevel = getBaseLifecycleLevel(selectedAssetPercent, Number(selectedAsset?.warning_threshold_percent ?? 80));
   const selectedAssetUrgency = selectedAsset?.urgency || 'normal';
   const selectedAssetBaseTone = lifecycleTone[selectedAssetBaseLevel] || lifecycleTone.normal;
-  const selectedAssetSignals = selectedAsset ? buildAssetSignals(selectedAsset, physicalCountFrequency) : [];
-  const selectedAssetLastCountDate = getEffectiveLastCountDate(selectedAsset);
-  const selectedAssetAppliedFactorGroups = selectedAsset ? getAppliedRiskFactors(selectedAsset, physicalCountFrequency) : [];
+  const selectedAssetLastCountDate = selectedAsset?.last_physical_count_date;
   const selectedAssetAppliedRiskFactors = Array.isArray(selectedAsset?.triggered_rules) ? selectedAsset.triggered_rules : [];
   const selectedAiNarrative = selectedAsset ? aiNarratives[selectedAsset.asset_id] || null : null;
   const selectedAiLoading = selectedAsset ? Boolean(aiLoadingByAsset[selectedAsset.asset_id]) : false;
@@ -537,13 +518,14 @@ const Alerts = ({ userType }) => {
     selectedAiNarrative?.recommendation ||
     selectedAsset?.recommendation ||
     'No recommendation available.';
-  const selectedAssetRiskAdjustedLife = selectedAsset ? getRiskAdjustedLifeMetrics(selectedAsset) : {
-    adjustedUsefulLifeYears: 1,
-    adjustedUsedPercent: 0,
-    adjustedRemainingYears: 0,
-    deductedYears: 0,
-    adjustmentRate: 0
-  };
+  const selectedReview = selectedAsset ? reviews[selectedAsset.asset_id] : null;
+  const selectedAiOutdated = Boolean(selectedAiNarrative && (
+    String(selectedAiNarrative.assessment_updated_at) !== String(selectedAsset.updated_at)
+    || Number(selectedAiNarrative.assessment_rule_version ?? 0) !== Number(selectedAsset.lifecycle_rule_version ?? 0)
+    || selectedAiNarrative.narrative_context_version !== selectedAsset.narrative_context_version
+    || (!reviewsLoading && !reviewsError && (Number(selectedAiNarrative.review_id || 0) !== Number(selectedReview?.review_id || 0)
+      || (selectedAiNarrative.inspection_status || null) !== (selectedReview?.inspection_status || null)))
+  ));
 
   useEffect(() => {
     if (selectedAssetId === null) return;
@@ -568,11 +550,42 @@ const Alerts = ({ userType }) => {
     setPendingNarrativeScrollAssetId(null);
   }, [selectedAsset, pendingNarrativeScrollAssetId, selectedAiLoading, selectedAiNarrative, selectedAiError]);
 
+  const clearAssetFilters = () => {
+    setAssetSearch('');
+    setUrgencyFilter('all');
+    setClassificationFilter('all');
+    setOfficeFilter('all');
+  };
+  const openRiskFilter = (urgency) => {
+    clearAssetFilters();
+    setUrgencyFilter(urgency);
+    setActiveTab('assets');
+  };
+  const openReviewTab = (tab) => {
+    clearAssetFilters();
+    setActiveTab(tab);
+  };
+  const hasFilters = Boolean(assetSearch || urgencyFilter !== 'all' || classificationFilter !== 'all' || officeFilter !== 'all');
+  const allNormal = normalizedAssets.length > 0 && normalizedAssets.every(item => item.urgency === 'normal' && !item.accountability_review_required && item.assessment_status !== 'needs_validation');
+  const followUpAssets = normalizedAssets.filter(item => reviews[item.asset_id]);
+  const reviewQueues = { needs: [], awaiting: [], monitoring: [] };
+  normalizedAssets.forEach(item => {
+    const queue = lifecycleQueue(item, reviews[item.asset_id], reviewToday);
+    if (queue) reviewQueues[queue].push(item);
+  });
+  const dueReviews = followUpAssets.filter(item => ['overdue', 'due_today'].includes(reviewState(reviews[item.asset_id], reviewToday)));
+
   return (
     <div className="app-container near-eol-page">
       <div className="near-eol-header">
-        <h1><i className="fas fa-exclamation-triangle"></i> Asset Life Cycle</h1>
-        <p>Base lifecycle comes from useful life progress, then final risk can escalate because of condition, repairs, count issues, and status inconsistencies.</p>
+        <div>
+          <h1><i className="fas fa-exclamation-triangle" aria-hidden="true"></i> Asset Life Cycle</h1>
+          <p>Monitor useful life, understand risk, and prioritize assets for review.</p>
+        </div>
+        <button type="button" className="lifecycle-help-button" aria-expanded={showLifecycleRules}
+          aria-controls="near-eol-rule-logic" onClick={() => setShowLifecycleRules(current => !current)}>
+          <i className="fas fa-info-circle" aria-hidden="true"></i> How risk is calculated
+        </button>
       </div>
 
       {message && (
@@ -582,67 +595,44 @@ const Alerts = ({ userType }) => {
       )}
 
       <div className="near-eol-kpi-grid">
-        <article className="near-eol-kpi warning">
-          <span>Warning</span>
-          <strong>{stats.warning}</strong>
-          <small>final rule-based risk level</small>
-        </article>
-        <article className="near-eol-kpi critical">
-          <span>Critical</span>
-          <strong>{stats.critical}</strong>
-          <small>final rule-based risk level</small>
-        </article>
-        <article className="near-eol-kpi overdue">
-          <span>Overdue</span>
-          <strong>{stats.overdue}</strong>
-          <small>final rule-based risk level</small>
-        </article>
+        {['warning', 'critical', 'overdue'].map(urgency => (
+          <button type="button" key={urgency} className={`near-eol-kpi ${urgency}`}
+            disabled={loading} aria-pressed={activeTab === 'assets' && urgencyFilter === urgency}
+            onClick={() => openRiskFilter(urgency)}>
+            <span>{urgencyLabel[urgency]}</span>
+            <strong>{loading ? '—' : stats[urgency]}</strong>
+            <small>View {urgency} assets <span aria-hidden="true">→</span></small>
+          </button>
+        ))}
         <article className="near-eol-kpi value">
-          <span>Est. Replacement Value</span>
-          <strong>{formatMoney(stats.est_replacement_value)}</strong>
-          <small>total acquisition cost</small>
+          <span>Flagged Acquisition Cost</span>
+          <strong title={`PHP ${stats.est_replacement_value.toLocaleString('en-PH', { minimumFractionDigits: 2 })}`}>{loading ? '—' : formatMoney(stats.est_replacement_value)}</strong>
+          <small>Warning, critical &amp; overdue assets</small>
         </article>
-        <article className="near-eol-kpi extension">
-          <span>Pending Extensions</span>
-          <strong>{stats.pending_extensions}</strong>
-          <small>warning-risk assets under review</small>
-        </article>
-        <article className="near-eol-kpi replacement">
-          <span>Pending Replacements</span>
-          <strong>{stats.pending_replacements}</strong>
-          <small>critical and overdue assets under review</small>
-        </article>
+        <button type="button" className="near-eol-kpi extension" disabled={loading}
+          aria-pressed={activeTab === 'needs'} onClick={() => openReviewTab('needs')}>
+          <span>Needs review</span>
+          <strong>{loading || reviewsLoading || reviewsError ? '—' : reviewQueues.needs.length}</strong>
+          <small>Initial decisions &amp; follow-ups →</small>
+        </button>
+        <button type="button" className="near-eol-kpi replacement" disabled={loading}
+          aria-pressed={activeTab === 'awaiting'} onClick={() => openReviewTab('awaiting')}>
+          <span>Awaiting inspection</span>
+          <strong>{loading || reviewsLoading || reviewsError ? '—' : reviewQueues.awaiting.length}</strong>
+          <small>View assigned inspections →</small>
+        </button>
       </div>
 
-      <section className="near-eol-panel">
-        <div className="near-eol-panel-header">
-          <div className="near-eol-panel-title-row">
-            <h3><i className="fas fa-cog"></i> Rule-Based Life-Used Logic</h3>
-            <button
-              type="button"
-              className="near-eol-info-toggle"
-              aria-label={`${showLifecycleRules ? 'Hide' : 'Show'} rule-based life-used logic`}
-              aria-expanded={showLifecycleRules}
-              aria-controls="near-eol-rule-logic"
-              title={`${showLifecycleRules ? 'Hide' : 'Show'} rule-based life-used logic`}
-              onClick={() => setShowLifecycleRules((current) => !current)}
-            >
-              <i className="fas fa-info"></i>
-            </button>
-          </div>
-          {showLifecycleRules && (
-            <p>Base lifecycle starts with useful life progress. Final risk is then escalated only when supporting condition, repair, physical-count, or status signals are present.</p>
-          )}
-        </div>
+      <section className="near-eol-panel lifecycle-rules-panel" hidden={!showLifecycleRules}>
         {showLifecycleRules && (
           <div className="near-eol-rule-grid" id="near-eol-rule-logic">
             <article className="near-eol-rule-card">
               <h4>Base Life-Used Status</h4>
-              <p>Normal: &lt;80% | Warning: 80-99% | Critical: =100% | Overdue: &gt;100%</p>
+              <p>Rule version {ruleConfig.version}: Normal below {ruleConfig.parameters.warning_threshold_percent}% | Warning: {ruleConfig.parameters.warning_threshold_percent} to 99% | Critical: 100% | Overdue: above 100%. Frequent repairs: {ruleConfig.parameters.frequent_repair_threshold}+ in {ruleConfig.parameters.repair_window_months} months.</p>
             </article>
             <article className="near-eol-rule-card">
               <h4>Escalation Rules</h4>
-              <p>Poor/fair condition, frequent repairs, physical-count mismatch/missing, and issuance-status inconsistency raise concern and trigger inspection alerts.</p>
+              <p>Recorded condition and frequent completed repairs can increase physical lifecycle risk. Accountability discrepancies and overdue or missing verification require separate action without increasing that rating.</p>
             </article>
             <article className="near-eol-rule-card">
               <h4>Final Risk Levels</h4>
@@ -652,21 +642,38 @@ const Alerts = ({ userType }) => {
         )}
       </section>
 
+      {!loading && !loadError && allNormal && (
+        <div className="lifecycle-healthy-summary" role="status">
+          <i className="fas fa-check-circle" aria-hidden="true"></i>
+          All {normalizedAssets.length} assets are currently rated Normal.
+        </div>
+      )}
+
+      {!reviewsError && dueReviews.length > 0 && <div className="lifecycle-review-due-banner" role="status">
+        <span>{dueReviews.length} lifecycle follow-up{dueReviews.length === 1 ? '' : 's'} due. Record the next review to update the follow-up date.</span>
+        <button type="button" onClick={() => openReviewTab('needs')}>View reviews due</button>
+      </div>}
+      {reviewsError && <div className="lifecycle-review-error" role="alert">{reviewsError} <button type="button" onClick={fetchReviews}>Retry reviews</button></div>}
+
       <section className="near-eol-panel">
         <div className="near-eol-tab-row">
           <div className="near-eol-tabs">
             <button type="button" className={activeTab === 'assets' ? 'active' : ''} onClick={() => setActiveTab('assets')}>
               Assets ({searchScopedAssets.length} total)
             </button>
-            <button type="button" className={activeTab === 'extensions' ? 'active' : ''} onClick={() => setActiveTab('extensions')}>
-              Life Extensions ({lifeExtensions.length})
+            <button type="button" className={activeTab === 'needs' ? 'active' : ''} onClick={() => openReviewTab('needs')}>
+              Needs review ({reviewsLoading || reviewsError ? '—' : reviewQueues.needs.length})
             </button>
-            <button type="button" className={activeTab === 'requests' ? 'active' : ''} onClick={() => setActiveTab('requests')}>
-              Replacement Requests ({replacementRequests.length})
+            <button type="button" className={activeTab === 'awaiting' ? 'active' : ''} onClick={() => openReviewTab('awaiting')}>
+              Awaiting inspection ({reviewsLoading || reviewsError ? '—' : reviewQueues.awaiting.length})
+            </button>
+            <button type="button" className={activeTab === 'monitoring' ? 'active' : ''} onClick={() => openReviewTab('monitoring')}>
+              Monitoring / Follow-ups ({reviewsLoading || reviewsError ? '—' : reviewQueues.monitoring.length})
             </button>
           </div>
           <div className="near-eol-tab-summary" aria-label="Current asset risk summary">
             <span className="near-eol-mini-pill normal">{assetOverviewCounts.normal} Normal</span>
+            {assetOverviewCounts.validation > 0 && <span className="near-eol-mini-pill warning">{assetOverviewCounts.validation} Needs validation</span>}
             <span className="near-eol-mini-pill warning">{assetOverviewCounts.warning} Warning</span>
             <span className="near-eol-mini-pill critical">{assetOverviewCounts.critical} Critical</span>
             <span className="near-eol-mini-pill overdue">{assetOverviewCounts.overdue} Overdue</span>
@@ -678,29 +685,31 @@ const Alerts = ({ userType }) => {
             {loading ? (
               <p className="faculty-empty">Loading asset life cycle data...</p>
             ) : (
-              <div className={`enduser-assets-workspace near-eol-assets-workspace ${selectedAsset ? 'split' : ''}`}>
+              <div className="enduser-assets-workspace near-eol-assets-workspace">
                 <div className="enduser-assets-list-panel near-eol-assets-list-panel">
                   <div className="near-eol-filter-row near-eol-filter-row-panel">
                     <input
                       type="search"
-                      placeholder="Search asset..."
+                      aria-label="Search assets"
+                      placeholder="Search name or property number..."
                       value={assetSearch}
                       onChange={(e) => setAssetSearch(e.target.value)}
                     />
-                    <select value={urgencyFilter} onChange={(e) => setUrgencyFilter(e.target.value)}>
-                      <option value="all">All Urgency</option>
+                    <select aria-label="Filter by risk" value={urgencyFilter} onChange={(e) => setUrgencyFilter(e.target.value)}>
+                      <option value="all">All Risk Levels</option>
                       <option value="normal">Normal</option>
+                      <option value="validation">Needs validation</option>
                       <option value="warning">Warning</option>
                       <option value="critical">Critical</option>
                       <option value="overdue">Overdue</option>
                     </select>
-                    <select value={classificationFilter} onChange={(e) => setClassificationFilter(e.target.value)}>
+                    <select aria-label="Filter by classification" value={classificationFilter} onChange={(e) => setClassificationFilter(e.target.value)}>
                       <option value="all">All Classifications</option>
                       {classifications.map((classification) => (
                         <option key={classification.value} value={classification.value}>{classification.label}</option>
                       ))}
                     </select>
-                    <select value={officeFilter} onChange={(e) => setOfficeFilter(e.target.value)}>
+                    <select aria-label="Filter by office" value={officeFilter} onChange={(e) => setOfficeFilter(e.target.value)}>
                       <option value="all">All Offices</option>
                       {offices.map((office) => (
                         <option key={office.value} value={office.value}>{office.label}</option>
@@ -708,219 +717,154 @@ const Alerts = ({ userType }) => {
                     </select>
                   </div>
 
-                  <div className="near-eol-asset-list">
+                  <div className="lifecycle-results-toolbar">
+                    <span role="status">Showing {filteredAssets.length} of {normalizedAssets.length} assets</span>
+                    <span>Highest risk first · Nearest end of useful life next</span>
+                    {hasFilters && <button type="button" onClick={clearAssetFilters}>Clear filters</button>}
+                  </div>
+                  <div className="lifecycle-table-scroll" role="region" aria-label="Asset lifecycle table" tabIndex={0}>
+                    <table className="lifecycle-table">
+                      <caption className="lifecycle-sr-only">Asset risk, useful life progress, and estimated remaining life. Ordered by highest risk, then nearest end of useful life.</caption>
+                      <thead><tr>
+                        <th scope="col">Asset / Property No.</th>
+                        <th scope="col">Office</th>
+                        <th scope="col">Risk / Reason</th>
+                        <th scope="col">Life Used</th>
+                        <th scope="col">Remaining Life <small>Estimated</small></th>
+                        <th scope="col">Action</th>
+                      </tr></thead>
+                      <tbody>
                     {filteredAssets.length > 0 ? (
                       filteredAssets.map((item) => {
                         const progressMetrics = getUsefulLifeProgressMetrics(item);
-                        const percent = clampPercent(progressMetrics.usedPercent);
+                        const percent = progressMetrics.usedPercent;
                         const urgency = item.urgency;
                         const baseLevel = item.base_level || 'normal';
                         const isSelected = Number(selectedAssetId) === Number(item.asset_id);
 
                         return (
-                          <button
-                            type="button"
-                            className={`near-eol-asset-item ${urgency} ${isSelected ? 'selected' : ''}`}
-                            key={`${item.asset_id}-${item.updated_at || ''}`}
-                            onClick={() => setSelectedAssetId(isSelected ? null : item.asset_id)}
-                          >
-                            <span className="near-eol-asset-icon"><i className="fas fa-cube"></i></span>
-                            <span className="near-eol-asset-main">
+                          <tr key={item.asset_id} className={isSelected ? 'selected' : ''}>
+                            <td>
                               <strong>{item.asset_name || 'Unnamed Asset'}</strong>
                               <small>{item.property_number || `Asset #${item.asset_id}`}</small>
-                              <span className="near-eol-asset-meta">
-                                <span className={`near-eol-pill ${urgency}`}>{urgencyLabel[urgency]}</span>
-                                <span className="near-eol-asset-percent">
-                                  Base lifecycle: {baseLevelLabel[baseLevel] || 'Normal'} · {Math.round(percent)}% used
-                                </span>
-                              </span>
-                              <span className="near-eol-asset-submeta">
-                                {item.classification_name || item.category_name || 'Unclassified'}
-                                {' · '}
-                                {item.office_name || 'Unassigned Office'}
-                              </span>
-                            </span>
-                            <span className="near-eol-asset-arrow"><i className="fas fa-chevron-right"></i></span>
-                          </button>
+                              <small>{item.classification_name || item.category_name || 'Unclassified'}</small>
+                            </td>
+                            <td>{item.office_name || 'Unassigned Office'}</td>
+                            <td>
+                              <span className={`near-eol-pill ${urgency}`}>{item.assessment_status === 'needs_validation' && urgency === 'normal' ? 'Needs validation' : urgencyLabel[urgency]}</span>
+                              <small className="lifecycle-risk-reason">{getRiskReason(item)}</small>
+                            </td>
+                            <td>
+                              <span className="lifecycle-percent">{percent === null ? 'Unknown' : `${Math.round(percent)}%`}</span>
+                              {percent !== null && <div className="lifecycle-progress" role="progressbar" aria-label={`${item.asset_name || 'Asset'} useful life used`}
+                                aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, percent)} aria-valuetext={`${Math.round(percent)}% of useful life used`}>
+                                <span style={{ width: `${Math.min(100, percent)}%`, background: lifecycleTone[baseLevel].fill }} />
+                              </div>}
+                            </td>
+                            <td>{progressMetrics.remainingYearsText}<small>{progressMetrics.usefulLifeYears}-year useful life</small></td>
+                            <td><button type="button" className="lifecycle-review-button" id={`lifecycle-review-${item.asset_id}`}
+                              aria-label={`View details for ${item.asset_name || 'asset'} ${item.property_number || item.asset_id}`}
+                              aria-expanded={isSelected} aria-controls={isSelected ? 'lifecycle-asset-detail' : undefined}
+                              aria-haspopup="dialog"
+                              onClick={() => setSelectedAssetId(isSelected ? null : item.asset_id)}>View details</button>
+                              {canManage && (item.urgency !== 'normal' || item.accountability_review_required || item.assessment_status === 'needs_validation' || reviews[item.asset_id]) && <button type="button" className="lifecycle-review-button" onClick={() => setReviewAsset(item)}>{reviews[item.asset_id] ? 'View review' : 'Record review'}</button>}
+                            </td>
+                          </tr>
                         );
                       })
                     ) : (
-                      <p className="faculty-empty">No assets match your current filters.</p>
+                      <tr><td colSpan={6} className="lifecycle-empty">
+                        {loadError ? 'Asset data is unavailable. Please refresh to try again.' : normalizedAssets.length === 0 ? 'No assets available for lifecycle assessment.' : 'No assets match your current filters.'}
+                        {hasFilters && <button type="button" onClick={clearAssetFilters}>Clear filters</button>}
+                      </td></tr>
                     )}
+                      </tbody>
+                    </table>
                   </div>
                 </div>
 
                 {selectedAsset && (
-                  <div className="enduser-assets-detail-panel near-eol-assets-detail-panel">
+                  <LifecycleAssetDialog onClose={() => setSelectedAssetId(null)} returnFocusId={`lifecycle-review-${selectedAssetId}`}>
                     <div className="detail-head near-eol-inline-detail-head">
                       <div>
-                        <h3>{selectedAsset.asset_name || 'Unnamed Asset'}</h3>
-                        <p>
+                        <h2 id="lifecycle-asset-title">{selectedAsset.asset_name || 'Unnamed Asset'}</h2>
+                        <p id="lifecycle-asset-subtitle">
                           {selectedAsset.property_number || `Asset #${selectedAsset.asset_id}`} • {selectedAsset.classification_name || selectedAsset.category_name || 'Unclassified'}
                         </p>
                       </div>
                       <div className="detail-head-actions">
-                        {aiAssistant.enabled && (
-                          <button
-                            type="button"
-                            className="btn btn-gray near-eol-ai-btn"
-                            onClick={() => generateAiNarrative(selectedAsset.asset_id)}
-                            disabled={selectedAiLoading}
-                          >
-                            <i className={`fas ${selectedAiNarrative ? 'fa-sync-alt' : 'fa-robot'}`}></i>{' '}
-                            {selectedAiLoading
-                              ? 'Generating...'
-                              : selectedAiNarrative
-                                ? 'Regenerate AI Explanation'
-                                : 'Generate AI Explanation'}
-                          </button>
-                        )}
-                        <span className={`near-eol-pill ${selectedAssetUrgency}`}>{urgencyLabel[selectedAssetUrgency]}</span>
-                        <button type="button" className="detail-close" onClick={() => setSelectedAssetId(null)}>
-                          <i className="fas fa-times"></i>
+                        <span className={`near-eol-pill ${selectedAssetUrgency}`}>Lifecycle rating: {selectedAsset.assessment_status === 'needs_validation' && selectedAssetUrgency === 'normal' ? 'Needs validation' : urgencyLabel[selectedAssetUrgency]}</span>
+                        <button type="button" className="lifecycle-detail-close" aria-label="Close asset details" autoFocus onClick={() => setSelectedAssetId(null)}>
+                          Close
                         </button>
                       </div>
                     </div>
 
-                    <div className="near-eol-detail-body near-eol-inline-detail-body">
+                    <div className="near-eol-detail-body near-eol-inline-detail-body" tabIndex={0} role="region" aria-label="Lifecycle detail content">
+                      <LifecycleAssetSummary asset={selectedAsset} review={selectedReview} today={reviewToday} reviewsLoading={reviewsLoading} reviewsError={reviewsError} onReview={canManage ? () => { setSelectedAssetId(null); setReviewAsset(selectedAsset); } : undefined} supportingDetails={(
+                      <div className="lifecycle-detail-columns">
+                      <div className="lifecycle-detail-facts">
                       <section className="near-eol-detail-hero">
+                        {selectedAsset.assessment_status === 'needs_validation' && <div className="lifecycle-ai-outdated" role="status"><strong>Needs validation</strong><p>{selectedAsset.validation_issues.join('; ')}. Risk is provisional until these records are verified.</p></div>}
                         <div className="near-eol-detail-hero-top">
                           <div>
-                            <span className="near-eol-section-label">Current Condition</span>
-                            <h4>Asset Health Overview</h4>
+                            <h3>Useful-life progress</h3>
                           </div>
-                          <span className={`near-eol-pill ${selectedAssetUrgency}`}>{urgencyLabel[selectedAssetUrgency]}</span>
                         </div>
 
                         <div className="near-eol-age-summary">
                           <div className="near-eol-age-summary-head">
                             <span className="near-eol-age-summary-title">Useful Life Progress</span>
                             <strong style={{ color: selectedAssetBaseTone.color }}>
-                              {Math.round(selectedAssetPercent)}% used · {selectedAssetProgress.remainingYearsText}
+                              {selectedAsset.age_known === false ? 'Unknown age - needs validation' : `${Math.round(selectedAssetPercent)}% used - ${selectedAssetProgress.remainingYearsText}`}
                             </strong>
                           </div>
-                          <div className="near-eol-progress">
+                          {selectedAsset.age_known !== false && <div className="near-eol-progress">
                             <span style={{ width: `${Math.min(selectedAssetPercent, 100)}%`, background: selectedAssetBaseTone.fill }}></span>
-                          </div>
-                          <p className="near-eol-lifecycle-note">{getLifecycleNote(selectedAssetPercent)}</p>
+                          </div>}
+                          <p className="near-eol-lifecycle-note">{selectedAsset.age_known === false ? 'Validate the acquisition date before calculating age or remaining benchmark life.' : getLifecycleNote(selectedAssetPercent, Number(selectedAsset?.warning_threshold_percent ?? 80))}</p>
                         </div>
 
-                        <div className="near-eol-age-summary near-eol-risk-summary">
-                          <div className="near-eol-age-summary-head">
-                            <span className="near-eol-age-summary-title">Risk-Adjusted Useful Life</span>
-                            <strong className="near-eol-risk-summary-value">
-                              {selectedAssetRiskAdjustedLife.adjustedUsedPercent}% used · {selectedAssetRiskAdjustedLife.adjustedRemainingYears.toFixed(1)} yrs remaining
-                            </strong>
-                          </div>
-                          <div className="near-eol-progress near-eol-risk-progress">
-                            <span style={{ width: `${Math.min(selectedAssetRiskAdjustedLife.adjustedUsedPercent, 100)}%` }}></span>
-                          </div>
-                          <p className="near-eol-lifecycle-note">
-                            {selectedAssetAppliedFactorGroups.length > 0
-                              ? `${Math.round(selectedAssetRiskAdjustedLife.adjustmentRate * 100)}% useful life deduction based on current risk level.`
-                              : 'No risk-based deduction applied.'}
-                          </p>
-                        </div>
+                        <p className="near-eol-lifecycle-note">Exceeding the service-life benchmark prompts review; it does not automatically mean the asset is unserviceable.</p>
 
-                        <div className="near-eol-metric-grid">
-                          <div className="near-eol-metric-card">
-                            <span className="near-eol-metric-label">Standard Useful Life</span>
-                            <strong>{hasDisplayValue(selectedAsset.useful_life_years) ? `${selectedAsset.useful_life_years} years` : 'N/A'}</strong>
-                            <small>Configured useful life benchmark for this asset.</small>
-                          </div>
-                          <div className="near-eol-metric-card">
-                            <span className="near-eol-metric-label">Applied Risk Factors</span>
-                            <strong>{selectedAssetAppliedRiskFactors.length}</strong>
-                            <small>
-                              {selectedAssetAppliedRiskFactors.length > 0
-                                ? selectedAssetAppliedRiskFactors.join('; ')
-                                : 'No additional risk factors applied.'}
-                            </small>
-                          </div>
-                          <div className="near-eol-metric-card">
-                            <span className="near-eol-metric-label">Risk Life Deduction</span>
-                            <strong>{selectedAssetRiskAdjustedLife.deductedYears.toFixed(1)} years</strong>
-                            <small>{Math.round(selectedAssetRiskAdjustedLife.adjustmentRate * 100)}% deduction based on the current risk level.</small>
-                          </div>
-                        </div>
-
-                        <div className="near-eol-detail-lifecycle">
-                          <span className="near-eol-section-label">Final Risk Assessment</span>
-                          <div className="near-eol-status-flow">
-                            <span className={`near-eol-mini-pill ${selectedAssetBaseLevel}`}>{baseLevelLabel[selectedAssetBaseLevel] || 'Normal'}</span>
-                            <i className="fas fa-arrow-right"></i>
-                            <span className={`near-eol-mini-pill ${selectedAssetUrgency} strong`}>{urgencyLabel[selectedAssetUrgency]}</span>
-                          </div>
-                          <p className="near-eol-lifecycle-note">{buildEscalationSummary(selectedAsset)}</p>
-                        </div>
+                        <details className="near-eol-detail-lifecycle lifecycle-evidence-details">
+                          <summary>View assessment evidence</summary>
+                          {selectedAsset.rule_evidence?.length > 0 && <dl className="lifecycle-rule-evidence">{selectedAsset.rule_evidence.map((rule, index) => <div key={index}><dt>{rule.category}: {rule.rule}</dt><dd>{rule.detail}</dd></div>)}</dl>}
+                          <p className="near-eol-lifecycle-note">{selectedAssetAppliedRiskFactors.length ? selectedAssetAppliedRiskFactors.join('; ') : 'No additional risk factors recorded.'}</p>
+                          <p className="near-eol-lifecycle-note">Base lifecycle: {selectedAsset.age_known === false ? 'Unknown' : baseLevelLabel[selectedAssetBaseLevel] || 'Normal'}. {selectedAsset.assessment_status === 'needs_validation' ? 'Provisional risk' : 'Final risk'}: {urgencyLabel[selectedAssetUrgency]}.</p>
+                          <p className="near-eol-lifecycle-note">{selectedAsset.assessment_status === 'needs_validation' ? 'Validate the flagged records before relying on this rating.' : buildEscalationSummary(selectedAsset)}</p>
+                        </details>
                       </section>
 
-                      <div className="near-eol-detail-signals">
-                        {selectedAssetSignals.map((signal) => (
-                          <span className="near-eol-signal-chip" key={`detail-${selectedAsset.asset_id}-${signal}`}>{signal}</span>
-                        ))}
-                      </div>
-
-                      {selectedAiNarrative ? (
-                        <div className="near-eol-ai-narrative-card" ref={narrativeSectionRef}>
-                          <span className="near-eol-section-label">AI-Assisted Risk Narrative</span>
-                          {selectedAiError && <small className="near-eol-ai-narrative-error">{selectedAiError}</small>}
-                          <div className="near-eol-ai-narrative-list">
-                            <div className="near-eol-ai-narrative-item">
-                              <strong>Escalation</strong>
-                              <p>{selectedRiskEscalationText}</p>
-                            </div>
-                            <div className="near-eol-ai-narrative-item">
-                              <strong>Basis</strong>
-                              <p>{selectedRiskBasisText}</p>
-                            </div>
-                            <div className="near-eol-ai-narrative-item">
-                              <strong>Recommendation</strong>
-                              <p>{selectedRecommendationText}</p>
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="near-eol-ai-placeholder" ref={narrativeSectionRef}>
-                          <span className="near-eol-section-label">Risk Narrative</span>
-                          <p>Generate an AI explanation to view the risk escalation, basis, and recommendation for this asset.</p>
-                          {selectedAiError && <small className="near-eol-ai-narrative-error">{selectedAiError}</small>}
-                        </div>
-                      )}
-
+                      <details className="lifecycle-additional-info"><summary>Additional asset information</summary>
                       <div className="near-eol-detail-grid">
-                        <div className="near-eol-detail-block">
-                          <span className="near-eol-detail-label">Condition Band</span>
-                          <p>{selectedAsset.condition_band || 'N/A'}</p>
-                        </div>
                         <div className="near-eol-detail-block">
                           <span className="near-eol-detail-label">Office</span>
                           <p>{selectedAsset.office_name || 'Unassigned Office'}</p>
                         </div>
                         <div className="near-eol-detail-block">
-                          <span className="near-eol-detail-label">Useful Life</span>
-                          <p>{hasDisplayValue(selectedAsset.useful_life_years) ? `${selectedAsset.useful_life_years} years` : 'N/A'}</p>
+                          <span className="near-eol-detail-label">Lifecycle rule version</span>
+                          <p>{selectedAsset.lifecycle_rule_version ?? 0}</p>
                         </div>
                         <div className="near-eol-detail-block">
                           <span className="near-eol-detail-label">Asset Age</span>
                           <p>{hasDisplayValue(selectedAsset.age_years) ? `${selectedAsset.age_years} years` : 'N/A'}</p>
                         </div>
                         <div className="near-eol-detail-block">
-                          <span className="near-eol-detail-label">Maintenance in 12 Months</span>
-                          <p>{Number(selectedAsset.maintenance_count_12m || 0)}</p>
+                          <span className="near-eol-detail-label">Completed Repairs in {selectedAsset.repair_window_months ?? 12} Months</span>
+                          <p>{Number(selectedAsset.repair_count_window ?? selectedAsset.maintenance_count_12m ?? 0)}</p>
                         </div>
                         <div className="near-eol-detail-block">
                           <span className="near-eol-detail-label">Last Count</span>
-                          <p>{formatDateSafe(selectedAssetLastCountDate)}</p>
-                          {!selectedAsset.last_physical_count_date && selectedAsset.date_added && selectedAsset.count_not_yet_due && (
-                            <small>Using the date added until the first {physicalCountFrequency.toLowerCase()} count is due.</small>
-                          )}
-                          {!selectedAsset.last_physical_count_date && selectedAsset.date_added && !selectedAsset.count_not_yet_due && (
-                            <small>Using the date added because this asset has no physical count yet.</small>
+                          <p>{selectedAssetLastCountDate ? formatDateSafe(selectedAssetLastCountDate) : 'No physical count recorded'}</p>
+                          {!selectedAsset.last_physical_count_date && selectedAsset.date_added && (
+                            <small>{selectedAsset.ui_missing_in_physical_count
+                              ? 'Verification is overdue based on the date added; that date is not a completed count.'
+                              : `The date added is used only to schedule the first ${physicalCountFrequency.toLowerCase()} count.`}</small>
                           )}
                         </div>
                         <div className="near-eol-detail-block">
-                          <span className="near-eol-detail-label">Date Added</span>
+                          <span className="near-eol-detail-label">Date acquired</span>
                           <p>{formatDateSafe(selectedAsset.date_added)}</p>
                         </div>
                         <div className="near-eol-detail-block">
@@ -928,61 +872,83 @@ const Alerts = ({ userType }) => {
                           <p>{formatDateSafe(selectedAsset.last_maintenance_date)}</p>
                         </div>
                         <div className="near-eol-detail-block">
-                          <span className="near-eol-detail-label">Replacement Target Year</span>
+                          <span className="near-eol-detail-label">Useful-life benchmark year</span>
                           <p>{selectedAsset.predicted_replacement_year || 'N/A'}</p>
                         </div>
+                      </div></details>
                       </div>
+
+
+                      </div>
+                      )}>
+                      <section className="lifecycle-ai-section" ref={narrativeSectionRef} aria-label="AI explanation">
+                        <h4>Optional AI explanation</h4>
+                        {canManage && (
+                          <button
+                            type="button"
+                            className="btn btn-gray near-eol-ai-btn"
+                            onClick={() => generateAiNarrative(selectedAsset.asset_id)}
+                            disabled={selectedAiLoading || !aiAssistant.enabled}
+                            title={!aiAssistant.enabled ? 'AI explanations are not configured yet.' : undefined}
+                          >
+                            <i className={`fas ${selectedAiNarrative ? 'fa-sync-alt' : 'fa-robot'}`}></i>{' '}
+                            {selectedAiLoading
+                              ? 'Generating...'
+                              : selectedAiNarrative
+                                ? 'Regenerate action explanation'
+                                : 'Explain these actions with AI'}
+                          </button>
+                        )}
+                      {selectedAiNarrative ? (
+                        <div className="near-eol-ai-narrative-card">
+                          <span className="near-eol-section-label">Explanation of these actions</span>
+                          {selectedAiNarrative.guarded_fields?.length > 0 && <details className="lifecycle-explanation-check"><summary>Explanation checked against recorded evidence</summary><p>Unsupported statements were replaced with recorded evidence in: {selectedAiNarrative.guarded_fields.map(field => ({ risk_escalation: 'Current assessment', risk_basis: 'Action explanation', recommendation: 'Next action' }[field] || field)).join(', ')}.</p></details>}
+                          <p className="near-eol-lifecycle-note">Generated: {selectedAiNarrative.generated_at ? new Date(selectedAiNarrative.generated_at).toLocaleString() : 'Time unavailable'}. Based on records available at generation.</p>
+                          <p className="near-eol-lifecycle-note">The rule-based checklist above determines the required actions. AI explains the recorded evidence.</p>
+                          {selectedAiOutdated && <p className="lifecycle-ai-outdated" role="status">Outdated explanation: supporting records have changed. Regenerate to use the latest evidence.</p>}
+                          {selectedAiError && <small className="near-eol-ai-narrative-error">{selectedAiError}</small>}
+                          <p className="lifecycle-action-explanation-text">{selectedRiskBasisText}</p>
+                          <details className="lifecycle-explanation-context"><summary>View assessment and follow-up context</summary>
+                            <div className="near-eol-ai-narrative-item"><strong>Current assessment</strong><p>{selectedRiskEscalationText}</p></div>
+                            <div className="near-eol-ai-narrative-item"><strong>Next action</strong><p>{selectedRecommendationText}</p></div>
+                          </details>
+                        </div>
+                      ) : (
+                        <div className="near-eol-ai-placeholder">
+
+                          <p>{!aiAssistant.enabled
+                            ? 'AI explanations are not configured yet.'
+                            : canManage
+                              ? 'The checklist is ready to use. Generate an optional explanation of why these actions are needed.'
+                              : 'A Property Custodian can explain these actions with AI.'}</p>
+                          {selectedAiError && <small className="near-eol-ai-narrative-error">{selectedAiError}</small>}
+                        </div>
+                      )}
+
+                      </section>
+                      </LifecycleAssetSummary>
+
                     </div>
-                  </div>
+                  </LifecycleAssetDialog>
                 )}
               </div>
             )}
           </>
         )}
 
-        {activeTab === 'extensions' && (
-          <div className="near-eol-list">
-            {lifeExtensions.length > 0 ? (
-              lifeExtensions.map((item) => (
-                <article className="near-eol-item warning" key={`ext-${item.asset_id}`}>
-                  <div className="near-eol-item-head">
-                    <h4>{item.asset_name || 'Unnamed Asset'}</h4>
-                    <span className="near-eol-pill warning">Suggested Extension</span>
-                  </div>
-                  <p>
-                    {item.property_number || `Asset #${item.asset_id}`} - Base lifecycle warning at {Math.round(item.life_percent || 0)}% useful life progress
-                  </p>
-                  <small>{item.recommendation || 'Monitor and evaluate extension feasibility.'}</small>
-                </article>
-              ))
-            ) : (
-              <p className="faculty-empty">No life extension candidates at the moment.</p>
-            )}
-          </div>
-        )}
-
-        {activeTab === 'requests' && (
-          <div className="near-eol-list">
-            {replacementRequests.length > 0 ? (
-              replacementRequests.map((item) => (
-                <article className={`near-eol-item ${item.urgency}`} key={`req-${item.asset_id}`}>
-                  <div className="near-eol-item-head">
-                    <h4>{item.asset_name || 'Unnamed Asset'}</h4>
-                    <span className={`near-eol-pill ${item.urgency}`}>{item.urgency === 'overdue' ? 'Priority Request' : 'Planned Request'}</span>
-                  </div>
-                  <p>
-                    {item.property_number || `Asset #${item.asset_id}`} - Target year {item.predicted_replacement_year || 'N/A'}
-                  </p>
-                  <small>{item.recommendation || 'Replacement planning in progress.'}</small>
-                </article>
-              ))
-            ) : (
-              <p className="faculty-empty">No replacement requests in progress.</p>
-            )}
-          </div>
+        {['needs', 'awaiting', 'monitoring'].includes(activeTab) && !loading && (
+          <LifecycleReviewQueue key={activeTab}
+            assets={reviewQueues[activeTab]}
+            reviews={reviews} today={reviewToday} onReview={setReviewAsset}
+            loading={reviewsLoading} error={reviewsError} onRetry={fetchReviews} />
         )}
 
       </section>
+      {reviewAsset && <LifecycleReviewDialog key={reviewAsset.asset_id} asset={reviewAsset} onClose={() => setReviewAsset(null)}
+        onSaved={review => {
+          setReviews(previous => ({ ...previous, [review.asset_id]: review }));
+          fetchReviews();
+        }} />}
     </div>
   );
 };

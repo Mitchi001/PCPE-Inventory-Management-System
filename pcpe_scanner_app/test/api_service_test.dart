@@ -8,6 +8,27 @@ import 'package:pcpe_scanner_app/main.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('inspection sends a distinct trimmed unserviceable reason', () async {
+    SharedPreferences.setMockInitialValues({'api_token': 'test-token'});
+    final api = ApiService(client: MockClient((request) async {
+      final body = jsonDecode(request.body);
+      expect(body['unserviceable_reason'], 'Broken paper feed');
+      expect(body['findings'], 'Test print failed');
+      return http.Response('{}', 200);
+    }));
+    await api.submitInspection(assignmentId: 1, inspectionDate: '2026-09-26', observedLocation: 'Office', observedConditionRateId: 5, identityVerified: true, locationVerified: true, conditionVerified: true, findings: 'Test print failed', unserviceableReason: '  Broken paper feed  ');
+  });
+  test('maintenance completion sends the selected resulting condition', () async {
+    SharedPreferences.setMockInitialValues({'api_token': 'test-token'});
+    final api = ApiService(client: MockClient((request) async {
+      final body = jsonDecode(request.body);
+      expect(body['resulting_condition_rate_id'], 5);
+      expect(body['maintenance_status'], 'beyond_repair');
+      expect(body['work_done'], 'Assessed damaged board');
+      return http.Response('{}', 200);
+    }));
+    await api.resolveMaintenanceLog(maintenanceLogId: 1, workDone: 'Assessed damaged board', resultingConditionRateId: 5, dateResolved: '2026-09-15', repairCost: 0, maintenanceStatus: 'beyond_repair');
+  });
   test('logout revokes the server token before clearing local credentials', () async {
     SharedPreferences.setMockInitialValues({'api_token': 'test-token', 'queue_owner_id': '1'});
     var called = false;

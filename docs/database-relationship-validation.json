@@ -1,0 +1,11 @@
+{
+  "database": "pcpe_fk_validation_20260929132500",
+  "assertions": 227,
+  "changes_applied": 143,
+  "relationships_verified": 105,
+  "missing_parent_rejections": 105,
+  "nullable_relationships_checked": 55,
+  "history_delete_rejections": 4,
+  "empty_relationships_metadata_only": [],
+  "data_fingerprints_unchanged": true
+}

@@ -1,0 +1,22 @@
+{
+    "installed_at": "2026-09-28T05:14:22+00:00",
+    "backup": "custody-before-install-20260928-051419.json",
+    "migration": "2026_09_28_000001_add_asset_custody_verification",
+    "method": "targeted additive up; migration registry not changed",
+    "asset_count": 77,
+    "assignment_ready": true,
+    "custody_ready": true,
+    "snapshot_ready": true,
+    "refresh": {
+        "evaluated": 76,
+        "changed": 76
+    },
+    "repeat_refresh": {
+        "evaluated": 76,
+        "changed": 0
+    },
+    "risk_counts": {
+        "normal": 75,
+        "replacement_due": 1
+    }
+}

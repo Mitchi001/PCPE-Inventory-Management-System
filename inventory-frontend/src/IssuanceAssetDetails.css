@@ -1,0 +1,26 @@
+.issuance-asset-dialog {
+  margin: auto;
+  padding: 0;
+  border: 0;
+}
+
+.issuance-asset-dialog::backdrop {
+  background: #14213999;
+}
+
+.issuance-page .action-buttons {
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+.issuance-page .action-buttons .btn-icon {
+  flex-shrink: 0;
+}
+
+.btn-icon.btn-issuance-document {
+  background: #6d46a3;
+}
+
+.btn-icon.btn-issuance-document:hover {
+  background: #563582;
+}

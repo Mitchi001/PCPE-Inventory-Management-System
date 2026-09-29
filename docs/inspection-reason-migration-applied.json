@@ -1,0 +1,8 @@
+{
+    "migration": "database/migrations/2026_09_26_000001_add_inspection_unserviceable_reason.php",
+    "applied_at": "2026-09-26T11:50:27+00:00",
+    "already_present": false,
+    "records_before": 9,
+    "records_after": 9,
+    "method": "Direct idempotent up(); existing migration registry tablespace error 1813 prevents artisan migrate. No existing inspection reasons were backfilled."
+}

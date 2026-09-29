@@ -7,12 +7,22 @@ export const returnStages = [
   { key: 'declined', label: 'Declined', statuses: ['declined'] },
 ];
 
+export function getReturnWaitLabel(row, now = Date.now()) {
+  const timestamp = row._returnStage === 'awaiting_receipt' ? row.return_approved_at
+    : row._returnStage === 'requested' ? row.created_at : null;
+  if (!timestamp) return '';
+  const since = Date.parse(timestamp);
+  if (!Number.isFinite(since) || since > now) return '';
+  const days = Math.floor((now - since) / 86400000);
+  return days === 0 ? 'Waiting less than a day' : `Waiting ${days} ${days === 1 ? 'day' : 'days'}`;
+}
+
 export function filterReturnRequests(records, status = 'all', search = '', sort = 'action') {
   const stage = returnStages.find(item => item.key === status);
   const query = search.trim().toLowerCase();
   const closed = new Set(returnStages.filter(item => ['completed', 'declined'].includes(item.key)).flatMap(item => item.statuses));
   return records.filter(row => (!stage || stage.statuses.includes(row._returnStage)) &&
-    [row.asset_name, row.property_number, row.requested_by_name, row.maintenance_log_id, row.fault_type].join(' ').toLowerCase().includes(query))
+    [row.asset_name, row.property_number, row.requested_by_name, `#${row.maintenance_log_id}`, row.fault_type].join(' ').toLowerCase().includes(query))
     .sort((a, b) => {
       if (sort === 'action') {
         const group = Number(closed.has(a._returnStage)) - Number(closed.has(b._returnStage));

@@ -2,10 +2,10 @@ import PaginatedTable from './PaginatedTable';
 import axios from 'axios';
 import { LARAVEL_API_URLS } from './api';
 import './ClerkInventoryDiscrepancyPreview.css';
-import SessionDetailsModal from './SessionDetailsModal';
+import DiscrepancyDetailsModal from './DiscrepancyDetailsModal';
+import { formatDiscrepancyTime as formatDateTime, discrepancyReview } from './discrepancyPresentation';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  formatDateTime,
   InventoryEmptyState,
   InventoryPageHeader,
   InventoryStatusBadge,
@@ -51,7 +51,7 @@ const getSeverity = (record = {}) => {
 const uniqueSortedOptions = (items) => [...new Set(items.map((item) => String(item || '').trim()).filter(Boolean))]
   .sort((left, right) => left.localeCompare(right));
 
-const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIssue = '', initialIssueKey = 0 }) => {
+const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIssue = '', initialSessionId = 0, initialIssueKey = 0 }) => {
   const [search, setSearch] = useState('');
   const [issueFilter, setIssueFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -98,15 +98,16 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
 
   useEffect(() => {
     if (!initialIssueKey) return;
+    if (initialSessionId) setSelectedSessionId(Number(initialSessionId));
 
     if (['all', 'location', 'condition', 'duplicate', 'unregistered'].includes(initialIssue)) {
       setIssueFilter(initialIssue);
       setStatusFilter('all');
     }
-  }, [initialIssue, initialIssueKey]);
+  }, [initialIssue, initialSessionId, initialIssueKey]);
 
   useEffect(() => {
-    if (!selectedSessionId || sessions.some((session) => Number(session.inventory_count_session_id) === Number(selectedSessionId))) {
+    if (!sessions.length || !selectedSessionId || sessions.some((session) => Number(session.inventory_count_session_id) === Number(selectedSessionId))) {
       return;
     }
 
@@ -373,7 +374,7 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
                       <td>
                         <InventoryStatusBadge label={getDiscrepancyType(record)} tone={getIssueTone(issueKey)} />
                       </td>
-                      <td><strong>{record.asset_name || '-'}</strong><small>{record.property_number || record.qr_code_string || '-'}</small></td>
+                      <td><strong>{record.asset_name || '-'}</strong><small className="finding-property-number">{record.property_number || record.qr_code_string || '-'}</small></td>
                       <td><div><strong>Expected:</strong> {getExpectedValue(record)}</div><div><strong>Observed:</strong> {getObservedValue(record)}</div></td>
                       <td>
                         <InventoryStatusBadge label={severity.label} tone={severity.tone} />
@@ -381,8 +382,8 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
                       <td>{record.scanned_by_name || '-'}</td>
                       <td>{formatDateTime(record.scanned_at)}</td>
                       <td>
-                        <InventoryStatusBadge label={record.discrepancy_status || 'Pending'} tone={normalize(record.discrepancy_status) === 'pending' ? 'yellow' : 'blue'} />
-                        {record.discrepancy_verified_by_name ? (
+                        <InventoryStatusBadge label={discrepancyReview(record).label} tone={discrepancyReview(record).tone} />
+                        {!discrepancyReview(record).pending && String(record.discrepancy_verified_by_name || '').trim() ? (
                           <div className="inventory-review-result-note">By {record.discrepancy_verified_by_name}</div>
                         ) : null}
                       </td>
@@ -411,42 +412,12 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
       </div>
 
       {selectedRecord ? (
-        <SessionDetailsModal label="Discrepancy details" onClose={() => setSelectedRecord(null)}>
-          <div className="inventory-discrepancy-modal discrepancy-modal-content">
-            <div className="modal-header">
-              <h3>Discrepancy Details</h3>
-              <button type="button" className="close-btn" onClick={() => setSelectedRecord(null)} aria-label="Close discrepancy details">
-                <i className="fas fa-times"></i>
-              </button>
-            </div>
-            <div className="modal-body">
-              <div className="inventory-discrepancy-detail-head">
-                <InventoryStatusBadge label={getDiscrepancyType(selectedRecord)} tone={getIssueTone(getIssueKey(selectedRecord))} />
-                <span>{formatDateTime(selectedRecord.scanned_at)}</span>
-              </div>
-              <dl className="inventory-detail-list inventory-discrepancy-detail-list">
-                <div><dt>Asset</dt><dd>{selectedRecord.asset_name || '-'}</dd></div>
-                <div><dt>Property No.</dt><dd>{selectedRecord.property_number || selectedRecord.qr_code_string || '-'}</dd></div>
-                <div><dt>Expected</dt><dd>{getExpectedValue(selectedRecord)}</dd></div>
-                <div><dt>Observed</dt><dd>{getObservedValue(selectedRecord)}</dd></div>
-                <div><dt>Severity</dt><dd>{getSeverity(selectedRecord).label}</dd></div>
-                <div><dt>Expected Location</dt><dd>{selectedRecord.expected_location_name || '-'}</dd></div>
-                <div><dt>Scanned Location</dt><dd>{selectedRecord.scanned_location_name || '-'}</dd></div>
-                <div><dt>Recorded Condition</dt><dd>{selectedRecord.recorded_condition_label || '-'}</dd></div>
-                <div><dt>Observed Condition</dt><dd>{selectedRecord.observed_condition_label || '-'}</dd></div>
-                <div><dt>Scanned By</dt><dd>{selectedRecord.scanned_by_name || '-'}</dd></div>
-                <div><dt>Remarks</dt><dd>{selectedRecord.remarks || '-'}</dd></div>
-                <div><dt>Review Status</dt><dd>{selectedRecord.discrepancy_status || 'Pending'}</dd></div>
-                <div><dt>Reviewed By</dt><dd>{selectedRecord.discrepancy_verified_by_name || '-'}</dd></div>
-                <div><dt>Review Remarks</dt><dd>{selectedRecord.discrepancy_remarks || '-'}</dd></div>
-                <div><dt>Last Updated</dt><dd>{formatDateTime(selectedRecord.updated_at)}</dd></div>
-              </dl>
-            </div>
-            <div className="modal-footer inventory-modal-actions">
-              <button type="button" className="btn btn-gray" onClick={() => setSelectedRecord(null)}>Close</button>
-            </div>
-          </div>
-        </SessionDetailsModal>
+        <DiscrepancyDetailsModal
+          key={selectedRecord.inventory_count_id}
+          record={selectedRecord}
+          severity={getSeverity(selectedRecord).label}
+          onClose={() => setSelectedRecord(null)}
+        />
       ) : null}
     </div>
   );

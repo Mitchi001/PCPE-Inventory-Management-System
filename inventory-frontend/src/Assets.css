@@ -1,0 +1,136 @@
+.assets-page {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.assets-page > .page-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.assets-page .assets-add-button {
+  flex-shrink: 0;
+  min-height: 44px;
+  white-space: nowrap;
+  gap: 8px;
+}
+
+.assets-page > .filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  padding: 16px;
+  border: 1px solid #dbe4f0;
+}
+
+.assets-page .filter-bar > .btn-reset {
+  flex: 0 0 auto;
+  height: 44px;
+  white-space: nowrap;
+}
+
+.assets-page .filter-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  flex: 1 1 600px;
+  min-width: 0;
+  gap: 10px;
+}
+
+.assets-page .filter-inputs > *,
+.assets-page .search-wrapper input {
+  width: 100%;
+  min-width: 0;
+}
+
+.assets-page .filter-inputs select,
+.assets-page .search-wrapper input {
+  height: 44px;
+  border-color: #dbe4f0;
+  border-radius: 6px;
+  color: #183153;
+}
+
+.assets-page .assets-list {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+}
+
+.assets-page .assets-list .custom-table {
+  min-width: 1450px;
+}
+
+.assets-page .assets-list th,
+.assets-page .assets-list td {
+  padding: 14px 12px;
+  line-height: 1.5;
+}
+
+.assets-page .assets-list th {
+  color: #475569;
+}
+
+.assets-page .assets-list td:first-child {
+  min-width: 120px;
+}
+
+.assets-page .assets-list td:nth-child(3) {
+  min-width: 210px;
+  max-width: 280px;
+  overflow-wrap: anywhere;
+}
+
+.assets-page .assets-list td:nth-child(7),
+.assets-page .assets-list td:nth-child(8) {
+  min-width: 130px;
+  max-width: 220px;
+  overflow-wrap: anywhere;
+}
+
+.assets-page .assets-list .badge,
+.assets-page .assets-list .asset-condition-pill {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.assets-page .assets-list .action-buttons {
+  flex-wrap: nowrap;
+}
+
+.assets-page .assets-list .btn-icon {
+  flex-shrink: 0;
+}
+
+.assets-page .assets-list .table-pagination {
+  position: sticky;
+  left: 0;
+}
+
+@media (max-width: 600px) {
+  .assets-page {
+    padding: 12px;
+  }
+
+  .assets-page .assets-add-button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .assets-page .asset-view-tabs button {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+
+  .assets-page .asset-view-tabs button strong {
+    margin-left: auto;
+  }
+
+  .assets-page .filter-inputs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

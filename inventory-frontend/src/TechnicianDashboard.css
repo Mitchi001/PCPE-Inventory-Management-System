@@ -1,0 +1,41 @@
+.technician-overview .tech-kpi-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.technician-overview .tech-kpi-grid button { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; border: 1px solid #dfe7f1; border-top: 4px solid #58368c; border-radius: 13px; padding: 18px; background: white; color: #1e293b; cursor: pointer; text-align: left; font: inherit; }
+.technician-overview .tech-kpi-grid button:hover { background: #f8f6ff; border-color: #8568b4; }
+.technician-overview .tech-kpi-grid small { font-size: 13px; color: #64748b; line-height: 1.5; }
+.technician-overview .tech-kpi-grid button.is-overdue { border-top-color: #bc3e22; }
+.technician-overview .tech-kpi-grid .is-overdue strong { color: #a52619; }
+.technician-overview .tech-hero-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex-shrink: 0; }
+.technician-overview .tech-refresh { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; color: #475569; font-size: 13px; }
+.technician-overview .tech-refresh span { color: inherit; font-weight: 400; }
+.technician-overview .tech-summary-note { margin: 0; font-size: 13px; color: #475569; line-height: 1.5; }
+.technician-overview .tech-refresh button, .technician-overview .tech-load-error button, .technician-overview .tech-empty button { min-height: 40px; padding: 8px 14px; border: 1px solid #cbd5e1; border-radius: 8px; background: white; color: #352079; font: inherit; cursor: pointer; }
+.technician-overview .tech-load-error { display: flex; gap: 16px; align-items: center; padding: 16px; border: 1px solid #efc6bb; border-radius: 12px; background: #fff5f2; color: #9c2919; }
+.technician-overview .tech-dashboard-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; }
+.technician-overview .tech-next-job { background: white; padding: 18px; gap: 12px; }
+.technician-overview .tech-job-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.technician-overview .tech-status.overdue { background: #fff1ed; color: #a52619; }
+.technician-overview .tech-next-job .btn { width: fit-content; justify-self: start; min-height: 40px; }
+.technician-overview .tech-next-job dl { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0; }
+.technician-overview .tech-next-job dt { color: #64748b; font-size: 13px; }
+.technician-overview .tech-next-job dd { margin: 4px 0 0; font-size: 15px; overflow-wrap: anywhere; }
+.technician-overview .tech-next-job p { font-size: 15px; line-height: 1.6; margin: 0; color: #475569; }
+.technician-overview .tech-next-job .tech-overdue-note { color: #a52619; font-weight: 700; }
+.technician-overview .tech-priority-note, .technician-overview .tech-limit-note { font-size: 13px; color: #64748b; line-height: 1.6; }
+.technician-overview .tech-work-list button { grid-template-columns: minmax(0, 1fr) auto; min-height: 76px; padding: 16px; font: inherit; }
+.technician-overview .tech-work-list button > span:first-child { min-width: 0; }
+.technician-overview .tech-work-list strong, .technician-overview .tech-work-list small { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.technician-overview .tech-work-list strong { font-size: 15px; line-height: 1.5; }
+.technician-overview .tech-work-list small { font-size: 14px; line-height: 1.6; color: #475569; }
+.technician-overview .tech-work-list h3 { font-size: 15px; margin: 8px 0; }
+.technician-overview .tech-panel-head button { min-height: 40px; font-size: 14px; }
+.technician-overview .tech-empty { padding: 20px 0; color: #64748b; line-height: 1.6; }
+.technician-overview .tech-empty h3 { color: #1e293b; font-size: 18px; }
+.technician-overview button:focus-visible { outline: 3px solid #9f89de; outline-offset: 3px; }
+.technician-overview button:disabled { opacity: .6; cursor: wait; }
+@media (max-width: 1100px) { .technician-overview .tech-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .technician-overview .tech-dashboard-grid { grid-template-columns: 1fr; } .technician-overview .tech-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .technician-overview .tech-hero-actions { align-items: flex-start; flex-shrink: 1; } }
+@media (max-width: 440px) {
+  .technician-overview .tech-kpi-grid button { padding: 14px; }
+  .technician-overview .tech-kpi-grid > :last-child { grid-column: 1 / -1; }
+  .technician-overview .tech-next-job dl { grid-template-columns: 1fr; }
+}

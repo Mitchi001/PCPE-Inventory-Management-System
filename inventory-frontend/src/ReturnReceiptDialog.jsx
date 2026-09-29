@@ -16,6 +16,15 @@ export default function ReturnReceiptDialog({ log, onClose, onComplete }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const retry = log.return_workflow_status === 'awaiting_assignment';
+  const [source, setSource] = useState(null);
+  useEffect(() => {
+    if (retry) return;
+    const controller = new AbortController();
+    axios.get(LARAVEL_API_URLS.returnReceipts, { params: { request_id: Number(log.maintenance_log_id) }, withCredentials: true, signal: controller.signal })
+      .then(({ data }) => setSource(data.source))
+      .catch(() => {}); // Eligibility is checked again inside the receipt transaction.
+    return () => controller.abort();
+  }, [log.maintenance_log_id, retry]);
   const cancelApproval = async () => {
     if (saving || !window.confirm('Cancel this return approval? The asset remains under its current accountability.')) return;
     setSaving(true);
@@ -25,7 +34,7 @@ export default function ReturnReceiptDialog({ log, onClose, onComplete }) {
         action: 'cancel_return_approval', maintenance_log_id: Number(log.maintenance_log_id),
       }, { withCredentials: true });
       invalidateApiCache(LARAVEL_API_URLS.alerts);
-      onComplete(response.data.message);
+      onComplete(response.data.message, response.data.rrsp_id);
     } catch (err) {
       setError(err?.response?.data?.message || 'Unable to cancel return approval.');
     } finally {
@@ -44,7 +53,7 @@ export default function ReturnReceiptDialog({ log, onClose, onComplete }) {
         ...(retry ? {} : form),
       }, { withCredentials: true });
       invalidateApiCache(LARAVEL_API_URLS.alerts);
-      onComplete(response.data.message);
+      onComplete(response.data.message, response.data.rrsp_id);
     } catch (err) {
       setError(err?.response?.data?.message || 'Unable to update the return.');
     } finally {
@@ -61,6 +70,7 @@ export default function ReturnReceiptDialog({ log, onClose, onComplete }) {
         <div className="return-receipt-body">
         {retry ? <p>The asset is received and held from issuance. Retry assignment after an inspector becomes available or another active inspection is closed.</p> : <>
           <p>Confirm physical handover before submitting. For inspected returns, receipt completes the return and applies the inspection outcome.</p>
+          {source && <p><strong>Annex A.6 will be saved on receipt.</strong><br />ICS: {source.ics_number} · End-user: {source.returned_by.name}</p>}
           <label htmlFor="return-identifier">Scan QR or enter property / serial number</label>
           <input id="return-identifier" autoFocus required maxLength={1000} value={form.asset_identifier} onChange={(e) => setForm({ ...form, asset_identifier: e.target.value })} />
           <label htmlFor="return-location">Receiving / storage location</label>

@@ -1,4 +1,5 @@
 import IssuanceHistory from './IssuanceHistory';
+import IssuanceAssetDetails from './IssuanceAssetDetails';
 import PaginatedTable from './PaginatedTable';
 import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
@@ -9,6 +10,7 @@ import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = false }) => {
   const [issuanceReview, setIssuanceReview] = useState(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [detailsAsset, setDetailsAsset] = useState(null);
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formDocumentIds, setFormDocumentIds] = useState(null);
@@ -344,11 +346,11 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
   };
 
   return (
-    <div className="app-container">
+    <div className="app-container issuance-page">
       {formDocumentIds && <IssuanceFormPreview documentIds={formDocumentIds} onClose={() => setFormDocumentIds(null)} />}
       
-      <button className="btn-reset-light" onClick={() => setShowHistory(!showHistory)}>{showHistory ? 'Hide Issuance History' : 'Issuance History'}</button>
-      {showHistory && <IssuanceHistory />}
+      {showHistory && <IssuanceHistory onClose={() => setShowHistory(false)} />}
+      {detailsAsset && <IssuanceAssetDetails key={detailsAsset.asset_id} assetId={detailsAsset.asset_id} onClose={() => setDetailsAsset(null)} />}
       {/* 1. HEADER */}
       <div className="page-header-row" style={{marginBottom: '10px'}}>
         <div>
@@ -425,6 +427,9 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
             onClick={() => {setSearch(''); setClassificationFilter(''); setFundFilter(''); setOfficeFilter(''); setSelectedAssetIds([]);}}
           >
             <i className="fas fa-sync-alt"></i> Reset
+          </button>
+          <button type="button" className="btn-reset-light" aria-haspopup="dialog" onClick={() => setShowHistory(true)}>
+            <i className="fas fa-history" aria-hidden="true"></i> Issuance History
           </button>
           {activeTab === 'available' && (
             <button
@@ -505,9 +510,12 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
                     <td>{item.date_issued ? new Date(item.date_issued).toLocaleDateString() : '-'}</td>
                     <td>
                       <div className="action-buttons">
-                        {item.accountability_document_id && <button className="btn-reset-light" onClick={() => setFormDocumentIds([item.accountability_document_id])}>View / Print {item.reference_type || 'Form'}</button>}
-                        <button className="btn-icon btn-transfer" title="Transfer" onClick={() => { setSelectedAsset(item); setFormData(resetFormData()); setModalType('transfer'); }}>
-                          <i className="fas fa-exchange-alt"></i>
+                        {item.accountability_document_id && <button type="button" className="btn-icon btn-issuance-document" title={`View / Print ${item.reference_type || 'Form'}`} aria-label={`View / Print ${item.reference_type || 'Form'}`} onClick={() => setFormDocumentIds([item.accountability_document_id])}><i className="fas fa-file-alt" aria-hidden="true"></i></button>}
+                        <button type="button" className="btn-icon btn-view" title="View asset details" aria-label="View asset details" aria-haspopup="dialog" onClick={() => setDetailsAsset(item)}>
+                          <i className="fas fa-eye" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" className="btn-icon btn-transfer" title="Transfer asset" aria-label="Transfer asset" onClick={() => { setSelectedAsset(item); setFormData(resetFormData()); setModalType('transfer'); }}>
+                          <i className="fas fa-exchange-alt" aria-hidden="true"></i>
                         </button>
                       </div>
                     </td>
@@ -523,6 +531,10 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
                     <td>{formatAssetValue(item.asset_value)}</td>
                     <td><span className="badge badge-new">New</span></td>
                     <td>
+                      <div className="action-buttons">
+                      <button type="button" className="btn-icon btn-view" title="View asset details" aria-label="View asset details" aria-haspopup="dialog" onClick={() => setDetailsAsset(item)}>
+                        <i className="fas fa-eye" aria-hidden="true"></i>
+                      </button>
                       <button 
                         className="btn-pill-green" 
                         onClick={() => {
@@ -537,6 +549,7 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
                       >
                         <i className="fas fa-share-square"></i> Issue
                       </button>
+                      </div>
                     </td>
                   </>
                 )}

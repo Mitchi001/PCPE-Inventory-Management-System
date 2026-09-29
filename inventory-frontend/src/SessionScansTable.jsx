@@ -7,8 +7,7 @@ import PaginatedTable from './PaginatedTable';
 import { formatDateTime, InventoryStatusBadge } from './inventoryPanels/InventoryPanelShared';
 import { getConditionLabel, getConditionTone, useInventoryCountRecords } from './inventoryPanels/inventoryRoleData';
 
-export default function SessionScansTable({ sessions, inventoryYear, isActive, refreshKey }) {
-  const [selectedId, setSelectedId] = useState('');
+export default function SessionScansTable({ inventory, selectedSession, isActive, refreshKey }) {
   const [search, setSearch] = useState('');
   const [workView, setWorkView] = useState('scanLog');
   const [assetFilter, setAssetFilter] = useState('all');
@@ -17,13 +16,8 @@ export default function SessionScansTable({ sessions, inventoryYear, isActive, r
   const [qrError, setQrError] = useState('');
   const [manualRefreshKey, setManualRefreshKey] = useState(0);
   const tableRefreshKey = Number(refreshKey || 0) + manualRefreshKey;
-  const scopes = sessions.filter(session => ['office', 'department'].includes(session.scope_type)
-    && Number(session.inventory_year) === Number(inventoryYear));
-  const sessionId = scopes.some(session => String(session.inventory_count_session_id) === selectedId)
-    ? selectedId : String(scopes[0]?.inventory_count_session_id || '');
+  const sessionId = String(selectedSession?.inventory_count_session_id || '');
   const query = search.trim().toLowerCase();
-  const selectedSession = scopes.find(session => String(session.inventory_count_session_id) === sessionId);
-  const inventory = sessions.find(session => session.scope_type === 'all' && Number(session.inventory_year) === Number(inventoryYear));
   const canShowQr = Boolean(selectedSession && inventory
     && [12, 13, 16].includes(Number(selectedSession.status_id))
     && [12, 13, 16].includes(Number(inventory.status_id)));
@@ -73,13 +67,8 @@ export default function SessionScansTable({ sessions, inventoryYear, isActive, r
         <i className="fas fa-search" aria-hidden="true" />
         <input aria-label="Search session assets" placeholder={workView === 'scanLog' ? 'Search asset, property number, or scanner' : 'Search asset, property number, or location'} value={search} onChange={event => setSearch(event.target.value)} />
       </div>
-      <select className="filter-select inventory-filter" aria-label="Session to view" value={sessionId} disabled={!scopes.length || qrBusy}
-        onChange={event => { setSelectedId(event.target.value); setQr(null); setQrError(''); }}>
-        {!scopes.length && <option value="">No sessions available</option>}
-        {scopes.map(session => <option key={session.inventory_count_session_id} value={session.inventory_count_session_id}>{session.session_name} ({session.status_label})</option>)}
-      </select>
       {workView === 'toScan' && <select className="filter-select inventory-filter" aria-label="Session asset status" value={assetFilter} onChange={event => setAssetFilter(event.target.value)}>
-        <option value="all">All Scoped Assets</option><option value="scanned">Scanned</option><option value="missing">Missing</option>
+        <option value="all">All Scoped Assets</option><option value="scanned">Scanned</option><option value="missing">Not yet scanned</option>
       </select>}
     </div>
     </div>
@@ -134,7 +123,7 @@ function SessionTargetRows({ sessionId, isActive, refreshKey, query, assetFilter
           <td>{asset.expected_location_name || '-'}</td><td>{asset.office_name || '-'}</td><td>{asset.condition_label || '-'}</td>
           <td>{formatDateTime(asset.last_scanned_at)}</td>
           <td>{scanCount > 1 ? <span className="inventory-duplicate-count"><i className="fas fa-copy" aria-hidden="true" />Scanned {scanCount} times</span> : scanCount}</td>
-          <td><InventoryStatusBadge label={scanCount > 0 ? 'Scanned' : 'Missing'} tone={scanCount > 0 ? 'green' : 'red'} /></td>
+          <td><InventoryStatusBadge label={scanCount > 0 ? 'Scanned' : 'Not yet scanned'} tone={scanCount > 0 ? 'green' : 'gray'} /></td>
         </tr>;
         })}
       </tbody>

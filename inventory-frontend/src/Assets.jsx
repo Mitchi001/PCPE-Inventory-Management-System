@@ -1,6 +1,7 @@
 import { conditionOptions, matchesAssetCondition, assetConditionLabel } from './assetConditions';
 import PaginatedTable from './PaginatedTable';
 import './AssetDetailsModal.css';
+import './Assets.css';
 import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
@@ -152,6 +153,7 @@ const createEmptyFormData = (defaultUnitMeasure = null) => ({
   asset_image_preview: '',
   office_id: '',
   location_id: '',
+  location_assignment_type: 'unclassified',
   customize_units: false,
   unit_details: [],
   pair_details: [],
@@ -163,7 +165,6 @@ const createEmptyFormData = (defaultUnitMeasure = null) => ({
 const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 }) => {
   const [assets, setAssets] = useState([]);
   const [archivedAssets, setArchivedAssets] = useState([]);
-  const [registrationAssets, setRegistrationAssets] = useState([]);
   const [assetViewMode, setAssetViewMode] = useState('registered');
   const [filterText, setFilterText] = useState('');
   const [fundFilter, setFundFilter] = useState('');
@@ -206,7 +207,6 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
         };
         setAssets(res.data.assets.filter((asset) => Number(asset.status_id) !== 7));
         setArchivedAssets(res.data.archived_assets || res.data.assets.filter((asset) => Number(asset.status_id) === 7));
-        setRegistrationAssets(res.data.registration_assets || []);
         setFundOptions((prev) => mergeFundOptions(
           prev.map((row) => row.value),
           nextOptions.fundSources,
@@ -414,9 +414,9 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
       setQuickAddSaving(false);
     }
   };
-  const getStatusMeta = (statusId) => {
+  const getStatusMeta = (statusId, conditionId) => {
     if (String(statusId) === '2') return { label: 'Issued', className: 'badge-issued' };
-    if (String(statusId) === '4') return { label: 'Maintenance', className: 'badge-maintenance' };
+    if (String(statusId) === '4') return { label: Number(conditionId) === 5 ? 'Pending Disposal Review' : 'Maintenance / Repair Assessment', className: 'badge-maintenance' };
     if (String(statusId) === '5') return { label: 'For Disposal', className: 'badge-maintenance' };
     if (String(statusId) === '7') return { label: 'Disposed / Archived', className: 'badge-issued' };
     return { label: 'In Stock', className: 'badge-stock' };
@@ -459,14 +459,7 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
   const isPairUnitMeasure = selectedUnitMeasureName === 'pair';
   const canConfigureLineDetails = hasValidQuantity && hasSelectedUnitMeasure;
 
-  const displayedAssets = assetViewMode === 'archive' ? archivedAssets : assetViewMode === 'registered'
-    ? assets
-    : registrationAssets.filter((item) => {
-        const status = String(item.registration_status || '').toLowerCase();
-        return assetViewMode === 'pending'
-          ? ['pending inspection', 'ready for tagging'].includes(status)
-          : status === 'returned for correction';
-      });
+  const displayedAssets = assetViewMode === 'archive' ? archivedAssets : assets;
 
   const filteredAssets = displayedAssets.filter((item) => {
     const searchValue = filterText.toLowerCase();
@@ -614,6 +607,7 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
         supplier_id: item.supplier_id ? String(item.supplier_id) : '',
         office_id: item.office_id ? String(item.office_id) : '',
         location_id: item.location_id ? String(item.location_id) : '',
+        location_assignment_type: item.location_assignment_type || 'unclassified',
         asset_image: item.asset_image || '',
         asset_image_url: item.asset_image_url || '',
         asset_image_file: null,
@@ -637,12 +631,12 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
     if (!initialActionKey) return;
 
     if (initialAction === 'pending-inspection') {
-      setAssetViewMode('pending');
+      setAssetViewMode('registered');
       setConditionFilter(''); setFilterText(''); setFundFilter(''); setClassificationFilter(''); setOfficeFilter(''); setStatusFilter(''); setInspectionFilter('');
     }
-    if (initialAction === 'condition:poor') {
+    if (initialAction === 'condition:poor' || initialAction === 'condition:poor_or_unserviceable') {
       setAssetViewMode('registered');
-      setConditionFilter('poor');
+      setConditionFilter(initialAction.split(':')[1]);
       setFilterText(''); setFundFilter(''); setClassificationFilter(''); setOfficeFilter(''); setStatusFilter(''); setInspectionFilter('');
     }
     if (initialAction === 'add') {
@@ -886,6 +880,7 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
           property_prefix: formData.property_prefix,
           office_id: formData.office_id,
           location_id: formData.location_id,
+          location_assignment_type: formData.location_assignment_type,
           supplier_id: formData.supplier_id,
           po_number: formData.po_number,
           invoice_number: formData.invoice_number
@@ -956,7 +951,7 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
         if (!deliveryId && res?.data?.delivery_id) deliveryId = Number(res.data.delivery_id);
         totalCreated += Number(res?.data?.created_count || 0);
       }
-      showToast(`Delivery submitted: ${totalCreated} assets sent for inspection`, 'success');
+      showToast(`${totalCreated} accepted assets registered`, 'success');
       setDeliverySaveConfirm(null);
       setModalOpen(false);
       setFormData(createEmptyFormData(defaultUnitMeasure));
@@ -1087,16 +1082,15 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
       </button>
     </div>
   );
-  const pendingRegistrationCount = registrationAssets.filter((item) => ['pending inspection', 'ready for tagging'].includes(String(item.registration_status || '').toLowerCase())).length;
-  const returnedRegistrationCount = registrationAssets.filter((item) => String(item.registration_status || '').toLowerCase() === 'returned for correction').length;
 
   return (
-    <div className="app-container">
+    <div className="app-container assets-page">
       <div className="page-header-row">
         <div>
           <h2 className="page-title"><i className="fas fa-home"></i> Manage Assets</h2>
           <p className="report-subtitle">Register, classify, and maintain asset records and inventory details.</p>
         </div>
+        <button type="button" onClick={() => openForm()} className="btn btn-green assets-add-button"><i className="fas fa-plus" aria-hidden="true"></i> Add Assets</button>
       </div>
 
       <div className="asset-view-tabs" role="tablist" aria-label="Asset registration views">
@@ -1104,16 +1098,6 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
           <i className="fas fa-boxes"></i>
           <span>Assets</span>
           <strong>{assets.length}</strong>
-        </button>
-        <button type="button" className={assetViewMode === 'pending' ? 'active' : ''} onClick={() => setAssetViewMode('pending')}>
-          <i className="fas fa-user-check"></i>
-          <span>Pending Inspection</span>
-          <strong>{pendingRegistrationCount}</strong>
-        </button>
-        <button type="button" className={assetViewMode === 'returned' ? 'active' : ''} onClick={() => setAssetViewMode('returned')}>
-          <i className="fas fa-undo-alt"></i>
-          <span>Returned for Correction</span>
-          <strong>{returnedRegistrationCount}</strong>
         </button>
         <button type="button" className={assetViewMode === 'archive' ? 'active' : ''} onClick={() => { setAssetViewMode('archive'); setStatusFilter(''); setInspectionFilter(''); }}>
           <i className="fas fa-archive" aria-hidden="true"></i><span>Archive</span><strong>{archivedAssets.length}</strong>
@@ -1128,9 +1112,9 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
         <div className="filter-inputs">
           <div className="search-wrapper">
             <i className="fas fa-search"></i>
-            <input type="text" placeholder="Search article, prop #..." value={filterText} onChange={(e) => setFilterText(e.target.value)} />
+            <input type="text" aria-label="Search assets" placeholder="Search article, prop #..." value={filterText} onChange={(e) => setFilterText(e.target.value)} />
           </div>
-          <select value={fundFilter} onChange={(e) => setFundFilter(e.target.value)}>
+          <select aria-label="Fund" value={fundFilter} onChange={(e) => setFundFilter(e.target.value)}>
             <option value="">All Funds</option>
             {fundOptions.map((row) => (
               <option key={row.value} value={row.value}>
@@ -1138,7 +1122,7 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
               </option>
             ))}
           </select>
-          <select value={classificationFilter} onChange={(e) => setClassificationFilter(e.target.value)}>
+          <select aria-label="Classification" value={classificationFilter} onChange={(e) => setClassificationFilter(e.target.value)}>
             <option value="">All Classifications</option>
             {options.classifications.map((row) => (
               <option key={row.classification_id || row.category_id} value={row.classification_id || row.category_id}>
@@ -1146,7 +1130,7 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
               </option>
             ))}
           </select>
-          <select value={officeFilter} onChange={(e) => setOfficeFilter(e.target.value)}>
+          <select aria-label="Office" value={officeFilter} onChange={(e) => setOfficeFilter(e.target.value)}>
             <option value="">All Offices</option>
             {options.offices.map((row) => (
               <option key={row.office_id} value={row.office_id}>
@@ -1154,31 +1138,30 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
               </option>
             ))}
           </select>
-          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <select aria-label="Asset status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
             <option value="">All Asset Status</option>
             <option value="1">In Stock</option>
             <option value="2">Issued</option>
-            <option value="4">Maintenance</option>
+            <option value="4">Maintenance / Pending Disposal Review</option>
           </select>
           <select aria-label="Asset condition" value={conditionFilter} onChange={event => setConditionFilter(event.target.value)}>
             <option value="">All Conditions</option>
             {conditionOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
-          <select value={inspectionFilter} onChange={(e) => setInspectionFilter(e.target.value)}>
+          <select aria-label="Inspection state" value={inspectionFilter} onChange={(e) => setInspectionFilter(e.target.value)}>
             <option value="">All Inspection State</option>
             <option value="active">Active Inspection</option>
             <option value="history">Has Inspection History</option>
           </select>
-          <button onClick={() => openForm()} className="btn btn-green"><i className="fas fa-plus"></i> Add New Item</button>
         </div>
       </div>
 
       {conditionFilter && <p className="report-subtitle" role="status">
         Showing {conditionOptions.find(([value]) => value === conditionFilter)?.[1].toLowerCase()}-condition assets: <strong>{filteredAssets.length}</strong> matching.
-        {conditionFilter === 'poor' && ' Poor includes Unserviceable, matching the dashboard.'}
+        {conditionFilter === 'poor_or_unserviceable' && ' This combined view matches the dashboard total.'}
         {' '}<button className="btn-reset-light" onClick={() => setConditionFilter('')}>Clear condition filter</button>
       </p>}
-      <div className="table-wrapper">
+      <div className="table-wrapper assets-list" role="region" aria-label="Assets table" tabIndex={0}>
         <PaginatedTable className="custom-table">
           <thead>
             <tr><th>Property Number</th><th>Article</th><th>Description</th><th>UoM</th><th>Classification</th><th>Fund</th><th>Office</th><th>Location</th><th>Status</th><th>Condition</th><th>Inspection</th><th>Action</th></tr>
@@ -1196,7 +1179,7 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
                 <td>{item.location_name || '-'}</td>
                 <td>
                   {['registered', 'archive'].includes(assetViewMode) ? (
-                    <span className={`badge ${getStatusMeta(item.status_id).className}`}>{getStatusMeta(item.status_id).label}</span>
+                    <span className={`badge ${getStatusMeta(item.status_id, item.condition_rate_id).className}`}>{getStatusMeta(item.status_id, item.condition_rate_id).label}</span>
                   ) : (
                     <span className={`inspection-status asset-registration-chip ${getRegistrationStatusMeta(item.registration_status).className}`}>
                       {getRegistrationStatusMeta(item.registration_status).label}
@@ -1245,7 +1228,7 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
         <div className="modal-overlay">
           <div className="modal-card modal-lg asset-batch-modal">
             <div className="modal-header">
-              <h3>{formData.asset_id ? 'Edit Asset' : 'Receive New Asset Batch'}</h3>
+              <h3>{formData.asset_id ? 'Edit Asset' : 'Register Accepted Assets'}</h3>
               <button onClick={() => setModalOpen(false)} className="close-btn">&times;</button>
             </div>
 
@@ -1325,8 +1308,17 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
                       <label>Department</label>
                       <input className="form-control" value={selectedDepartmentLabel} readOnly />
                     </div>
+                    <div className="form-group">
+                      <label>Location assignment type</label>
+                      <select className="form-control" value={formData.location_assignment_type || 'unclassified'} onChange={e => setFormData(prev => ({ ...prev, location_assignment_type: e.target.value }))}>
+                        <option value="unclassified">Not classified</option>
+                        <option value="fixed">Fixed</option>
+                        <option value="mobile">Mobile / shared</option>
+                      </select>
+                      <small>Office and accountable person establish responsibility. Mobile assets may move between rooms.</small>
+                    </div>
                     <div className="form-group asset-batch-location-field">
-                      {quickAddLabel('Location', 'location')}
+                      {quickAddLabel(formData.location_assignment_type === 'mobile' ? 'Home / storage location (optional)' : 'Assigned location', 'location')}
                       <select className="form-control" value={formData.location_id || ''} onChange={(e) => handleLocationChange(e.target.value)}>
                         <option value="">{effectiveOfficeId ? '-- Select Location --' : '-- Select Campus Location --'}</option>
                         {selectableLocations.map((row) => (
@@ -1415,15 +1407,15 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
                     <div className="asset-batch-delivery-head">
                       <div>
                         <h4>Delivery Details</h4>
-                        <p>Choose an existing delivery or enter the supplier and document numbers for a new one.</p>
+                        <p>Record references from existing documents for assets already accepted outside this system.</p>
                       </div>
                     </div>
 
                     <div className={`asset-batch-delivery-grid ${formData.delivery_id ? 'has-existing-delivery' : ''}`}>
                       <div className="form-group">
-                        <label>Delivery</label>
+                        <label>Delivery reference group</label>
                         <select className="form-control" value={formData.delivery_id || ''} onChange={(e) => handleDeliveryChange(e.target.value)}>
-                          <option value="">-- New Delivery --</option>
+                          <option value="">-- New reference group --</option>
                           {(options.deliveries || []).map((row) => (
                             <option key={row.delivery_id} value={row.delivery_id}>
                               {(row.delivery_code || `DEL-${row.delivery_id}`)}{row.po_number ? ` | PO: ${row.po_number}` : ''}
@@ -1667,7 +1659,16 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
                       <input className="form-control" value={selectedDepartmentLabel} readOnly />
                     </div>
                     <div className="form-group">
-                      {quickAddLabel('Location', 'location')}
+                      <label>Location assignment type</label>
+                      <select className="form-control" value={formData.location_assignment_type || 'unclassified'} onChange={e => setFormData(prev => ({ ...prev, location_assignment_type: e.target.value }))}>
+                        <option value="unclassified">Not classified</option>
+                        <option value="fixed">Fixed</option>
+                        <option value="mobile">Mobile / shared</option>
+                      </select>
+                      <small>Office and accountable person establish responsibility. Mobile assets may move between rooms.</small>
+                    </div>
+                    <div className="form-group">
+                      {quickAddLabel(formData.location_assignment_type === 'mobile' ? 'Home / storage location (optional)' : 'Assigned location', 'location')}
                       <select className="form-control" value={formData.location_id || ''} onChange={(e) => handleLocationChange(e.target.value)}>
                         <option value="">{effectiveOfficeId ? '-- Select Location --' : '-- Select Campus Location --'}</option>
                         {selectableLocations.map((row) => (
@@ -1738,7 +1739,7 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
 
               <div className="modal-footer full-width">
                 <button type="button" onClick={() => setModalOpen(false)} className="btn btn-gray">Cancel</button>
-                <button type="submit" className="btn btn-green">{formData.asset_id ? 'Save Asset' : 'Save Added Items'}</button>
+                <button type="submit" className="btn btn-green">{formData.asset_id ? 'Save / Register Asset' : 'Register Added Items'}</button>
               </div>
             </form>
           </div>
@@ -1757,7 +1758,7 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
                 <i className="fas fa-boxes"></i>
               </div>
               <p className="confirm-modal-message">
-                This will save the queued items and create asset records for this delivery.
+                Register only assets already inspected and accepted outside this system. This saves inventory records; it does not perform acceptance.
               </p>
               <div className="asset-save-confirm-summary">
                 <div>
@@ -1890,7 +1891,7 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
                 <h3 id="asset-details-title">{getAssetDisplayName(viewAsset)}</h3>
                 <div className="asset-view-title-meta">
                   <span>{viewAsset.property_number || '-'}</span>
-                  <span className={`badge ${getStatusMeta(viewAsset.status_id).className}`}>{getStatusMeta(viewAsset.status_id).label}</span>
+                  <span className={`badge ${getStatusMeta(viewAsset.status_id, viewAsset.condition_rate_id).className}`}>{getStatusMeta(viewAsset.status_id, viewAsset.condition_rate_id).label}</span>
                   <span className={`asset-condition-pill condition-${String(viewAsset.condition_label || 'new').trim().toLowerCase().replace(/\s+/g, '-')}`}>{viewAsset.condition_label || 'New'}</span>
                 </div>
               </div>
@@ -1948,6 +1949,7 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
                   </div>
 
                   <div className="asset-view-section-title">Assignment</div>
+                  <div className="asset-view-item"><span className="asset-view-label">Location assignment type</span><strong>{{ fixed: 'Fixed', mobile: 'Mobile / shared' }[viewAsset.location_assignment_type] || 'Not classified'}</strong></div>
                   <div className="asset-view-item">
                     <span className="asset-view-label">Office</span>
                     <strong>{viewAsset.office_name || '-'}</strong>

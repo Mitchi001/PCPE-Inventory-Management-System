@@ -202,7 +202,7 @@ const Dashboard = ({ userType, onNavigate }) => {
     { key: 'new', label: 'New', value: conditionMonitor.new, color: '#10b981', percent: conditionPercentages.new || 0 },
     { key: 'good', label: 'Good', value: conditionMonitor.good, color: '#16a34a', percent: conditionPercentages.good || 0 },
     { key: 'fair', label: 'Fair', value: conditionMonitor.fair, color: '#eab308', percent: conditionPercentages.fair || 0 },
-    { key: 'poor', label: 'Poor', value: conditionMonitor.poor, color: '#f97316', percent: conditionPercentages.poor || 0 },
+    { key: 'poor', label: 'Poor / Unserviceable', value: conditionMonitor.poor, color: '#f97316', percent: conditionPercentages.poor || 0 },
   ];
 
   const classificationData = Array.isArray(stats.classification_breakdown) ? stats.classification_breakdown : [];
@@ -283,7 +283,7 @@ const Dashboard = ({ userType, onNavigate }) => {
 
   const attentionCards = [
     { key: 'old-issued', label: 'Issued Over 90 Days', value: oldIssuedCount, icon: 'fas fa-calendar-day', tone: 'yellow', page: 'issuance', options: { tab: 'issued', overdue: true } },
-    { key: 'poor', label: 'Poor Condition', value: poorConditionCount, icon: 'fas fa-exclamation-triangle', tone: 'orange', page: 'assets', options: { action: 'condition:poor' } },
+    { key: 'poor', label: 'Poor / Unserviceable', value: poorConditionCount, icon: 'fas fa-exclamation-triangle', tone: 'orange', page: 'assets', options: { action: 'condition:poor_or_unserviceable' } },
     { key: 'disposal', label: 'Disposal Candidates', value: disposalCandidateCount + condemnedCount, icon: 'fas fa-clipboard-check', tone: 'red', page: 'disposalVerification' }
   ];
 

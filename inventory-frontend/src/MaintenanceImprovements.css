@@ -1,0 +1,116 @@
+.maintenance-completion { width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid #dbe4f0; border-radius: 20px; color: #1e293b; background: white; box-shadow: 0 24px 70px #0f172a44; }
+.maintenance-completion::backdrop { background: #0f172ab8; }
+.maintenance-completion form { display: flex; flex-direction: column; max-height: calc(100dvh - 34px); }
+.maintenance-completion header, .maintenance-completion footer { display: flex; align-items: center; gap: 12px; padding: 18px 24px; flex-shrink: 0; }
+.maintenance-completion header { justify-content: space-between; border-bottom: 1px solid #e2e8f0; }
+.maintenance-completion h2 { font-size: 23px; margin: 0; }
+.maintenance-completion footer { justify-content: flex-end; border-top: 1px solid #e2e8f0; }
+.maintenance-completion button { border: 1px solid #cbd5e1; border-radius: 10px; min-height: 42px; padding: 8px 16px; background: white; color: #1e293b; cursor: pointer; font: inherit; }
+.maintenance-completion button.completion-primary { background: #352079; color: white; border-color: #352079; }
+.maintenance-completion button:disabled { opacity: .6; cursor: wait; }
+.completion-body { padding: 20px 24px; overflow-y: auto; min-height: 0; }
+.completion-asset { background: #f6f4fc; border: 1px solid #e2dcf4; border-radius: 12px; padding: 16px; margin-bottom: 20px; }
+.completion-asset strong { font-size: 17px; }
+.completion-asset dl, .completion-review { margin: 12px 0 0; display: grid; gap: 12px; }
+.maintenance-completion dt { color: #64748b; font-size: 13px; }
+.maintenance-completion dd { margin: 3px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.completion-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.completion-fields label { display: grid; gap: 8px; font-size: 14px; font-weight: 600; min-width: 0; }
+.completion-fields input, .completion-fields select, .completion-fields textarea { width: 100%; box-sizing: border-box; min-height: 44px; border: 1px solid #cbd5e1; border-radius: 9px; padding: 10px; font: inherit; background: white; color: #1e293b; }
+.completion-fields textarea { resize: vertical; }
+.completion-fields small, .completion-fields p { font-weight: 400; line-height: 1.5; margin: 0; }
+.completion-wide { grid-column: 1 / -1; }
+.completion-error { color: #a52619; }
+.completion-fields [aria-invalid="true"] { border-color: #a52619; }
+.maintenance-completion :focus-visible, .maint-tech-work-panel :focus-visible { outline: 3px solid #9f89de; outline-offset: 3px; }
+.maint-track-page.maint-technician-queue { width: 100%; max-width: 100%; box-sizing: border-box; margin-inline: 0; }
+.maint-tech-work-panel .maint-calendar-work-head { margin-bottom: 0; }
+.maint-tech-work-panel .maint-tech-work-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 480px), 1fr)); align-items: start; }
+.maint-tech-work-panel .maint-tech-work-card { padding: 18px; gap: 10px; min-width: 0; }
+.maint-tech-work-panel .maint-tech-work-card h5 { font-size: 19px; margin: 0; overflow-wrap: anywhere; }
+.maint-tech-work-panel .maint-tech-work-meta { grid-template-columns: 1fr; gap: 8px; font-size: 14px; color: #475569; }
+.maint-tech-work-panel .maint-tech-work-meta span { font-size: 15px; line-height: 1.5; font-weight: 400; color: #475569; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.maint-tech-work-panel .maint-tech-work-card p { font-size: 15px; line-height: 1.6; color: #475569; margin: 8px 0; }
+.maint-tech-work-panel .maint-tech-work-actions { justify-content: flex-start; gap: 10px; }
+.maint-tech-work-panel .maint-tech-work-actions button { min-height: 40px; padding: 8px 16px; font-size: 14px; }
+.maint-queue-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 4px 0 0; }
+.maint-queue-controls label { display: grid; gap: 6px; font-size: 14px; }
+.maint-queue-controls label:first-child { flex: 1; min-width: min(240px, 100%); }
+.maint-queue-controls input, .maint-queue-controls select { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; min-height: 42px; font: inherit; }
+.maint-tech-work-panel .maint-overdue-badge { color: #a52619; background: #fff1ed; }
+.maint-tech-work-panel .maint-tech-stage-tabs { display: flex; flex-wrap: wrap; gap: 8px; background: transparent; border: 0; padding: 0; }
+.maint-tech-work-panel .maint-tech-stage-tabs button { flex: 0 1 auto; gap: 12px; white-space: normal; min-height: 44px; border: 1px solid #dbe4f0; }
+.maint-tech-work-panel .maint-tech-stage-tabs button.active { border-color: #1b3e67; }
+.maint-tech-work-panel .maint-queue-controls .maint-today-filter { display: flex; align-items: center; gap: 8px; min-height: 42px; }
+.maint-tech-work-panel .maint-today-filter input { width: 18px; height: 18px; min-height: 18px; margin: 0; accent-color: #352079; }
+.maint-tech-work-panel .maint-queue-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 12px; min-height: 32px; margin: 0; }
+.maint-tech-work-panel .maint-queue-summary .maint-text-button { min-height: 32px; padding: 4px 8px; font-size: 14px; }
+.maint-tech-work-panel .maint-queue-summary p { margin: 0; color: #475569; font-size: 14px; }
+.maint-tech-work-panel .maint-text-button { border: 0; border-radius: 6px; background: transparent; color: #352079; min-height: 40px; padding: 8px; font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.maint-tech-work-panel .maint-text-button:hover { background: #f6f4fc; }
+.maint-track-page.maint-technician-queue { background: transparent; gap: 16px; }
+.maint-technician-queue .maint-tech-work-panel { container-type: inline-size; padding: 20px; gap: 16px; box-shadow: 0 2px 8px #0f172a06; }
+.maint-tech-work-panel .maint-calendar-work-head h4 { font-size: 18px; }
+.maint-tech-work-panel .maint-calendar-work-head p { font-size: 14px; line-height: 1.5; }
+.maint-tech-work-panel .btn.maint-log-btn, .maint-tech-work-panel .maint-job-primary { background: #39257c; border: 1px solid #39257c; color: #fff; border-radius: 8px; min-height: 40px; padding: 9px 14px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.maint-tech-work-panel .btn.maint-log-btn:hover, .maint-tech-work-panel .maint-job-primary:hover { background: #2c1b63; }
+.maint-tech-work-panel .maint-job-primary:disabled { opacity: .6; cursor: wait; }
+.maint-tech-work-panel .maint-tech-stage-tabs button.active { background: #f1edfb; border-color: #b9a9df; color: #39257c; }
+.maint-tech-work-panel .maint-tech-stage-tabs button strong { background: #f1f5f9; color: #475569; }
+.maint-tech-work-panel .maint-tech-stage-tabs button.active strong { background: #e2d9f5; color: #39257c; }
+.maint-tech-work-panel .maint-queue-controls input, .maint-tech-work-panel .maint-queue-controls select { color: #334155; background: white; }
+.maint-job-list { min-width: 0; }
+.maint-job-columns, .maint-job-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(105px, .7fr) minmax(130px, .9fr) minmax(0, 1.3fr) 165px; gap: 20px; align-items: start; padding: 18px 16px; }
+.maint-job-columns { padding-block: 12px; background: #f8fafc; border-block: 1px solid #e2e8f0; color: #64748b; font-size: 12px; font-weight: 600; }
+.maint-job-row { border-bottom: 1px solid #e2e8f0; font-size: 14px; line-height: 1.5; color: #334155; }
+.maint-job-row.is-overdue { border-left: 3px solid #dc7777; padding-left: 13px; background: linear-gradient(90deg, #fff7f7, #fff 28%); }
+.maint-job-row > div { min-width: 0; overflow-wrap: anywhere; }
+.maint-job-asset, .maint-job-state, .maint-job-date, .maint-job-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.maint-job-row h5 { font-size: 16px; color: #172b48; margin: 0; font-weight: 700; }
+.maint-job-property { color: #475569; font-size: 13px; }
+.maint-job-location, .maint-job-type, .maint-job-technician, .maint-job-condition { color: #64748b; font-size: 13px; }
+.maint-job-row .maint-chip { font-size: 12px; white-space: normal; }
+.maint-job-row .maint-chip.ongoing { color: #7c5100; background: #fff4d6; }
+.maint-job-row .maint-chip.requested, .maint-job-row .maint-chip.scheduled { color: #355779; background: #edf3fa; }
+.maint-job-row .maint-chip.resolved { color: #166534; background: #dcfce7; }
+.maint-job-row .maint-chip.beyond_repair { color: #991b1b; background: #fee2e2; }
+.maint-job-overdue { color: #b42323; background: #ffeded; border-radius: 5px; padding: 2px 6px; font-size: 12px; }
+.maint-job-due { color: #805500; font-size: 12px; }
+.maint-job-notes p { margin: 0 0 6px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
+.maint-job-row .maint-job-actions { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px; overflow: visible; }
+.maint-tech-work-panel .maint-job-icon { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 44px; width: 44px; height: 44px; padding: 0; border: 1px solid #dbe2ea; border-radius: 8px; background: #fff; color: #475569; cursor: pointer; }
+.maint-tech-work-panel .maint-job-icon:hover { background: #f1edfb; border-color: #b9a9df; color: #39257c; }
+.maint-tech-work-panel .maint-job-icon.maint-job-primary { background: #39257c; border-color: #39257c; color: #fff; }
+.maint-tech-work-panel .maint-job-icon.maint-job-primary:hover { background: #2c1b63; }
+.maint-job-icon svg { width: 19px; height: 19px; flex-shrink: 0; }
+.maint-job-tooltip { position: absolute; bottom: calc(100% + 8px); right: 0; z-index: 5; width: max-content; padding: 6px 9px; border-radius: 6px; background: #17243a; color: #fff; font-size: 12px; font-weight: 500; line-height: 1.4; white-space: nowrap; pointer-events: none; visibility: hidden; opacity: 0; }
+.maint-job-icon:hover .maint-job-tooltip, .maint-job-icon:focus-visible .maint-job-tooltip { visibility: visible; opacity: 1; }
+@media (max-width: 600px) { .maint-job-tooltip { right: auto; left: 0; } }
+.maint-job-mobile-label { display: none; }
+@container (max-width: 900px) {
+  .maint-job-columns { display: none; }
+  .maint-job-rows { display: grid; gap: 12px; }
+  .maint-job-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border: 1px solid #e2e8f0; border-radius: 10px; gap: 16px; }
+  .maint-job-state { align-items: flex-end; }
+  .maint-job-actions { grid-column: 1 / -1; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 12px; }
+  .maint-job-mobile-label { display: block; color: #64748b; font-size: 12px; margin-bottom: 2px; }
+}
+@container (max-width: 460px) {
+  .maint-job-row { grid-template-columns: minmax(0, 1fr); }
+  .maint-job-state { flex-direction: row; align-items: center; gap: 10px; }
+}
+@media (max-width: 600px) {
+  .maint-track-page.maint-technician-queue { padding: 8px; }
+  .maint-technician-queue .maint-tech-work-panel { padding: 14px; }
+  .maint-tech-work-panel .maint-calendar-work-head { flex-direction: column; align-items: flex-start; }
+  .maint-tech-work-panel .maint-calendar-work-head .maint-log-btn { min-height: 40px; width: auto; }
+  .maint-tech-work-panel .maint-queue-controls { gap: 10px; }
+  .maint-tech-work-panel .maint-tech-stage-tabs button { flex: 1 1 125px; }
+  .maint-tech-work-panel .maint-queue-controls label { min-width: 0; width: 100%; }
+  .maint-tech-work-panel .maint-queue-controls input, .maint-tech-work-panel .maint-queue-controls select { max-width: 100%; box-sizing: border-box; }
+  .completion-fields { grid-template-columns: 1fr; }
+  .completion-body, .maintenance-completion header, .maintenance-completion footer { padding: 16px; }
+  .maintenance-completion h2 { font-size: 20px; }
+  .maintenance-completion footer { flex-wrap: wrap; }
+  .maint-tech-work-panel .maint-tech-work-meta { grid-template-columns: 1fr; }
+}

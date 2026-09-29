@@ -1,3 +1,5 @@
+import AdminSystemSettings from './AdminSystemSettings';
+import './AdminWorkspace.css';
 import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
@@ -52,6 +54,9 @@ const Settings = ({ onProfileUpdate, userInfo }) => {
     confirm_password: ''
   });
   const [systemSettings, setSystemSettings] = useState(defaultSystemSettings);
+  const [savedSettings, setSavedSettings] = useState(JSON.stringify(defaultSystemSettings));
+  const dirty = JSON.stringify(systemSettings) !== savedSettings;
+  useEffect(() => { if (!dirty) return; const warn = event => { event.preventDefault(); event.returnValue = ''; }; window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn); }, [dirty]);
   const [profilePicture, setProfilePicture] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -100,7 +105,7 @@ const Settings = ({ onProfileUpdate, userInfo }) => {
 
         if (res.data.system_settings) {
           const s = res.data.system_settings;
-          setSystemSettings({
+          const loadedSettings = {
             default_useful_life_years: Number(s.default_useful_life_years ?? 5),
             aging_threshold_percent: Number(s.aging_threshold_percent ?? 70),
             critical_risk_threshold_percent: Number(s.critical_risk_threshold_percent ?? 90),
@@ -124,7 +129,9 @@ const Settings = ({ onProfileUpdate, userInfo }) => {
             contact_email: s.contact_email || defaultSystemSettings.contact_email,
             version_number: s.version_number || defaultSystemSettings.version_number,
             logo_url: s.logo_url || defaultSystemSettings.logo_url
-          });
+          };
+          setSystemSettings(loadedSettings);
+          setSavedSettings(JSON.stringify(loadedSettings));
         }
       })
       .catch(() => showMessage('Error loading settings', 'error'));
@@ -180,8 +187,8 @@ const Settings = ({ onProfileUpdate, userInfo }) => {
       setLoading(false);
       return;
     }
-    if (passwordForm.new_password.length < 6) {
-      showMessage('Password must be at least 6 characters long!', 'error');
+    if (passwordForm.new_password.length < Number(userData.minimum_password_length || 8)) {
+      showMessage(`Password must be at least ${userData.minimum_password_length || 8} characters long.`, 'error');
       setLoading(false);
       return;
     }
@@ -210,6 +217,7 @@ const Settings = ({ onProfileUpdate, userInfo }) => {
         settings: systemSettings
       }, { withCredentials: true });
       invalidateApiCache(API_URL);
+      setSavedSettings(JSON.stringify(systemSettings));
       if (res.data?.system_settings) {
         showMessage(res.data.message || 'System settings updated', 'success');
       } else {
@@ -226,7 +234,7 @@ const Settings = ({ onProfileUpdate, userInfo }) => {
     <div className="app-container settings-layout-container">
       <div className="page-header-row" style={{ marginBottom: '10px' }}>
         <h2 className="page-title">
-          <i className="fas fa-cogs"></i> Settings
+          <i className="fas fa-cogs"></i> {isAdmin ? 'System Settings' : 'Settings'}
         </h2>
       </div>
 
@@ -257,178 +265,10 @@ const Settings = ({ onProfileUpdate, userInfo }) => {
             <div className="settings-panel fade-in">
               <div className="panel-header">
                 <h3>Purpose of System Settings</h3>
-                <p>Configure system-wide rules, thresholds, security, global defaults, and feature toggles.</p>
+                <p>Manage supported system settings. Unavailable controls are clearly marked and cannot be changed.</p>
               </div>
 
-              <form onSubmit={handleSystemSettingsSave}>
-                <div className="admin-settings-section">
-                  <h4>1. Asset & Life Span Settings</h4>
-                  <div className="form-row-split">
-                    <div className="form-group">
-                      <label>Default Useful Life (Years)</label>
-                      <input className="form-control" type="number" min="1" value={systemSettings.default_useful_life_years} onChange={(e) => setSystemSettings({ ...systemSettings, default_useful_life_years: Number(e.target.value) })} />
-                    </div>
-                    <div className="form-group">
-                      <label>Aging Threshold (%)</label>
-                      <input className="form-control" type="number" min="1" max="100" value={systemSettings.aging_threshold_percent} onChange={(e) => setSystemSettings({ ...systemSettings, aging_threshold_percent: Number(e.target.value) })} />
-                    </div>
-                  </div>
-                  <div className="form-row-split">
-                    <div className="form-group">
-                      <label>Critical Risk Threshold (%)</label>
-                      <input className="form-control" type="number" min="1" max="100" value={systemSettings.critical_risk_threshold_percent} onChange={(e) => setSystemSettings({ ...systemSettings, critical_risk_threshold_percent: Number(e.target.value) })} />
-                    </div>
-                    <div className="form-group">
-                      <label>Enable Predictive Alerts</label>
-                      <select className="form-control" value={systemSettings.enable_predictive_alerts ? '1' : '0'} onChange={(e) => setSystemSettings({ ...systemSettings, enable_predictive_alerts: e.target.value === '1' })}>
-                        <option value="1">Yes</option>
-                        <option value="0">No</option>
-                      </select>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="admin-settings-section">
-                  <h4>2. Physical Count Settings</h4>
-                  <div className="form-row-split">
-                    <div className="form-group">
-                      <label>Default Frequency</label>
-                      <select className="form-control" value={systemSettings.physical_count_frequency} onChange={(e) => setSystemSettings({ ...systemSettings, physical_count_frequency: e.target.value })}>
-                        <option value="Annual">Annual</option>
-                        <option value="Semi-Annual">Semi-Annual</option>
-                      </select>
-                    </div>
-                    <div className="form-group">
-                      <label>Allow Multiple Scans</label>
-                      <select className="form-control" value={systemSettings.allow_multiple_scans ? '1' : '0'} onChange={(e) => setSystemSettings({ ...systemSettings, allow_multiple_scans: e.target.value === '1' })}>
-                        <option value="1">Yes</option>
-                        <option value="0">No</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="form-row-split">
-                    <div className="form-group">
-                      <label>Auto-close Session After Days</label>
-                      <input className="form-control" type="number" min="1" value={systemSettings.auto_close_session_days} onChange={(e) => setSystemSettings({ ...systemSettings, auto_close_session_days: Number(e.target.value) })} />
-                    </div>
-                    <div className="form-group">
-                      <label>Allow Re-open Completed Session</label>
-                      <select className="form-control" value={systemSettings.allow_reopen_completed_session ? '1' : '0'} onChange={(e) => setSystemSettings({ ...systemSettings, allow_reopen_completed_session: e.target.value === '1' })}>
-                        <option value="1">Yes</option>
-                        <option value="0">No</option>
-                      </select>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="admin-settings-section">
-                  <h4>3. Notification Settings</h4>
-                  <div className="form-row-split">
-                    <div className="form-group">
-                      <label>Email Notifications</label>
-                      <select className="form-control" value={systemSettings.enable_email_notifications ? '1' : '0'} onChange={(e) => setSystemSettings({ ...systemSettings, enable_email_notifications: e.target.value === '1' })}>
-                        <option value="1">Yes</option>
-                        <option value="0">No</option>
-                      </select>
-                    </div>
-                    <div className="form-group">
-                      <label>In-app Notifications</label>
-                      <select className="form-control" value={systemSettings.enable_in_app_notifications ? '1' : '0'} onChange={(e) => setSystemSettings({ ...systemSettings, enable_in_app_notifications: e.target.value === '1' })}>
-                        <option value="1">Yes</option>
-                        <option value="0">No</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="form-row-split">
-                    <div className="form-group">
-                      <label>Notify: Asset Becomes Critical</label>
-                      <select className="form-control" value={systemSettings.notify_asset_critical ? '1' : '0'} onChange={(e) => setSystemSettings({ ...systemSettings, notify_asset_critical: e.target.value === '1' })}>
-                        <option value="1">Yes</option>
-                        <option value="0">No</option>
-                      </select>
-                    </div>
-                    <div className="form-group">
-                      <label>Notify: Issuance Submitted</label>
-                      <select className="form-control" value={systemSettings.notify_issuance_submitted ? '1' : '0'} onChange={(e) => setSystemSettings({ ...systemSettings, notify_issuance_submitted: e.target.value === '1' })}>
-                        <option value="1">Yes</option>
-                        <option value="0">No</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="form-group" style={{ maxWidth: '50%' }}>
-                    <label>Notify: Physical Count Session Completed</label>
-                    <select className="form-control" value={systemSettings.notify_count_session_completed ? '1' : '0'} onChange={(e) => setSystemSettings({ ...systemSettings, notify_count_session_completed: e.target.value === '1' })}>
-                      <option value="1">Yes</option>
-                      <option value="0">No</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="admin-settings-section">
-                  <h4>4. Security Settings</h4>
-                  <div className="form-row-split">
-                    <div className="form-group">
-                      <label>Minimum Password Length</label>
-                      <input className="form-control" type="number" min="6" value={systemSettings.minimum_password_length} onChange={(e) => setSystemSettings({ ...systemSettings, minimum_password_length: Number(e.target.value) })} />
-                    </div>
-                    <div className="form-group">
-                      <label>Force Password Change (Days)</label>
-                      <input className="form-control" type="number" min="0" value={systemSettings.force_password_change_days} onChange={(e) => setSystemSettings({ ...systemSettings, force_password_change_days: Number(e.target.value) })} />
-                    </div>
-                  </div>
-                  <div className="form-row-split">
-                    <div className="form-group">
-                      <label>Maximum Login Attempts</label>
-                      <input className="form-control" type="number" min="1" value={systemSettings.maximum_login_attempts} onChange={(e) => setSystemSettings({ ...systemSettings, maximum_login_attempts: Number(e.target.value) })} />
-                    </div>
-                    <div className="form-group">
-                      <label>Session Timeout (Minutes)</label>
-                      <input className="form-control" type="number" min="5" value={systemSettings.session_timeout_minutes} onChange={(e) => setSystemSettings({ ...systemSettings, session_timeout_minutes: Number(e.target.value) })} />
-                    </div>
-                  </div>
-                  <div className="form-group" style={{ maxWidth: '50%' }}>
-                    <label>Enable 2FA</label>
-                    <select className="form-control" value={systemSettings.enable_2fa ? '1' : '0'} onChange={(e) => setSystemSettings({ ...systemSettings, enable_2fa: e.target.value === '1' })}>
-                      <option value="1">Yes</option>
-                      <option value="0">No</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className="admin-settings-section">
-                  <h4>5. System Information</h4>
-                  <div className="form-row-split">
-                    <div className="form-group">
-                      <label>System Name</label>
-                      <input className="form-control" value={systemSettings.system_name} onChange={(e) => setSystemSettings({ ...systemSettings, system_name: e.target.value })} />
-                    </div>
-                    <div className="form-group">
-                      <label>Campus Name</label>
-                      <input className="form-control" value={systemSettings.campus_name} onChange={(e) => setSystemSettings({ ...systemSettings, campus_name: e.target.value })} />
-                    </div>
-                  </div>
-                  <div className="form-row-split">
-                    <div className="form-group">
-                      <label>Contact Email</label>
-                      <input type="email" className="form-control" value={systemSettings.contact_email} onChange={(e) => setSystemSettings({ ...systemSettings, contact_email: e.target.value })} />
-                    </div>
-                    <div className="form-group">
-                      <label>Version Number</label>
-                      <input className="form-control" value={systemSettings.version_number} onChange={(e) => setSystemSettings({ ...systemSettings, version_number: e.target.value })} />
-                    </div>
-                  </div>
-                  <div className="form-group" style={{ maxWidth: '50%' }}>
-                    <label>Logo URL</label>
-                    <input className="form-control" value={systemSettings.logo_url} onChange={(e) => setSystemSettings({ ...systemSettings, logo_url: e.target.value })} />
-                  </div>
-                </div>
-
-                <div className="form-footer-plain">
-                  <button type="submit" className="btn btn-blue" disabled={loading}>
-                    {loading ? <><i className="fas fa-spinner fa-spin"></i> Saving...</> : <>Save System Settings</>}
-                  </button>
-                </div>
-              </form>
+              <AdminSystemSettings settings={systemSettings} setSettings={setSystemSettings} dirty={dirty} loading={loading} onSave={handleSystemSettingsSave} onDiscard={() => setSystemSettings(JSON.parse(savedSettings))} />
             </div>
           )}
 

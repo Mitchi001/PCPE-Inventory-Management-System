@@ -1,0 +1,742 @@
+Update the currently open PCPE Inventory Management System ERD in Lucid using the exact specification below. Make the diagram edits, rather than only describing them. This is a manuscript diagram of the implemented physical database, verified September 16, 2026.
+
+GOAL AND PRESENTATION
+- Finish with exactly 47 distinct table entities and 426 columns in total.
+- Keep exact snake_case identifiers. Display column names, database types, nullability, and PK/FK labels.
+- Use readable table boxes, blue headers, and crow's-foot relationship notation. Arrange related tables together and minimize crossing lines. Expand the canvas or use clearly labeled detail pages as needed; do not omit columns for space.
+- Modify existing entities in place. If an entity or column already matches the target specification, do not duplicate it.
+- Apply changes only to the diagram. Do not generate or execute database migrations.
+
+1. RENAME AND REMOVE TABLES
+- Rename maintenance_log to asset_maintenance_log.
+- Remove chat_message and its connectors because it is absent from the current database.
+- Keep replacement_rule_latest as the lifecycle snapshot table name. Do not rename it to asset_lifecycle_snapshot.
+
+2. UPDATE EXISTING COLUMNS
+The following change list is relative to the original ERD. Resolve bracketed user_id aliases to the actual field names in the final specification. Treat ADD/REMOVE as diagram edits.
+
+The table below lists diagram-label changes. Additions and removals refer to fields in the ERD, not database mutations.
+
+| Entity | Rename diagram fields | Add to diagram | Remove from diagram |
+| --- | --- | --- | --- |
+| `classification` | `standard_useful_life_year` -> `standard_useful_life_years` | None | None |
+| `asset` | None | `unit_of_measure`, `registration_status`, `registration_requested_by_user_id`, `registration_inspection_assignment_id`, `registration_submitted_at`, `registration_reviewed_at`, `registration_remarks`, `registration_correction_note`, `asset_image` | `asset_name` |
+| `inventory_count` | `scanned_by` -> `scanned_by_user_id`; `scanned_location` -> `scanned_location_text` | `inventory_session_helper_id` | None |
+| `asset_batch` | None | `unit_of_measure`, `asset_image` | None |
+| `inventory_count_session` | `assigned_clerk_id` -> `assigned_clerk_user_id` | `assigned_inspector_user_id`, `scheduled_start_date`, `scheduled_end_date`, `parent_inventory_session_id`, `revision_number`, `reopened_at` | None |
+| `issuance` | None | `inspected_by_user_id`, `inspected_at`, `inspection_remarks` | None |
+| `maintenance_log -> asset_maintenance_log` | `maintenance_logs_id` -> `maintenance_log_id`; `technician` -> `technician_user_id`; `work_down` -> `work_done` | `maintenance_type`, `technician_name`, `technician_contact`, `resulting_condition_rate_id`, `completed_by_user_id`, `completed_at` | None |
+| `audit_trail` | None | `details` | None |
+| `user` | None | `technician_specialization` | `created_at`, `updated_at` |
+| `notification` | None | `updated_at` | None |
+| `user_type` | None | None | `created_at`, `updated_at` |
+| `transaction_type` | `transaction_name` -> `type_name` | None | None |
+| `condition_rate` | `condition` -> `condition_label` | None | None |
+
+Existing entities whose field lists match: `article`, `office`, `department`, `inventory_user_session_join`, `accountability_document`, `asset_transfer_logs`, `status`, `delivery`, `supplier`, `location`, `unit_of_measure`. Their key labels and connectors still need the review below.
+
+3. ADD THESE 23 TABLES
+- asset_component
+- asset_return
+- disposal
+- disposal_case
+- disposal_type
+- fund_source
+- inspection_assignment
+- inspection_record
+- inventory_helper_invitation
+- inventory_helper_scope_member
+- inventory_helper_session_scope
+- inventory_physical_verification
+- inventory_report_snapshots
+- inventory_session_clerk
+- inventory_session_helper
+- inventory_year_count
+- issuance_form_snapshots
+- replacement_rule_latest
+- scanner_api_token
+- system_settings
+- unserviceable_reports
+- user_feature_permission
+- user_type_feature_permission
+
+4. KEYS AND CONNECTORS
+- Reconcile ALL existing PK/FK labels and connectors with the final specification below. The FK declarations below are the complete list of 42 database-enforced foreign-key constraints.
+- Do not infer an FK just because a column ends in _id. Keep tables with no declared FKs visible, even if they are isolated in this physical ERD.
+- Any existing connector not backed by a listed FK must be removed from the physical ERD. If retained in a separate logical view, label it explicitly as an application reference; do not label its column FK.
+- Composite PK and UNIQUE constraints apply to the entire listed group, not individually to each column. Mark grouped unique constraints clearly.
+- inventory_user_session_join has user_id alone as its PK, not a composite PK.
+- inventory_session_clerk has a composite PK (inventory_count_session_id, user_id).
+- inventory_count allows at most one row for each (inventory_count_session_id, asset_id) pair.
+- An FK marked NOT NULL requires exactly one parent; an FK marked NULL allows zero or one parent. The parent can have zero or many children, except where the child FK is its entire PK or has an individual UNIQUE constraint, which limits it to zero or one child.
+- replacement_rule_latest.asset_id is both PK and FK, so an asset has zero or one lifecycle snapshot.
+- Add a legend explaining PK, FK, UNIQUE, composite keys, and optionality. Use relationship line styles consistently with the selected ER notation.
+
+5. AUTHORITATIVE FINAL SPECIFICATION
+Each block below lists EVERY column that must remain in that entity, in order. Use this specification to resolve any ambiguity in the change list. NULL means the column allows NULL; NOT NULL means it does not. Types are copied from the database, including integer display widths and enum values. Defaults are not required in the diagram.
+
+
+TABLE accountability_document [UPDATE existing]
+  accountability_document_id : int(11) ; NOT NULL ; PK
+  reference_type : enum('ICS','PAR') ; NOT NULL
+  accountability_reference_number : varchar(100) ; NOT NULL
+  issued_to_user_id : int(11) ; NOT NULL ; FK
+  issued_by_user_id : int(11) ; NULL ; FK
+  date_issued : datetime ; NOT NULL
+  remarks : text ; NULL
+  FK (issued_by_user_id) -> user (user_id)
+  FK (issued_to_user_id) -> user (user_id)
+  PRIMARY KEY PRIMARY (accountability_document_id)
+  UNIQUE uq_acc_doc_type_number (reference_type, accountability_reference_number)
+
+TABLE article [UPDATE existing]
+  article_id : int(10) unsigned ; NOT NULL ; PK
+  classification_id : int(11) ; NULL ; FK
+  article_name : varchar(255) ; NOT NULL
+  is_active : tinyint(1) ; NOT NULL
+  created_at : datetime ; NOT NULL
+  updated_at : datetime ; NULL
+  FK (classification_id) -> classification (classification_id)
+  PRIMARY KEY PRIMARY (article_id)
+
+TABLE asset [UPDATE existing]
+  asset_id : int(11) ; NOT NULL ; PK
+  property_number : varchar(100) ; NOT NULL
+  description : text ; NULL
+  date_acquired : date ; NULL
+  asset_value : decimal(15,2) ; NULL
+  unit_of_measure : varchar(50) ; NOT NULL
+  unit_of_measure_id : int(10) unsigned ; NULL
+  actual_useful_life : int(11) ; NULL
+  residual_value : decimal(15,2) ; NULL
+  qr_code_string : varchar(255) ; NULL
+  po_number : varchar(100) ; NULL
+  invoice_number : varchar(100) ; NULL
+  serial_number : varchar(150) ; NULL
+  last_verified_date : date ; NULL
+  location_id : int(11) ; NULL ; FK
+  status_id : int(11) ; NULL ; FK
+  registration_status : varchar(40) ; NULL
+  registration_requested_by_user_id : int(10) unsigned ; NULL
+  registration_inspection_assignment_id : int(10) unsigned ; NULL
+  registration_submitted_at : datetime ; NULL
+  registration_reviewed_at : datetime ; NULL
+  registration_remarks : text ; NULL
+  registration_correction_note : text ; NULL
+  office_id : int(11) ; NULL ; FK
+  classification_id : int(11) ; NULL ; FK
+  article_id : int(10) unsigned ; NULL ; FK
+  fund_source : varchar(10) ; NULL
+  supplier_id : int(11) ; NULL ; FK
+  asset_batch_id : int(11) ; NULL ; FK
+  condition_rate_id : int(11) ; NULL ; FK
+  asset_image : varchar(255) ; NULL
+  FK (location_id) -> location (location_id)
+  FK (status_id) -> status (status_id)
+  FK (office_id) -> office (office_id)
+  FK (supplier_id) -> supplier (supplier_id)
+  FK (condition_rate_id) -> condition_rate (condition_rate_id)
+  FK (article_id) -> article (article_id)
+  FK (asset_batch_id) -> asset_batch (asset_batch_id)
+  FK (classification_id) -> classification (classification_id)
+  PRIMARY KEY PRIMARY (asset_id)
+  UNIQUE property_number (property_number)
+  UNIQUE uq_asset_serial_number (serial_number)
+
+TABLE asset_batch [UPDATE existing]
+  asset_batch_id : int(11) ; NOT NULL ; PK
+  delivery_id : int(11) ; NOT NULL ; FK
+  batch_code : varchar(100) ; NULL
+  description : text ; NULL
+  classification_id : int(11) ; NULL ; FK
+  article_id : int(10) unsigned ; NULL ; FK
+  fund_source : varchar(10) ; NULL
+  has_serial_number : tinyint(1) ; NOT NULL
+  quantity_received : int(11) ; NOT NULL
+  asset_value : decimal(15,2) ; NULL
+  unit_of_measure : varchar(50) ; NOT NULL
+  unit_of_measure_id : int(10) unsigned ; NULL
+  created_at : datetime ; NOT NULL
+  updated_at : datetime ; NULL
+  asset_image : varchar(255) ; NULL
+  FK (article_id) -> article (article_id)
+  FK (classification_id) -> classification (classification_id)
+  FK (delivery_id) -> delivery (delivery_id)
+  PRIMARY KEY PRIMARY (asset_batch_id)
+  UNIQUE uq_asset_batch_code (batch_code)
+
+TABLE asset_component [ADD if absent]
+  asset_component_id : bigint(20) unsigned ; NOT NULL ; PK
+  asset_id : int(11) ; NOT NULL ; FK
+  component_name : varchar(150) ; NOT NULL
+  description : text ; NULL
+  serial_number : varchar(150) ; NULL
+  component_image : varchar(255) ; NULL
+  quantity : int(10) unsigned ; NOT NULL
+  created_at : timestamp ; NULL
+  updated_at : timestamp ; NULL
+  FK (asset_id) -> asset (asset_id)
+  PRIMARY KEY PRIMARY (asset_component_id)
+
+TABLE asset_maintenance_log [UPDATE existing]
+  maintenance_log_id : int(11) ; NOT NULL ; PK
+  asset_id : int(11) ; NOT NULL ; FK
+  maintenance_date : date ; NOT NULL
+  downtime_started_at : datetime ; NULL
+  resolved_at : datetime ; NULL
+  maintenance_type : varchar(80) ; NULL
+  maintenance_status : varchar(30) ; NOT NULL
+  fault_type : varchar(120) ; NULL
+  technician_user_id : int(11) ; NULL ; FK
+  technician_name : varchar(150) ; NULL
+  technician_contact : varchar(50) ; NULL
+  repair_cost : decimal(12,2) ; NULL
+  downtime_hours : decimal(10,2) ; NULL
+  remarks : text ; NULL
+  requested_by_user_id : int(11) ; NULL ; FK
+  work_done : text ; NULL
+  follow_up_maintenance_date : date ; NULL
+  created_at : datetime ; NULL
+  updated_at : datetime ; NULL
+  resulting_condition_rate_id : int(11) ; NULL
+  completed_by_user_id : int(11) ; NULL
+  completed_at : timestamp ; NULL
+  FK (asset_id) -> asset (asset_id)
+  FK (requested_by_user_id) -> user (user_id)
+  FK (technician_user_id) -> user (user_id)
+  PRIMARY KEY PRIMARY (maintenance_log_id)
+
+TABLE asset_return [ADD if absent]
+  asset_return_id : int(10) unsigned ; NOT NULL ; PK
+  maintenance_log_id : int(10) unsigned ; NOT NULL
+  asset_id : int(10) unsigned ; NOT NULL
+  issuance_id : int(10) unsigned ; NOT NULL
+  accountability_document_id : int(10) unsigned ; NULL
+  status : varchar(40) ; NOT NULL
+  approved_by_user_id : int(10) unsigned ; NULL
+  approved_at : datetime ; NULL
+  received_by_user_id : int(10) unsigned ; NULL
+  received_at : datetime ; NULL
+  received_location : varchar(255) ; NULL
+  receipt_notes : text ; NULL
+  inspection_assignment_id : int(10) unsigned ; NULL
+  created_at : timestamp ; NULL
+  updated_at : timestamp ; NULL
+  UNIQUE asset_return_inspection_assignment_id_unique (inspection_assignment_id)
+  UNIQUE asset_return_maintenance_log_id_unique (maintenance_log_id)
+  PRIMARY KEY PRIMARY (asset_return_id)
+  Declared foreign keys: NONE
+
+TABLE asset_transfer_logs [UPDATE existing]
+  asset_transfer_logs_id : int(11) ; NOT NULL ; PK
+  transfer_date : datetime ; NULL
+  remarks : text ; NULL
+  asset_id : int(11) ; NULL ; FK
+  transfer_from : int(11) ; NULL
+  transfer_to : int(11) ; NULL
+  approved_by : int(11) ; NULL
+  FK (asset_id) -> asset (asset_id)
+  PRIMARY KEY PRIMARY (asset_transfer_logs_id)
+
+TABLE audit_trail [UPDATE existing]
+  audit_trail_id : int(11) ; NOT NULL ; PK
+  action : varchar(255) ; NULL
+  timestamp : datetime ; NULL
+  user_id : int(11) ; NULL ; FK
+  details : longtext ; NULL
+  FK (user_id) -> user (user_id)
+  PRIMARY KEY PRIMARY (audit_trail_id)
+
+TABLE classification [UPDATE existing]
+  classification_id : int(11) ; NOT NULL ; PK
+  classification_name : varchar(100) ; NULL
+  classification_code : varchar(50) ; NULL
+  standard_useful_life_years : int(11) ; NULL
+  PRIMARY KEY PRIMARY (classification_id)
+  Declared foreign keys: NONE
+
+TABLE condition_rate [UPDATE existing]
+  condition_rate_id : int(11) ; NOT NULL ; PK
+  condition_label : varchar(50) ; NOT NULL
+  description : text ; NULL
+  PRIMARY KEY PRIMARY (condition_rate_id)
+  Declared foreign keys: NONE
+
+TABLE delivery [UPDATE existing]
+  delivery_id : int(11) ; NOT NULL ; PK
+  delivery_code : varchar(100) ; NULL
+  supplier_id : int(11) ; NULL ; FK
+  po_number : varchar(100) ; NULL
+  invoice_number : varchar(100) ; NULL
+  date_received : date ; NULL
+  created_at : datetime ; NOT NULL
+  updated_at : datetime ; NULL
+  FK (supplier_id) -> supplier (supplier_id)
+  PRIMARY KEY PRIMARY (delivery_id)
+  UNIQUE uq_delivery_code (delivery_code)
+
+TABLE department [UPDATE existing]
+  department_id : int(11) ; NOT NULL ; PK
+  department_name : varchar(100) ; NOT NULL
+  department_head : int(11) ; NULL ; FK
+  FK (department_head) -> user (user_id)
+  PRIMARY KEY PRIMARY (department_id)
+
+TABLE disposal [ADD if absent]
+  disposal_id : int(11) ; NOT NULL ; PK
+  date_disposed : date ; NULL
+  iirup_number : varchar(100) ; NULL
+  appraised_value : decimal(15,2) ; NULL
+  or_number : varchar(100) ; NULL
+  asset_id : int(11) ; NULL
+  disposal_type_id : int(11) ; NULL
+  inventory_count_id : int(11) ; NULL
+  finalized_by_user_id : int(11) ; NULL
+  reference_number : varchar(150) ; NULL
+  remarks : text ; NULL
+  created_at : datetime ; NULL
+  updated_at : datetime ; NULL
+  PRIMARY KEY PRIMARY (disposal_id)
+  Declared foreign keys: NONE
+
+TABLE disposal_case [ADD if absent]
+  disposal_case_id : int(11) ; NOT NULL ; PK
+  asset_id : int(11) ; NOT NULL
+  source : varchar(60) ; NOT NULL
+  source_reference_id : int(11) ; NULL
+  recommended_by_user_id : int(11) ; NULL
+  reviewed_by_user_id : int(11) ; NULL
+  finalized_by_user_id : int(11) ; NULL
+  reason : text ; NULL
+  inspector_findings : text ; NULL
+  validation_remarks : text ; NULL
+  status : varchar(40) ; NOT NULL
+  date_disposed : date ; NULL
+  mode_of_disposal : varchar(100) ; NULL
+  reference_number : varchar(150) ; NULL
+  final_remarks : text ; NULL
+  disposal_id : int(11) ; NULL
+  created_at : datetime ; NULL
+  updated_at : datetime ; NULL
+  PRIMARY KEY PRIMARY (disposal_case_id)
+  Declared foreign keys: NONE
+
+TABLE disposal_type [ADD if absent]
+  disposal_type_id : int(11) ; NOT NULL ; PK
+  mode_of_disposal : varchar(100) ; NOT NULL
+  PRIMARY KEY PRIMARY (disposal_type_id)
+  Declared foreign keys: NONE
+
+TABLE fund_source [ADD if absent]
+  fund_source_id : int(10) unsigned ; NOT NULL ; PK
+  fund_code : varchar(10) ; NOT NULL
+  fund_name : varchar(100) ; NULL
+  created_at : timestamp ; NULL
+  updated_at : timestamp ; NULL
+  UNIQUE fund_source_fund_code_unique (fund_code)
+  PRIMARY KEY PRIMARY (fund_source_id)
+  Declared foreign keys: NONE
+
+TABLE inspection_assignment [ADD if absent]
+  inspection_assignment_id : int(11) ; NOT NULL ; PK
+  inventory_count_id : int(10) unsigned ; NULL
+  delivery_id : int(10) unsigned ; NULL
+  supplier_id : int(10) unsigned ; NULL
+  po_number : varchar(100) ; NULL
+  inspection_scope : varchar(30) ; NOT NULL
+  asset_id : int(11) ; NOT NULL
+  assigned_to_user_id : int(11) ; NOT NULL
+  assigned_by_user_id : int(11) ; NULL
+  assigned_date : datetime ; NULL
+  reason_for_inspection : varchar(255) ; NULL
+  priority : varchar(30) ; NULL
+  status : varchar(30) ; NULL
+  clarification_reason : text ; NULL
+  clarification_requested_by_user_id : int(10) unsigned ; NULL
+  clarification_requested_at : datetime ; NULL
+  started_at : datetime ; NULL
+  completed_at : datetime ; NULL
+  created_at : datetime ; NULL
+  updated_at : datetime ; NULL
+  PRIMARY KEY PRIMARY (inspection_assignment_id)
+  Declared foreign keys: NONE
+
+TABLE inspection_record [ADD if absent]
+  inspection_id : int(11) ; NOT NULL ; PK
+  asset_id : int(11) ; NOT NULL
+  inspector_user_id : int(11) ; NOT NULL
+  inspection_assignment_id : int(11) ; NULL
+  inspection_date : date ; NOT NULL
+  observed_location : varchar(255) ; NULL
+  observed_condition_rate_id : int(11) ; NULL
+  identity_verified : tinyint(1) ; NULL
+  location_verified : tinyint(1) ; NULL
+  condition_verified : tinyint(1) ; NULL
+  findings : text ; NOT NULL
+  remarks : text ; NULL
+  inspection_status : varchar(30) ; NULL
+  created_at : datetime ; NULL
+  updated_at : datetime ; NULL
+  PRIMARY KEY PRIMARY (inspection_id)
+  Declared foreign keys: NONE
+
+TABLE inventory_count [UPDATE existing]
+  inventory_count_id : int(11) ; NOT NULL ; PK
+  inventory_count_session_id : int(11) ; NOT NULL ; FK
+  asset_id : int(11) ; NULL ; FK
+  scanned_location_id : int(11) ; NULL ; FK
+  observed_condition_rate_id : int(11) ; NULL ; FK
+  scan_datetime : datetime ; NULL
+  remarks : text ; NULL
+  scanned_by_user_id : int(11) ; NULL ; FK
+  inventory_session_helper_id : int(11) ; NULL
+  qr_code_string : varchar(255) ; NULL
+  scanned_at : datetime ; NULL
+  is_duplicate : tinyint(1) ; NULL
+  is_location_match : tinyint(1) ; NULL
+  is_condition_match : tinyint(1) ; NULL
+  discrepancy_status : varchar(40) ; NULL
+  condition_verification_status : varchar(40) ; NULL
+  disposal_verification_status : varchar(40) ; NULL
+  created_at : datetime ; NULL
+  updated_at : datetime ; NULL
+  scanned_location_text : varchar(255) ; NULL
+  discrepancy_verified_by_user_id : int(11) ; NULL
+  condition_verified_by_user_id : int(11) ; NULL
+  discrepancy_remarks : text ; NULL
+  condition_verification_remarks : text ; NULL
+  disposal_verification_remarks : text ; NULL
+  disposal_verified_by_user_id : int(11) ; NULL
+  FK (asset_id) -> asset (asset_id)
+  FK (observed_condition_rate_id) -> condition_rate (condition_rate_id)
+  FK (scanned_location_id) -> location (location_id)
+  FK (inventory_count_session_id) -> inventory_count_session (inventory_count_session_id)
+  FK (scanned_by_user_id) -> user (user_id)
+  PRIMARY KEY PRIMARY (inventory_count_id)
+  UNIQUE unique_session_asset (inventory_count_session_id, asset_id)
+  UNIQUE uq_session_asset (inventory_count_session_id, asset_id)
+
+TABLE inventory_count_session [UPDATE existing]
+  inventory_count_session_id : int(11) ; NOT NULL ; PK
+  inventory_year : int(11) ; NULL
+  start_date : datetime ; NULL
+  end_date : datetime ; NULL
+  remarks : text ; NULL
+  status_id : int(11) ; NULL
+  started_by_user_id : int(11) ; NULL
+  session_name : varchar(150) ; NOT NULL
+  scope_type : varchar(50) ; NULL
+  scope_id : int(11) ; NULL
+  scope_value : varchar(150) ; NULL
+  created_by_user_id : int(11) ; NOT NULL
+  assigned_clerk_user_id : int(11) ; NULL
+  assigned_inspector_user_id : int(11) ; NULL
+  started_at : datetime ; NULL
+  ended_at : datetime ; NULL
+  created_at : datetime ; NULL
+  updated_at : datetime ; NULL
+  scope_meta : text ; NULL
+  scheduled_start_date : date ; NULL
+  scheduled_end_date : date ; NULL
+  parent_inventory_session_id : bigint(20) unsigned ; NULL
+  revision_number : int(10) unsigned ; NOT NULL
+  reopened_at : timestamp ; NULL
+  PRIMARY KEY PRIMARY (inventory_count_session_id)
+  Declared foreign keys: NONE
+
+TABLE inventory_helper_invitation [ADD if absent]
+  id : bigint(20) unsigned ; NOT NULL ; PK
+  inventory_count_session_id : int(10) unsigned ; NOT NULL
+  office_id : int(10) unsigned ; NOT NULL
+  helper_name : varchar(120) ; NOT NULL
+  token_hash : varchar(64) ; NOT NULL
+  created_by_user_id : int(10) unsigned ; NOT NULL
+  inventory_session_helper_id : int(10) unsigned ; NULL
+  expires_at : timestamp ; NOT NULL
+  revoked_at : timestamp ; NULL
+  created_at : timestamp ; NULL
+  updated_at : timestamp ; NULL
+  UNIQUE inventory_helper_invitation_inventory_session_helper_id_unique (inventory_session_helper_id)
+  UNIQUE inventory_helper_invitation_token_hash_unique (token_hash)
+  PRIMARY KEY PRIMARY (id)
+  Declared foreign keys: NONE
+
+TABLE inventory_helper_scope_member [ADD if absent]
+  inventory_session_helper_id : int(10) unsigned ; NOT NULL ; PK
+  invitation_id : bigint(20) unsigned ; NOT NULL
+  PRIMARY KEY PRIMARY (inventory_session_helper_id)
+  Declared foreign keys: NONE
+
+TABLE inventory_helper_session_scope [ADD if absent]
+  invitation_id : bigint(20) unsigned ; NOT NULL ; PK
+  scope_session_id : int(10) unsigned ; NOT NULL
+  encrypted_qr : text ; NOT NULL
+  PRIMARY KEY PRIMARY (invitation_id)
+  Declared foreign keys: NONE
+
+TABLE inventory_physical_verification [ADD if absent]
+  verification_id : bigint(20) unsigned ; NOT NULL ; PK
+  inventory_count_session_id : int(11) ; NOT NULL
+  asset_id : int(11) ; NOT NULL
+  result : varchar(20) ; NOT NULL
+  observed_condition_rate_id : int(11) ; NULL
+  observed_location : varchar(255) ; NULL
+  accountability_findings : text ; NULL
+  remarks : text ; NOT NULL
+  recorded_by_user_id : int(11) ; NOT NULL
+  recorded_at : timestamp ; NOT NULL
+  PRIMARY KEY PRIMARY (verification_id)
+  Declared foreign keys: NONE
+
+TABLE inventory_report_snapshots [ADD if absent]
+  id : bigint(20) unsigned ; NOT NULL ; PK
+  inventory_count_session_id : int(11) ; NOT NULL
+  revision_number : int(10) unsigned ; NOT NULL
+  report_type : varchar(40) ; NOT NULL
+  created_by_user_id : int(11) ; NOT NULL
+  created_at : timestamp ; NOT NULL
+  payload : longtext ; NOT NULL
+  PRIMARY KEY PRIMARY (id)
+  Declared foreign keys: NONE
+
+TABLE inventory_session_clerk [ADD if absent]
+  inventory_count_session_id : int(11) ; NOT NULL ; PK
+  user_id : int(11) ; NOT NULL ; PK
+  created_at : datetime ; NULL
+  updated_at : datetime ; NULL
+  PRIMARY KEY PRIMARY (inventory_count_session_id, user_id)
+  Declared foreign keys: NONE
+
+TABLE inventory_session_helper [ADD if absent]
+  inventory_session_helper_id : int(11) ; NOT NULL ; PK
+  inventory_count_session_id : int(11) ; NOT NULL
+  helper_name : varchar(120) ; NOT NULL
+  device_id : varchar(191) ; NOT NULL
+  token_hash : char(64) ; NOT NULL
+  last_seen_at : datetime ; NULL
+  created_at : datetime ; NULL
+  updated_at : datetime ; NULL
+  PRIMARY KEY PRIMARY (inventory_session_helper_id)
+  UNIQUE uniq_inventory_helper_device (inventory_count_session_id, device_id)
+  Declared foreign keys: NONE
+
+TABLE inventory_user_session_join [UPDATE existing]
+  user_id : int(10) unsigned ; NOT NULL ; PK
+  inventory_count_session_id : int(10) unsigned ; NOT NULL
+  created_at : timestamp ; NULL
+  updated_at : timestamp ; NULL
+  PRIMARY KEY PRIMARY (user_id)
+  Declared foreign keys: NONE
+
+TABLE inventory_year_count [ADD if absent]
+  inventory_year : int(10) unsigned ; NOT NULL ; PK
+  inventory_count_session_id : int(10) unsigned ; NULL
+  UNIQUE inventory_year_count_inventory_count_session_id_unique (inventory_count_session_id)
+  PRIMARY KEY PRIMARY (inventory_year)
+  Declared foreign keys: NONE
+
+TABLE issuance [UPDATE existing]
+  issuance_id : int(11) ; NOT NULL ; PK
+  accountability_document_id : int(11) ; NULL ; FK
+  date_issued : datetime ; NULL
+  date_returned : date ; NULL
+  remarks : text ; NULL
+  transaction_type_id : int(11) ; NULL ; FK
+  issued_condition_rate_id : int(11) ; NULL ; FK
+  returned_condition_rate_id : int(11) ; NULL ; FK
+  asset_id : int(11) ; NULL ; FK
+  status_id : int(11) ; NOT NULL ; FK
+  return_request_status : varchar(20) ; NOT NULL
+  return_request_remarks : text ; NULL
+  return_requested_by_user_id : int(11) ; NULL
+  return_requested_at : datetime ; NULL
+  inspected_by_user_id : int(11) ; NULL
+  inspected_at : datetime ; NULL
+  inspection_remarks : text ; NULL
+  FK (accountability_document_id) -> accountability_document (accountability_document_id)
+  FK (issued_condition_rate_id) -> condition_rate (condition_rate_id)
+  FK (returned_condition_rate_id) -> condition_rate (condition_rate_id)
+  FK (status_id) -> status (status_id)
+  FK (transaction_type_id) -> transaction_type (transaction_type_id)
+  FK (asset_id) -> asset (asset_id)
+  PRIMARY KEY PRIMARY (issuance_id)
+
+TABLE issuance_form_snapshots [ADD if absent]
+  accountability_document_id : bigint(20) unsigned ; NOT NULL ; PK
+  payload : longtext ; NOT NULL
+  created_at : timestamp ; NOT NULL
+  PRIMARY KEY PRIMARY (accountability_document_id)
+  Declared foreign keys: NONE
+
+TABLE location [UPDATE existing]
+  location_id : int(11) ; NOT NULL ; PK
+  location_name : varchar(100) ; NULL
+  room_name : varchar(100) ; NULL
+  building : varchar(100) ; NULL
+  office_id : int(11) ; NULL ; FK
+  FK (office_id) -> office (office_id)
+  PRIMARY KEY PRIMARY (location_id)
+
+TABLE notification [UPDATE existing]
+  notification_id : int(11) ; NOT NULL ; PK
+  user_id : int(11) ; NOT NULL ; FK
+  title : varchar(100) ; NOT NULL
+  message : text ; NOT NULL
+  is_read : tinyint(1) ; NULL
+  created_at : datetime ; NULL
+  updated_at : datetime ; NULL
+  FK (user_id) -> user (user_id)
+  PRIMARY KEY PRIMARY (notification_id)
+
+TABLE office [UPDATE existing]
+  office_id : int(11) ; NOT NULL ; PK
+  office_name : varchar(100) ; NOT NULL
+  head_of_office : int(11) ; NULL ; FK
+  department_id : int(11) ; NULL ; FK
+  FK (department_id) -> department (department_id)
+  FK (head_of_office) -> user (user_id)
+  PRIMARY KEY PRIMARY (office_id)
+
+TABLE replacement_rule_latest [ADD if absent]
+  asset_id : int(11) ; NOT NULL ; PK, FK
+  property_number : varchar(100) ; NULL
+  asset_name : varchar(255) ; NULL
+  useful_life_years : int(11) ; NOT NULL
+  age_years : int(11) ; NOT NULL
+  life_percent : int(11) ; NOT NULL
+  risk_score : int(11) ; NULL
+  age_score : int(11) ; NULL
+  condition_score : int(11) ; NULL
+  maintenance_score : int(11) ; NULL
+  downtime_score : int(11) ; NULL
+  maintenance_count_12m : int(11) ; NULL
+  repeated_fault_count_12m : int(11) ; NULL
+  repair_cost_12m : decimal(12,2) ; NULL
+  downtime_hours_12m : decimal(10,2) ; NULL
+  last_physical_count_date : date ; NULL
+  missing_in_physical_count : tinyint(1) ; NOT NULL
+  location_mismatch_flag : tinyint(1) ; NOT NULL
+  condition_mismatch_flag : tinyint(1) ; NOT NULL
+  status_inconsistent_flag : tinyint(1) ; NOT NULL
+  maintenance_overdue_flag : tinyint(1) ; NOT NULL
+  triggered_rules_json : text ; NULL
+  alert_tags_json : text ; NULL
+  condition_rate_id : int(11) ; NULL
+  status_id : int(11) ; NULL
+  risk_level : varchar(40) ; NOT NULL
+  recommendation : varchar(255) ; NULL
+  predicted_replacement_year : int(11) ; NULL
+  updated_at : datetime ; NULL
+  FK (asset_id) -> asset (asset_id)
+  PRIMARY KEY PRIMARY (asset_id)
+
+TABLE scanner_api_token [ADD if absent]
+  token_hash : char(64) ; NOT NULL ; PK
+  user_id : int(11) ; NOT NULL
+  expires_at : datetime ; NULL
+  created_at : datetime ; NULL
+  updated_at : datetime ; NULL
+  PRIMARY KEY PRIMARY (token_hash)
+  Declared foreign keys: NONE
+
+TABLE status [UPDATE existing]
+  status_id : int(11) ; NOT NULL ; PK
+  status_label : varchar(50) ; NULL
+  description : text ; NULL
+  PRIMARY KEY PRIMARY (status_id)
+  Declared foreign keys: NONE
+
+TABLE supplier [UPDATE existing]
+  supplier_id : int(11) ; NOT NULL ; PK
+  supplier_name : varchar(255) ; NOT NULL
+  address : text ; NULL
+  contact_number : varchar(50) ; NULL
+  PRIMARY KEY PRIMARY (supplier_id)
+  Declared foreign keys: NONE
+
+TABLE system_settings [ADD if absent]
+  setting_key : varchar(100) ; NOT NULL ; PK
+  setting_value : text ; NULL
+  updated_at : timestamp ; NOT NULL
+  PRIMARY KEY PRIMARY (setting_key)
+  Declared foreign keys: NONE
+
+TABLE transaction_type [UPDATE existing]
+  transaction_type_id : int(11) ; NOT NULL ; PK
+  type_name : varchar(50) ; NOT NULL
+  description : text ; NULL
+  PRIMARY KEY PRIMARY (transaction_type_id)
+  Declared foreign keys: NONE
+
+TABLE unit_of_measure [UPDATE existing]
+  unit_of_measure_id : int(10) unsigned ; NOT NULL ; PK
+  unit_name : varchar(50) ; NOT NULL
+  PRIMARY KEY PRIMARY (unit_of_measure_id)
+  UNIQUE unit_of_measure_unit_name_unique (unit_name)
+  Declared foreign keys: NONE
+
+TABLE unserviceable_reports [ADD if absent]
+  id : bigint(20) unsigned ; NOT NULL ; PK
+  report_number : varchar(255) ; NOT NULL
+  form_type : varchar(20) ; NOT NULL
+  as_at : date ; NOT NULL
+  created_by : bigint(20) unsigned ; NOT NULL
+  snapshot : longtext ; NOT NULL
+  created_at : timestamp ; NOT NULL
+  PRIMARY KEY PRIMARY (id)
+  UNIQUE unserviceable_reports_report_number_unique (report_number)
+  Declared foreign keys: NONE
+
+TABLE user [UPDATE existing]
+  user_id : int(11) ; NOT NULL ; PK
+  username : varchar(50) ; NOT NULL
+  password : varchar(255) ; NOT NULL
+  first_name : varchar(100) ; NULL
+  middle_name : varchar(100) ; NULL
+  last_name : varchar(100) ; NULL
+  position : varchar(100) ; NULL
+  technician_specialization : varchar(20) ; NULL
+  contact_number : varchar(20) ; NULL
+  email : varchar(100) ; NULL
+  user_type_id : int(11) ; NULL ; FK
+  status_id : int(11) ; NULL ; FK
+  office_id : int(11) ; NULL ; FK
+  department_id : int(11) ; NULL ; FK
+  profile_image : text ; NULL
+  FK (department_id) -> department (department_id)
+  FK (status_id) -> status (status_id)
+  PRIMARY KEY PRIMARY (user_id)
+  UNIQUE username (username)
+  FK (user_type_id) -> user_type (user_type_id)
+  FK (office_id) -> office (office_id)
+
+TABLE user_feature_permission [ADD if absent]
+  user_id : int(11) ; NOT NULL ; PK
+  page : varchar(80) ; NOT NULL ; PK
+  enabled : tinyint(1) ; NOT NULL
+  updated_at : timestamp ; NOT NULL
+  PRIMARY KEY PRIMARY (user_id, page)
+  Declared foreign keys: NONE
+
+TABLE user_type [UPDATE existing]
+  user_type_id : int(11) ; NOT NULL ; PK
+  role : varchar(50) ; NOT NULL
+  PRIMARY KEY PRIMARY (user_type_id)
+  Declared foreign keys: NONE
+
+TABLE user_type_feature_permission [ADD if absent]
+  user_type_id : int(11) ; NOT NULL ; PK
+  page : varchar(80) ; NOT NULL ; PK
+  enabled : tinyint(1) ; NOT NULL
+  updated_at : timestamp ; NOT NULL
+  PRIMARY KEY PRIMARY (user_type_id, page)
+  Declared foreign keys: NONE
+
+6. FINAL VALIDATION
+- Confirm exactly 47 table entities, 426 column entries, and 42 FK relationships (multiple FKs between the same pair of tables remain distinct).
+- Confirm all 23 missing tables are added, maintenance_log is renamed, and chat_message is removed.
+- Confirm asset no longer contains asset_name, while replacement_rule_latest DOES contain asset_name. Do not remove similarly named fields globally.
+- Confirm user and user_type do not contain created_at or updated_at, while tables that list those columns retain them.
+- Confirm registration, return, inspection, helper-access, and physical-verification fields are present exactly as specified.
+- Confirm no unsupported FK labels or invented columns, tables, or relationships were added.
+- Return a brief summary of the diagram changes and identify any edits you were unable to apply.

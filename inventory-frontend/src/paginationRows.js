@@ -1,7 +1,25 @@
-import { Children, Fragment, isValidElement } from 'react';
+import { Children, Fragment, cloneElement, isValidElement } from 'react';
 
-export function flattenTableChildren(children) {
-  return Children.toArray(children).flatMap(child => isValidElement(child) && child.type === Fragment ? flattenTableChildren(child.props.children) : [child]);
+export function flattenTableChildren(children, parentKey = '') {
+  return Children.toArray(children).flatMap(child => {
+    if (!isValidElement(child)) return [child];
+    const key = JSON.stringify([parentKey, child.key]);
+    return child.type === Fragment ? flattenTableChildren(child.props.children, key) : [cloneElement(child, { key })];
+  });
+}
+
+export function sliceTableRows(rows, start, end, printing = false) {
+  let index = 0;
+  let parentVisible = false;
+  return rows.map(row => {
+    if (isDataRow(row)) {
+      parentVisible = printing || (index >= start && index < end);
+      index++;
+      return parentVisible ? row : null;
+    }
+    if (row?.props?.['data-pagination-detail']) return parentVisible ? row : null;
+    return row;
+  });
 }
 
 export function isDataRow(row) {

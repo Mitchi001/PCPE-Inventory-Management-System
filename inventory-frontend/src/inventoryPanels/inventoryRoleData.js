@@ -191,13 +191,13 @@ export const useInventorySessionsData = (userInfo, options = {}) => {
   const authBlockedRef = useRef(false);
   const shouldLoad = enabled && canUseInventoryWorkflow(userInfo);
 
-  const loadSessions = useCallback(async () => {
+  const loadSessions = useCallback(async ({ silent = false } = {}) => {
     if (!shouldLoad || authBlockedRef.current) {
       setLoading(false);
       return;
     }
 
-    setLoading(true);
+    if (!silent) setLoading(true);
     try {
       const response = await axios.get(LARAVEL_API_URLS.inventorySessions, {
         withCredentials: true
@@ -253,7 +253,7 @@ export const useInventorySessionsData = (userInfo, options = {}) => {
     if (!refreshMs || !shouldLoad || authBlockedRef.current) return undefined;
 
     const timer = window.setInterval(() => {
-      loadSessions();
+      loadSessions({ silent: true });
     }, refreshMs);
 
     return () => window.clearInterval(timer);
@@ -409,7 +409,7 @@ export const useInventoryCountRecords = ({ sessionId, view = 'scans', enabled = 
   };
 };
 
-export const useInventoryMonitor = ({ userInfo = null, enabled = true, refreshMs = 30000 } = {}) => {
+export const useInventoryMonitor = ({ userInfo = null, enabled = true, refreshMs = 30000, sessionId = 0 } = {}) => {
   const [monitor, setMonitor] = useState({
     current_session: null,
     joined_session: null,
@@ -429,21 +429,26 @@ export const useInventoryMonitor = ({ userInfo = null, enabled = true, refreshMs
   const [loading, setLoading] = useState(Boolean(enabled));
   const [error, setError] = useState('');
   const authBlockedRef = useRef(false);
+  const requestRef = useRef(0);
   const shouldLoad = enabled && canUseInventoryWorkflow(userInfo);
 
-  const loadMonitor = useCallback(async () => {
+  const loadMonitor = useCallback(async ({ silent = false } = {}) => {
     if (!shouldLoad || authBlockedRef.current) {
       setLoading(false);
       return;
     }
 
-    setLoading(true);
+    const requestId = ++requestRef.current;
+    if (!silent) setLoading(true);
     try {
       const response = await axios.get(LARAVEL_API_URLS.inventorySessions, {
         withCredentials: true,
-        params: { mode: 'monitor' }
+        params: { mode: 'monitor', ...(sessionId ? { session_id: sessionId } : {}) }
       });
+      if (requestId !== requestRef.current) return;
       setMonitor({
+        selected_session: response.data?.selected_session || null,
+        verification_summary: response.data?.verification_summary || null,
         current_session: response.data?.current_session || null,
         joined_session: response.data?.joined_session || null,
         joined_session_id: Number(response.data?.joined_session_id || 0),
@@ -463,6 +468,7 @@ export const useInventoryMonitor = ({ userInfo = null, enabled = true, refreshMs
       });
       setError('');
     } catch (fetchError) {
+      if (requestId !== requestRef.current) return;
       setError(getInventoryErrorMessage(fetchError, 'Unable to load inventory monitor.'));
       setMonitor({
         current_session: null,
@@ -484,9 +490,9 @@ export const useInventoryMonitor = ({ userInfo = null, enabled = true, refreshMs
         authBlockedRef.current = true;
       }
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) setLoading(false);
     }
-  }, [shouldLoad]);
+  }, [shouldLoad, sessionId]);
 
   useEffect(() => {
     if (!shouldLoad) {
@@ -497,13 +503,14 @@ export const useInventoryMonitor = ({ userInfo = null, enabled = true, refreshMs
 
     authBlockedRef.current = false;
     loadMonitor();
+    return () => { requestRef.current += 1; };
   }, [loadMonitor, shouldLoad]);
 
   useEffect(() => {
     if (!refreshMs || !shouldLoad || authBlockedRef.current) return undefined;
 
     const timer = window.setInterval(() => {
-      loadMonitor();
+      loadMonitor({ silent: true });
     }, refreshMs);
 
     return () => window.clearInterval(timer);

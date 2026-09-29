@@ -1,0 +1,25 @@
+{
+    "installed_at": "2026-09-17T07:38:44+00:00",
+    "migration": "2026_09_17_000004_create_lifecycle_rule_versions",
+    "method": "Targeted up() because existing migration registry has known MariaDB tablespace error 1813",
+    "backup": "..\/backups\/lifecycle-before-configurable-rules-20260917-073842.json",
+    "current_rules": {
+        "version": 1,
+        "parameters": {
+            "warning_threshold_percent": 80,
+            "frequent_repair_threshold": 3,
+            "repair_window_months": 12
+        }
+    },
+    "refresh": {
+        "evaluated": 75,
+        "changed": 75
+    },
+    "repeat_refresh": {
+        "evaluated": 75,
+        "changed": 0
+    },
+    "risk_levels_preserved": true,
+    "notices_preserved": true,
+    "default_preview_affected": 0
+}

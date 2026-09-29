@@ -1,3 +1,5 @@
+import { buildEndUserRequests, requestCategory, openRequestsByAsset, formatRequestDate, dashboardAction } from './endUserRequestPresentation';
+import './EndUserWorkspace.css';
 import PaginatedTable from './PaginatedTable';
 import EndUserAssetOverview from './EndUserAssetOverview';
 import { useState, useEffect, useImperativeHandle, forwardRef, useMemo, useCallback, useRef } from 'react';
@@ -6,7 +8,7 @@ import AssetRequestModal from './AssetRequestModal';
 import { REQUEST_TYPE_META } from './assetRequestTypes';
 import EndUserRequests from './EndUserRequests';
 import EndUserNotifications from './EndUserNotifications';
-import { LARAVEL_API_URLS } from './api';
+import { LARAVEL_API_URLS, invalidateApiCache } from './api';
 import './EndUserAssetsTable.css';
 
 const END_USER_NAV_ITEMS = [
@@ -20,7 +22,8 @@ const END_USER_NAV_ITEMS = [
 const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, notificationItems = [], notificationLoading, seenNotificationIds = [], onMarkNotificationsRead, onOpenNotification, onRefreshNotifications }, ref) => {
   const [requestTarget, setRequestTarget] = useState(null);
   const [issuedAssets, setIssuedAssets] = useState([]);
-  const [assetRequestStatusByAssetId, setAssetRequestStatusByAssetId] = useState({});
+  const [requests, setRequests] = useState([]);
+  const assetRequestsByAssetId = openRequestsByAsset(requests);
   const [recipientOptions, setRecipientOptions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('overview');
@@ -138,10 +141,10 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
       const endUserId = userInfo?.end_user_id || userInfo?.user_id;
       if (!endUserId) {
         setIssuedAssets([]);
-        setAssetRequestStatusByAssetId({});
+        setRequests([]);
         return;
       }
-      const [issuanceResponse, maintenanceResponse, endUsersResponse] = await Promise.all([
+      const [issuanceResponse, maintenanceResponse, endUsersResponse, transfersResponse] = await Promise.all([
         axios.get(
           `${LARAVEL_API_URLS.issuance}?end_user_id=${endUserId}`,
           { withCredentials: true }
@@ -150,7 +153,8 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
           withCredentials: true,
           params: { action: 'maintenance_logs', limit: 200 }
         }),
-        axios.get(LARAVEL_API_URLS.endUsers, { withCredentials: true })
+        axios.get(LARAVEL_API_URLS.endUsers, { withCredentials: true }),
+        axios.get(LARAVEL_API_URLS.transferRequests, { withCredentials: true })
       ]);
 
       if (issuanceResponse.data && Array.isArray(issuanceResponse.data)) {
@@ -159,21 +163,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
 
       const maintenanceLogs = Array.isArray(maintenanceResponse.data?.maintenance_logs) ? maintenanceResponse.data.maintenance_logs : [];
       const currentUserId = Number(userInfo?.user_id || 0);
-      const latestStatusByAsset = maintenanceLogs
-        .filter((log) => Number(log.requested_by_user_id || 0) === currentUserId)
-        .sort((left, right) => {
-          const leftDate = String(left.created_at || left.maintenance_date || '');
-          const rightDate = String(right.created_at || right.maintenance_date || '');
-          return rightDate.localeCompare(leftDate);
-        })
-        .reduce((acc, log) => {
-          const assetId = Number(log.asset_id || 0);
-          if (!assetId || acc[assetId]) return acc;
-          acc[assetId] = String(log.maintenance_status || '').trim().toLowerCase();
-          return acc;
-        }, {});
-
-      setAssetRequestStatusByAssetId(latestStatusByAsset);
+      setRequests(buildEndUserRequests(maintenanceLogs, transfersResponse.data?.transfer_requests || [], currentUserId));
 
       const endUsers = Array.isArray(endUsersResponse.data?.end_users) ? endUsersResponse.data.end_users : [];
       setRecipientOptions(endUsers.filter((user) => Number(user.user_id) !== currentUserId));
@@ -185,10 +175,10 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
   }, [userInfo?.end_user_id, userInfo?.user_id]);
 
   useEffect(() => {
-    if (userInfo?.user_id || userInfo?.end_user_id) {
+    if (['overview', 'assets'].includes(activeTab) && (userInfo?.user_id || userInfo?.end_user_id)) {
       void fetchAssetWorkspace();
     }
-  }, [fetchAssetWorkspace, userInfo?.user_id, userInfo?.end_user_id]);
+  }, [fetchAssetWorkspace, userInfo?.user_id, userInfo?.end_user_id, activeTab]);
 
   // Initialize form data when userInfo changes
   useEffect(() => {
@@ -358,10 +348,20 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
       assetViewButtonRef.current?.focus({ preventScroll: true });
     };
   }, [assetDetailsOpen]);
-  const pendingRequestStatuses = ['requested', 'scheduled', 'ongoing'];
-  const pendingRequestCount = Object.values(assetRequestStatusByAssetId).filter((status) =>
-    pendingRequestStatuses.includes(String(status || '').trim().toLowerCase())
-  ).length;
+  const openRequests = requests.filter(request => requestCategory(request) === 'open');
+  const pendingRequestCount = openRequests.length;
+  const userActions = openRequests.filter(request => dashboardAction(request).group === 'user');
+  const staffActions = openRequests.filter(request => dashboardAction(request).group === 'staff');
+  const openRequestList = (category = '') => {
+    setRequestTarget({ category });
+    openTab('requests');
+  };
+  const openAssetList = tab => {
+    setAssetSearch('');
+    setAssetListTab(tab);
+    openTab('assets');
+  };
+
   useEffect(() => {
     const existsInList = filteredIssuedAssets.some((asset) => Number(asset.issuance_id || asset.asset_id) === Number(selectedAssetId));
     if (!existsInList) {
@@ -373,15 +373,14 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
     setSelectedAssetId(null);
   }, [assetListTab]);
 
-  const formatDate = (value) => {
-    if (!value) return '-';
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return '-';
-    return date.toLocaleDateString();
+  const formatDate = formatRequestDate;
+  const selectedAssetRequest = selectedAsset ? assetRequestsByAssetId[selectedAsset.asset_id] : null;
+  const hasPendingAssetRequest = Boolean(selectedAssetRequest);
+  const viewRequest = request => {
+    setSelectedAssetId(null);
+    setRequestTarget({ id: request.request_key });
+    openTab('requests');
   };
-
-  const selectedAssetRequestStatus = selectedAsset ? assetRequestStatusByAssetId[Number(selectedAsset.asset_id || 0)] || '' : '';
-  const hasPendingAssetRequest = pendingRequestStatuses.includes(selectedAssetRequestStatus);
 
   const openAssetRequestModal = (asset = selectedAsset) => {
     returnToAssetDetailsRef.current = assetDetailsOpen;
@@ -423,18 +422,17 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
     setAssetRequestSaving(true);
     setAssetRequestErrors({});
 
-    const selectedRecipient = recipientOptions.find((user) => Number(user.user_id) === Number(assetRequestForm.target_user_id));
     const selectedMeta = REQUEST_TYPE_META[assetRequestForm.request_type];
     const remarks = [];
 
-    if (assetRequestForm.request_type === 'transfer' && selectedRecipient) {
-      remarks.push(`Transfer To: ${[selectedRecipient.first_name, selectedRecipient.last_name].filter(Boolean).join(' ').trim()} (#${selectedRecipient.user_id})`);
-    }
 
     try {
       await axios.post(
-        LARAVEL_API_URLS.alerts,
-        {
+        assetRequestForm.request_type === 'transfer' ? LARAVEL_API_URLS.transferRequests : LARAVEL_API_URLS.alerts,
+        assetRequestForm.request_type === 'transfer' ? {
+          action: 'create', asset_id: Number(selectedAsset.asset_id),
+          proposed_recipient_id: Number(assetRequestForm.target_user_id), reason: assetRequestForm.description.trim()
+        } : {
           action: 'add_maintenance_log',
           asset_id: Number(selectedAsset.asset_id),
           maintenance_type: selectedMeta.maintenanceType,
@@ -447,6 +445,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
 
       setMessageType('success');
       setMessage('Request submitted successfully.');
+      invalidateApiCache();
       if (!returnToAssetDetailsRef.current) setSelectedAssetId(null);
       setAssetRequestModalOpen(false);
       await fetchAssetWorkspace();
@@ -551,7 +550,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
     ? `${userPosition} | ${userOffice}`
     : '';
   const welcomeSummary = activeIssuedAssets.length > 0
-    ? `You currently have ${activeIssuedAssets.length} issued asset${activeIssuedAssets.length === 1 ? '' : 's'}. ${pendingRequestCount > 0 ? `${pendingRequestCount} request${pendingRequestCount === 1 ? ' is' : 's are'} waiting for action.` : 'No pending requests right now.'}`
+    ? `You have ${activeIssuedAssets.length} assigned asset${activeIssuedAssets.length === 1 ? '' : 's'}. ${userActions.length} request${userActions.length === 1 ? ' needs' : 's need'} your action; ${staffActions.length} waiting for staff.`
     : 'No assets are currently issued to your account.';
   const returnedCount = returnedIssuedAssets.length;
   const activeAssetValue = activeIssuedAssets.reduce((sum, asset) => sum + Number(asset.asset_value || 0), 0);
@@ -630,31 +629,31 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
   const overviewCards = [
     {
       key: 'assigned',
-      title: 'Assets Assigned',
+      title: 'Assets Under Accountability',
       value: activeIssuedAssets.length,
       icon: 'fas fa-cube',
-      tone: 'blue'
+      tone: 'blue', page: 'assets', onClick: () => openAssetList('active')
     },
     {
       key: 'amount',
-      title: 'Total Assigned Amount',
+      title: 'Total Accountability Value',
       value: formatMoney(activeAssetValue),
       icon: 'fas fa-dollar-sign',
-      tone: 'green'
+      tone: 'green', page: 'assets', onClick: () => openAssetList('active')
     },
     {
       key: 'pending-requests',
-      title: 'Pending Requests',
+      title: 'Open Requests',
       value: pendingRequestCount,
       icon: 'far fa-bell',
-      tone: 'orange'
+      tone: 'orange', page: 'requests', onClick: () => openRequestList('open')
     },
     {
       key: 'returned',
-      title: 'Returned',
+      title: 'Previously Returned',
       value: returnedCount,
       icon: 'far fa-check-circle',
-      tone: 'slate'
+      tone: 'slate', page: 'assets', onClick: () => openAssetList('returned')
     }
   ];
 
@@ -760,7 +759,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
           <div className="dashboard-container enduser-overview-dashboard">
             <div className="enduser-overview-heading">
               <h2>Dashboard</h2>
-              <p>Overview of your campus assets and activities</p>
+              <p>Your assigned assets, requests, and next actions</p>
             </div>
 
             <div className="enduser-overview-welcome">
@@ -781,7 +780,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
 
             <div className="enduser-overview-stat-grid">
               {overviewCards.map((card) => (
-                <div className={`enduser-overview-stat-card${card.key === 'amount' ? ' enduser-overview-amount-card' : ''}`} key={card.key}>
+                <button type="button" disabled={!canOpenTab(card.page)} onClick={card.onClick} aria-label={`${card.title}: ${card.value}. View ${card.page}.`} className={`enduser-overview-stat-card enduser-dashboard-stat-link${card.key === 'amount' ? ' enduser-overview-amount-card' : ''}`} key={card.key}>
                   <div className="enduser-overview-stat-copy">
                     <p>{card.title}</p>
                     <h3>{card.value}</h3>
@@ -789,89 +788,28 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
                   <div className={`enduser-overview-stat-icon ${card.tone}`}>
                     <i className={card.icon}></i>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
-            <div className="enduser-overview-assets-panel">
-              <div className="enduser-overview-assets-header">
-                <h2>My Assigned Assets</h2>
-              </div>
-              {loading ? (
-                <div className="enduser-overview-loading">
-                  <i className="fas fa-spinner fa-spin"></i> Loading...
-                </div>
-              ) : (
-                <div className="enduser-overview-table-wrap">
-                  <PaginatedTable className="enduser-overview-table">
-                    <thead>
-                      <tr>
-                        <th>Property No.</th>
-                        <th>Article</th>
-                        <th>Description</th>
-                        <th className="enduser-overview-amount">Amount</th>
-                        <th>Office / Location</th>
-                        <th>Condition</th>
-                        <th>Date Issued</th>
-                        <th>Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {activeIssuedAssets.length > 0 ? (
-                        activeIssuedAssets.map((asset) => {
-                          const conditionId = toConditionId(asset.current_condition_id);
-                          const conditionLabel = getCurrentConditionLabel(asset);
-                          const conditionTone = conditionId <= 2 ? 'good' : conditionId === 3 ? 'fair' : 'poor';
-                          const requestStatus = assetRequestStatusByAssetId[Number(asset.asset_id || 0)] || '';
-                          const hasActiveRequest = pendingRequestStatuses.includes(requestStatus);
-
-                          return (
-                            <tr key={asset.asset_id}>
-                              <td className="property-cell">{asset.property_number || '-'}</td>
-                              <td>{asset.asset_name || '-'}</td>
-                              <td className="enduser-overview-description">
-                                {asset.description?.length > 120 ? (
-                                  <details>
-                                    <summary>
-                                      <span className="asset-description-preview">{asset.description.slice(0, 120)}…</span>
-                                      <span className="asset-description-full">{asset.description}</span>{' '}
-                                      <span className="asset-description-more">View more</span>
-                                      <span className="asset-description-less">View less</span>
-                                    </summary>
-                                  </details>
-                                ) : (asset.description || '-')}
-                              </td>
-                              <td className="enduser-overview-amount">{formatMoney(asset.asset_value)}</td>
-                              <td>{asset.office_name || asset.location_name || '-'}</td>
-                              <td>
-                                <span className={`enduser-condition-pill ${conditionTone}`}>
-                                  <span className="dot"></span>
-                                  {conditionLabel}
-                                </span>
-                              </td>
-                              <td>{formatDate(asset.date_issued)}</td>
-                              <td>
-                                <button
-                                  type="button"
-                                  className="enduser-table-action"
-                                  onClick={() => openAssetRequestModal(asset)}
-                                  disabled={hasActiveRequest}
-                                >
-                                  <i className={hasActiveRequest ? 'fas fa-clock' : 'fas fa-wrench'}></i>
-                                  {hasActiveRequest ? 'Pending' : 'Request'}
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })
-                      ) : (
-                        <tr>
-                          <td colSpan={8} className="enduser-overview-empty">No assets issued yet.</td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </PaginatedTable>
-                </div>
-              )}
+            <div className="enduser-dashboard-panels">
+              <section className="enduser-overview-assets-panel">
+                <div className="enduser-overview-assets-header"><h3>Requests to follow up</h3></div>
+                {loading ? <p className="enduser-dashboard-empty">Loading requests...</p> : [
+                  { title: 'Your action', items: userActions, empty: 'Nothing needs your action right now.' },
+                  { title: 'Waiting for staff', items: staffActions, empty: 'No requests are waiting for staff.' }
+                ].map(group => <section className="enduser-action-group" key={group.title} aria-label={group.title}>
+                  <h4>{group.title} <span>{group.items.length}</span></h4>
+                  {group.items.length ? group.items.slice(0, 3).map(request => <article className="enduser-dashboard-action" key={request.request_key}>
+                    <div><strong>{request.asset_label} · {request.request_label}</strong><small>{request.property_number}</small><p>{dashboardAction(request).summary}</p></div>
+                    <div className="enduser-dashboard-action-controls"><span className={`enduser-request-status ${request.status_tone}`}>{request.status_label}</span><button type="button" disabled={!canOpenTab('requests')} onClick={() => viewRequest(request)}>View request</button></div>
+                  </article>) : <p className="enduser-dashboard-empty">{group.empty}</p>}
+                </section>)}
+                {canOpenTab('requests') && <button type="button" className="enduser-dashboard-link" onClick={() => openRequestList('open')}>View all open requests</button>}
+              </section>
+              <section className="enduser-overview-assets-panel">
+                <div className="enduser-overview-assets-header"><h3>Recent activity</h3></div>
+                {notificationLoading ? <p className="enduser-dashboard-empty">Loading activity...</p> : notificationItems.length ? [...notificationItems].sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).slice(0, 4).map(item => <button type="button" className="enduser-dashboard-request" key={item.id} onClick={() => onOpenNotification(item)}><span><strong>{item.title}</strong><span className="enduser-dashboard-activity-summary">{item.asset_summary || item.body}</span><small>{formatDate(item.date)}</small></span><i className="fas fa-chevron-right" aria-hidden="true" /></button>) : <p className="enduser-dashboard-empty">No recent activity.</p>}
+              </section>
             </div>
           </div>
         )}
@@ -953,21 +891,23 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
                       <th scope="col">Amount</th>
                       <th scope="col">{assetListTab === 'returned' ? 'Date Returned' : 'Date Issued'}</th>
                       {assetListTab === 'returned' && <th scope="col">Status</th>}
-                      {assetListTab === 'returned' && <th scope="col">Current Condition</th>}
-                      <th scope="col">Action</th>
+                      {assetListTab === 'returned' && <th scope="col">Current Recorded Condition</th>}
+                      {assetListTab === 'active' && <th scope="col" className="enduser-asset-request-status">Request status</th>}
+                      <th scope="col" className="enduser-asset-actions-heading">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {loading ? (
-                      <tr><td colSpan={assetListTab === 'returned' ? 7 : 5} className="enduser-assets-empty"><i className="fas fa-spinner fa-spin" aria-hidden="true"></i> Loading...</td></tr>
+                      <tr><td colSpan={assetListTab === 'returned' ? 7 : 6} className="enduser-assets-empty"><i className="fas fa-spinner fa-spin" aria-hidden="true"></i> Loading...</td></tr>
                     ) : filteredIssuedAssets.length === 0 ? (
-                      <tr><td colSpan={assetListTab === 'returned' ? 7 : 5} className="enduser-assets-empty">
+                      <tr><td colSpan={assetListTab === 'returned' ? 7 : 6} className="enduser-assets-empty">
                         {assetSearch ? 'No matching assets found.' : `No ${assetListTab} assets found.`}
                       </td></tr>
                     ) : filteredIssuedAssets.map((asset) => {
                       const assetId = asset.issuance_id || asset.asset_id;
                       const isSelected = Number(assetId) === Number(selectedAssetId);
-                      const hasActiveRequest = pendingRequestStatuses.includes(assetRequestStatusByAssetId[Number(asset.asset_id || 0)] || '');
+                      const activeRequest = assetRequestsByAssetId[asset.asset_id];
+                      const hasActiveRequest = Boolean(activeRequest);
                       return (
                         <tr key={assetId} className={isSelected ? 'selected' : ''}>
                           <td><strong>{asset.asset_name || '-'}</strong><small className="enduser-asset-property-number">{asset.property_number || '-'}</small></td>
@@ -983,7 +923,10 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
                               {getCurrentConditionLabel(asset)}
                             </span></td>
                           )}
-                          <td>
+                          {assetListTab === 'active' && <td className="enduser-asset-request-status">
+                            {activeRequest ? <span className={`enduser-request-status ${activeRequest.status_tone}`}>{activeRequest.status_label}</span> : <span className="enduser-no-request">No open request</span>}
+                          </td>}
+                          <td className="enduser-asset-actions-cell">
                             <div className="enduser-asset-row-actions">
                             <button type="button" className="btn btn-primary enduser-asset-view-button"
                               aria-label={`View details for ${asset.asset_name || 'asset'} (${asset.property_number || assetId})`}
@@ -993,18 +936,19 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
                                 assetViewButtonRef.current = event.currentTarget;
                                 setSelectedAssetId(assetId);
                               }}>
-                              <i className="fas fa-eye" aria-hidden="true"></i> View Details
+                              <i className="fas fa-eye" aria-hidden="true"></i> View details
                             </button>
                             {Number(asset.status_id || 0) === 2 && (
                               <button type="button" className="btn btn-warning enduser-asset-request-btn"
-                                aria-label={`${hasActiveRequest ? 'Request pending' : 'Request for'} ${asset.asset_name || 'asset'} (${asset.property_number || assetId})`}
+                                aria-label={`${hasActiveRequest ? 'View request for' : 'Request for'} ${asset.asset_name || 'asset'} (${asset.property_number || assetId})`}
                                 aria-haspopup="dialog"
-                                disabled={hasActiveRequest}
+                                disabled={!canOpenTab('requests')}
                                 onClick={(event) => {
                                   assetViewButtonRef.current = event.currentTarget;
-                                  openAssetRequestModal(asset);
+                                  if (activeRequest) viewRequest(activeRequest);
+                                  else openAssetRequestModal(asset);
                                 }}>
-                                <i className={hasActiveRequest ? 'fas fa-clock' : 'fas fa-wrench'} aria-hidden="true"></i> {hasActiveRequest ? 'Pending' : 'Request'}
+                                <i className={hasActiveRequest ? 'fas fa-clock' : 'fas fa-wrench'} aria-hidden="true"></i> {hasActiveRequest ? 'View request' : 'Request'}
                               </button>
                             )}
                             </div>
@@ -1047,9 +991,9 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
                       <button
                         type="button"
                         className="btn btn-warning enduser-asset-request-btn"
-                        onClick={() => openAssetRequestModal(selectedAsset)}
+                        onClick={() => selectedAssetRequest ? viewRequest(selectedAssetRequest) : openAssetRequestModal(selectedAsset)}
                       >
-                        <i className="fas fa-wrench"></i> Request
+                        <i className="fas fa-wrench"></i> {selectedAssetRequest ? 'View request' : 'Request'}
                       </button>
                     )}
                     <button type="button" className="detail-close" aria-label="Close asset details" onClick={() => {
@@ -1137,7 +1081,6 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
       {assetRequestModalOpen && selectedAsset && <AssetRequestModal
         form={assetRequestForm} setForm={setAssetRequestForm} selectedAsset={selectedAsset}
         recipients={recipientOptions} errors={assetRequestErrors} saving={assetRequestSaving}
-        eligibleDisposalIds={Object.entries(assetRequestStatusByAssetId).filter(([, status]) => status === 'beyond_repair').map(([id]) => Number(id))}
         warning={hasPendingAssetRequest ? 'A pending request already exists for this asset.' : ''}
         message={messageType === 'error' ? message : ''}
         onClose={closeAssetRequestModal} onSubmit={submitAssetRequest} />}

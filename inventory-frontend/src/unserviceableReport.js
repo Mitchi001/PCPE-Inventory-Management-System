@@ -18,23 +18,26 @@ export function buildUnserviceableReport(report) {
   const e = escapeReportText;
   const f = report.fields;
   const headers = ['Date Acquired', 'Particulars / Articles', report.form_type === 'ppe' ? 'Property No.' : 'Semi-Expendable Property No.', 'Qty', 'Unit Cost', 'Total Cost', 'Accumulated Depreciation', 'Accumulated Impairment Losses', 'Carrying Amount', 'Remarks'];
+  const semi = report.form_type === 'semi';
+  if (semi) headers.splice(6, 1);
   const rows = report.rows.map(row => {
     const method = String(row.mode_of_disposal || '').toLowerCase();
     const disposed = report.stage === 'disposed';
-    const columns = [row.date_acquired, [row.article_name, row.description].filter(Boolean).join(' — '), row.property_number, row.quantity, money(row.asset_value), money(Number(row.asset_value) * row.quantity), money(row.depreciation), money(row.impairment), money(row.carrying_amount), [row.inspection_findings, row.remarks, disposed && row.date_disposed ? `Disposed: ${row.date_disposed}; ${row.reference_number || ''}` : ''].filter(Boolean).join('; '),
-      disposed && ['sale', 'public auction', 'auction'].includes(method) ? row.quantity : '', disposed && method === 'transfer' ? row.quantity : '', disposed && method === 'destruction' ? row.quantity : '', disposed && !['sale', 'public auction', 'auction', 'transfer', 'destruction'].includes(method) ? row.mode_of_disposal : '', disposed ? row.quantity : '', money(row.appraised_value), disposed ? row.or_number : '', disposed ? money(row.sale_amount) : ''];
+    const columns = [row.date_acquired, [row.article_name, row.description].filter(Boolean).join(' — '), row.property_number, row.quantity, money(row.asset_value), money(Number(row.asset_value) * row.quantity), money(row.depreciation), money(row.impairment), money(row.carrying_amount), [row.inspection_findings, row.unserviceable_reason ? `Reason for unserviceable condition: ${row.unserviceable_reason}` : '', row.remarks, disposed && row.date_disposed ? `Disposed: ${row.date_disposed}; ${row.reference_number || ''}` : ''].filter(Boolean).join('; '),
+      disposed && ['sale', 'public auction', 'auction'].includes(method) ? row.quantity : '', disposed && method === 'transfer' ? row.quantity : '', disposed && method === 'destruction' ? row.quantity : '', disposed && !['sale', 'public auction', 'auction', 'transfer', 'destruction'].includes(method) ? (row.other_disposal_details || row.mode_of_disposal) : '', disposed ? row.quantity : '', money(row.appraised_value), disposed ? row.or_number : '', disposed ? money(row.sale_amount) : ''];
+    if (semi) columns.splice(6, 1);
     return `<tr>${columns.map(value => `<td>${e(value)}</td>`).join('')}</tr>`;
   }).join('');
-  return `<article class="unserviceable-sheet"><div class="report-number">${reportFormLabel(report.form_type)}<br>Report No.: ${e(report.report_number || 'DRAFT')}</div>
+  return `<article class="unserviceable-sheet"><div class="report-number">${reportFormLabel(report.form_type)}<br>Report No.: ${e(report.report_number || 'DRAFT')}${report.status ? `<br>Status: ${e(report.status)} - Version ${e(report.version)}` : ''}</div>
     <h2>INVENTORY AND INSPECTION REPORT OF UNSERVICEABLE ${report.form_type === 'semi' ? 'SEMI-EXPENDABLE ' : ''}PROPERTY</h2>
     <p class="report-date">As at ${e(report.as_at)}</p>
     <p>Entity Name: ${e(f.entity)} &nbsp; Fund Cluster: ${e(f.fund_cluster)}</p>
     <p>Accountable Officer: ${e(f.accountable_officer)} &nbsp; Designation: ${e(f.designation)} &nbsp; Station: ${e(f.station)}</p>
-    <table><colgroup>${[6, 12, 8, 3, 5, 5, 5, 5, 5, 10, 3, 3, 4, 4, 3, 5, 4, 5].map(w => `<col style="width:${w}%">`).join('')}</colgroup><thead>
-      <tr><th colspan="10">INVENTORY</th><th colspan="8">INSPECTION and DISPOSAL</th></tr>
+    <table><colgroup>${[6, 12, 8, 3, 5, 5, 5, 5, 5, 10, 3, 3, 4, 4, 3, 5, 4, 5].filter((_, i) => !semi || i !== 6).map(w => `<col style="width:${w}%">`).join('')}</colgroup><thead>
+      <tr><th colspan="${semi ? 9 : 10}">INVENTORY</th><th colspan="8">INSPECTION and DISPOSAL</th></tr>
       <tr>${headers.map(h => `<th rowspan="2">${h}</th>`).join('')}<th colspan="5">DISPOSAL</th><th rowspan="2">Appraised Value</th><th colspan="2">RECORD OF SALES</th></tr>
       <tr>${['Sale', 'Transfer', 'Destruction', 'Others (Specify)', 'Total', 'OR No.', 'Amount'].map(h => `<th>${h}</th>`).join('')}</tr>
-      <tr>${Array.from({ length: 18 }, (_, i) => `<th>(${i + 1})</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>
+      <tr>${Array.from({ length: 18 }, (_, i) => i + 1).filter(n => !semi || n !== 7).map(n => `<th>(${n})</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>
     <table class="report-signatures"><tbody><tr><td colspan="2">I HEREBY request inspection and disposition, pursuant to Section 79 of PD 1445, of the property enumerated above.</td><td>I CERTIFY that I have inspected each and every article enumerated in this report, and that the disposition made thereof was, in my judgment, the best for the public interest.</td><td>I CERTIFY that I have witnessed the disposition of the articles enumerated on this report this ____ day of __________, ____.</td></tr>
     <tr><td>Requested by:<div class="signature-line">${e(f.accountable_officer)}<hr>Signature over Printed Name of Accountable Officer<br>${e(f.designation)}</div></td><td>Approved by:<div class="signature-line">${e(f.approved_by)}<hr>Signature over Printed Name of Authorized Official<br>${e(f.approver_designation)}</div></td><td><div class="signature-line">${e(f.inspector)}<hr>Signature over Printed Name of Inspection Officer</div></td><td><div class="signature-line">${e(f.witness)}<hr>Signature over Printed Name of Witness</div></td></tr></tbody></table></article>`;
 }

@@ -1,3 +1,4 @@
+import { buildEndUserRequests, openRequestsByAsset, requestCategory, requestNextAction as statusMessage, REQUEST_STATUS_META as STATUS_META, formatRequestDate as formatDate } from './endUserRequestPresentation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import AssetRequestModal from './AssetRequestModal';
@@ -9,66 +10,6 @@ import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 const ALERTS_API_URL = LARAVEL_API_URLS.alerts;
 const END_USERS_API_URL = LARAVEL_API_URLS.endUsers;
 
-const STATUS_META = {
-  requested: { label: 'Pending', tone: 'pending' },
-  scheduled: { label: 'Scheduled', tone: 'pending' },
-  for_approval: { label: 'Inspected - Awaiting Return Decision', tone: 'pending' },
-  awaiting_receipt: { label: 'Approved - Awaiting Handover', tone: 'pending' },
-  awaiting_assignment: { label: 'Received - Awaiting Inspector', tone: 'pending' },
-  inspection: { label: 'Under Inspection', tone: 'pending' },
-  inspected: { label: 'Inspection Completed', tone: 'approved' },
-  disposal_review: { label: 'Disposal Review', tone: 'pending' },
-  for_disposal: { label: 'Approved for Disposal', tone: 'approved' },
-  disposed: { label: 'Disposed', tone: 'approved' },
-  repair_assessment: { label: 'Repair Assessment', tone: 'pending' },
-  ongoing: { label: 'In Progress', tone: 'pending' },
-  resolved: { label: 'Approved', tone: 'approved' },
-  beyond_repair: { label: 'Beyond Repair', tone: 'declined' },
-  declined: { label: 'Declined', tone: 'declined' }
-};
-
-const safeDate = (value) => {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toISOString();
-};
-
-const formatDate = (value) => {
-  if (!value) return '-';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-};
-
-const getRequestType = (maintenanceType = '') => {
-  const normalized = String(maintenanceType || '').trim().toLowerCase();
-  if (normalized.includes('disposal')) return 'disposal_evaluation';
-  if (normalized.includes('transfer')) return 'transfer';
-  if (normalized.includes('return')) return 'return';
-  return 'repair';
-};
-
-const getStatusKey = (status = '') => {
-  const normalized = String(status || '').trim().toLowerCase();
-  return STATUS_META[normalized] ? normalized : 'requested';
-};
-
-const statusMessage = (request) => {
-  if (request.status === 'for_approval') return 'Inspection is complete. Await the custodian?s return decision; keep the asset until handover is approved.';
-  if (request.status === 'awaiting_receipt') return 'Bring the asset and its accessories to the Property Custodian. Accountability remains active until receipt.';
-  if (request.status === 'awaiting_assignment') return 'Physical handover recorded. Waiting for an inspector.';
-  if (request.status === 'inspection') return 'The received asset is being inspected.';
-  if (['inspected', 'disposal_review', 'for_disposal', 'disposed', 'repair_assessment'].includes(request.status)) return STATUS_META[request.status].label;
-  if (request.status === 'requested') return 'Awaiting review from Property Custodian';
-  if (request.status === 'scheduled') return 'Scheduled for staff action';
-  if (request.status === 'ongoing') return 'Currently being processed';
-  if (request.status === 'resolved') return request.request_type === 'repair' ? 'Repair completed' : 'Request approved';
-  if (request.status === 'beyond_repair') return 'Technician marked the asset beyond repair';
-  if (request.status === 'declined') return 'Request was declined';
-  return 'Pending review';
-};
-
 const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -79,8 +20,10 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
   const [requestTypeFilter, setRequestTypeFilter] = useState('');
   const [requestStatusFilter, setRequestStatusFilter] = useState('');
   const [requestSearch, setRequestSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
   const [selectedRequestId, setSelectedRequestId] = useState(null);
   const [maintenanceLogs, setMaintenanceLogs] = useState([]);
+  const [transferRequests, setTransferRequests] = useState([]);
   const [requestAssets, setRequestAssets] = useState([]);
   const [recipientOptions, setRecipientOptions] = useState([]);
   const [formErrors, setFormErrors] = useState({});
@@ -95,16 +38,19 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
     setLoading(true);
     try {
       const requester = useCache ? getCachedApi : axios.get;
-      const [alertsResponse, endUsersResponse] = await Promise.all([
+      const [alertsResponse, endUsersResponse, transfersResponse, assetsResponse] = await Promise.all([
         requester(ALERTS_API_URL, {
           withCredentials: true,
           params: { action: 'maintenance_logs', limit: 200 }
         }),
-        requester(END_USERS_API_URL, { withCredentials: true })
+        requester(END_USERS_API_URL, { withCredentials: true }),
+        requester(LARAVEL_API_URLS.transferRequests, { withCredentials: true }),
+        requester(LARAVEL_API_URLS.issuance, { withCredentials: true, params: { end_user_id: userInfo?.user_id } })
       ]);
 
       setMaintenanceLogs(Array.isArray(alertsResponse.data?.maintenance_logs) ? alertsResponse.data.maintenance_logs : []);
-      setRequestAssets(Array.isArray(alertsResponse.data?.maintenance_assets) ? alertsResponse.data.maintenance_assets : []);
+      setTransferRequests(transfersResponse.data?.transfer_requests || []);
+      setRequestAssets((Array.isArray(assetsResponse.data) ? assetsResponse.data : []).filter(asset => Number(asset.status_id) === 2));
 
       const currentUserId = Number(userInfo?.user_id || 0);
       const endUsers = Array.isArray(endUsersResponse.data?.end_users) ? endUsersResponse.data.end_users : [];
@@ -120,8 +66,8 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
   }, [userInfo?.user_id]);
 
   useEffect(() => {
-    fetchPanelData({ useCache: true });
-  }, [fetchPanelData]);
+    if (isActive) fetchPanelData({ useCache: false });
+  }, [fetchPanelData, isActive]);
 
   useEffect(() => {
     if (!message) return undefined;
@@ -129,45 +75,14 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
     return () => window.clearTimeout(timer);
   }, [message]);
 
-  const requests = useMemo(() => {
-    const currentUserId = Number(userInfo?.user_id || 0);
-    return maintenanceLogs
-      .filter((log) => Number(log.requested_by_user_id || 0) === currentUserId)
-      .map((log) => {
-        const requestType = getRequestType(log.maintenance_type);
-        let status = getStatusKey(log.maintenance_status);
-        if (['return', 'disposal_evaluation'].includes(requestType) && log.return_workflow_status) {
-          const disposalStages = { inspector_reviewed: 'disposal_review', candidate: 'for_disposal', disposed: 'disposed', not_candidate: 'repair_assessment' };
-          status = disposalStages[log.return_disposal_status] || ({ for_approval: 'for_approval', declined: 'declined', approved: 'awaiting_receipt', awaiting_assignment: 'awaiting_assignment', inspection: 'inspection', completed: 'inspected' }[log.return_workflow_status]) || status;
-        }
-        const assetLabel = log.asset_name || `Asset #${log.asset_id}`;
-        const propertyNumber = log.property_number || '-';
-        const transferTarget = String(log.remarks || '').match(/Transfer To:\s*(.+)$/im)?.[1] || '';
-
-        return {
-          ...log,
-          request_type: requestType,
-          status,
-          status_label: status === 'resolved' && requestType === 'repair' ? 'Completed' : STATUS_META[status].label,
-          request_number: `REQ-${log.maintenance_log_id}`,
-          status_tone: STATUS_META[status].tone,
-          request_label: REQUEST_TYPE_META[requestType].label,
-          icon: REQUEST_TYPE_META[requestType].icon,
-          asset_label: assetLabel,
-          property_number: propertyNumber,
-          created_sort: safeDate(log.created_at || log.maintenance_date),
-          transfer_target: transferTarget
-        };
-      })
-      .sort((left, right) => String(right.created_sort).localeCompare(String(left.created_sort)));
-  }, [maintenanceLogs, userInfo?.user_id]);
+  const requests = useMemo(() => buildEndUserRequests(maintenanceLogs, transferRequests, userInfo?.user_id), [maintenanceLogs, transferRequests, userInfo?.user_id]);
 
   const filteredRequests = useMemo(() => {
     const query = requestSearch.trim().toLowerCase();
     return requests.filter((request) => {
       const typeMatch = !requestTypeFilter || request.request_type === requestTypeFilter;
       const statusMatch = !requestStatusFilter || request.status === requestStatusFilter;
-      if (!typeMatch || !statusMatch) return false;
+      if (!typeMatch || !statusMatch || (categoryFilter && requestCategory(request) !== categoryFilter)) return false;
       if (!query) return true;
 
       const searchBlob = [
@@ -185,18 +100,22 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
 
       return searchBlob.includes(query);
     });
-  }, [requests, requestSearch, requestStatusFilter, requestTypeFilter]);
+  }, [requests, requestSearch, requestStatusFilter, requestTypeFilter, categoryFilter]);
 
-  const selectedRequest = requests.find(request => Number(request.maintenance_log_id) === Number(selectedRequestId));
+  const selectedRequest = requests.find(request => request.request_key === String(selectedRequestId));
+  const openByAsset = openRequestsByAsset(requests);
+  const eligibleAssets = requestAssets.filter(asset => !openByAsset[asset.asset_id]);
   const totalRequests = requests.length;
-  const pendingReviewCount = requests.filter((request) => STATUS_META[request.status].tone === 'pending' || ['for_disposal', 'repair_assessment'].includes(request.status)).length;
-  const completedOrApprovedCount = requests.filter((request) => ['resolved', 'inspected', 'disposed', 'awaiting_receipt', 'for_disposal'].includes(request.status)).length;
+  const pendingReviewCount = requests.filter(request => requestCategory(request) === 'open').length;
+  const completedOrApprovedCount = requests.filter(request => requestCategory(request) === 'completed').length;
+  const closedCount = requests.filter(request => requestCategory(request) === 'closed').length;
   useEffect(() => {
-    if (!requestTarget?.id) return;
+    if (!requestTarget) return;
+    setCategoryFilter(requestTarget.category || '');
     setRequestSearch('');
     setRequestTypeFilter('');
     setRequestStatusFilter('');
-    setSelectedRequestId(requestTarget.id);
+    setSelectedRequestId(requestTarget.id || null);
     void fetchPanelData({ useCache: false });
   }, [requestTarget, fetchPanelData]);
 
@@ -216,19 +135,18 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
     setSaving(true);
     setFormErrors({});
 
-    const selectedRecipient = recipientOptions.find((user) => Number(user.user_id) === Number(requestForm.target_user_id));
     const selectedMeta = REQUEST_TYPE_META[requestForm.request_type];
     const remarks = [];
     if (revisionSource) remarks.push(`Resubmission of request REQ-${revisionSource.maintenance_log_id}`);
 
-    if (requestForm.request_type === 'transfer' && selectedRecipient) {
-      remarks.push(`Transfer To: ${[selectedRecipient.first_name, selectedRecipient.last_name].filter(Boolean).join(' ').trim()} (#${selectedRecipient.user_id})`);
-    }
 
     try {
       await axios.post(
-        ALERTS_API_URL,
-        {
+        requestForm.request_type === 'transfer' ? LARAVEL_API_URLS.transferRequests : ALERTS_API_URL,
+        requestForm.request_type === 'transfer' ? {
+          action: 'create', asset_id: Number(requestForm.asset_id),
+          proposed_recipient_id: Number(requestForm.target_user_id), reason: requestForm.description.trim()
+        } : {
           action: 'add_maintenance_log',
           asset_id: Number(requestForm.asset_id),
           maintenance_type: selectedMeta.maintenanceType,
@@ -239,7 +157,7 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
         { withCredentials: true }
       );
 
-      invalidateApiCache(ALERTS_API_URL);
+      invalidateApiCache();
       setShowModal(false);
       setRevisionSource(null);
       setRequestForm({
@@ -258,6 +176,17 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
     } finally {
       setSaving(false);
     }
+  };
+
+  const cancelTransfer = async request => {
+    setSaving(true);
+    try {
+      await axios.post(LARAVEL_API_URLS.transferRequests, { action: 'cancel', transfer_request_id: request.transfer_request_id }, { withCredentials: true });
+      invalidateApiCache();
+      await fetchPanelData({ useCache: false });
+      setMessageType('success'); setMessage('Transfer request cancelled.');
+    } catch (error) { setMessageType('error'); setMessage(error.response?.data?.message || 'Unable to cancel request.'); }
+    finally { setSaving(false); }
   };
 
   const submitFollowUpRequest = async (request, requestType) => {
@@ -282,7 +211,7 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
         { withCredentials: true }
       );
 
-      invalidateApiCache(ALERTS_API_URL);
+      invalidateApiCache();
       setMessageType('success');
       setMessage(`${selectedMeta.label} request submitted.`);
       await fetchPanelData({ useCache: false });
@@ -335,7 +264,7 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
         </div>
         <div className="enduser-overview-stat-card">
           <div className="enduser-overview-stat-copy">
-            <p>Pending / In Progress</p>
+            <p>Open Requests</p>
             <h3>{pendingReviewCount}</h3>
           </div>
           <div className="enduser-overview-stat-icon slate">
@@ -344,13 +273,14 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
         </div>
         <div className="enduser-overview-stat-card">
           <div className="enduser-overview-stat-copy">
-            <p>Completed / Approved</p>
+            <p>Completed Requests</p>
             <h3>{completedOrApprovedCount}</h3>
           </div>
           <div className="enduser-overview-stat-icon green">
             <i className="far fa-check-circle"></i>
           </div>
         </div>
+        <div className="enduser-overview-stat-card"><div className="enduser-overview-stat-copy"><p>Declined / Cancelled</p><h3>{closedCount}</h3></div><div className="enduser-overview-stat-icon slate"><i className="fas fa-ban" aria-hidden="true" /></div></div>
       </div>
 
       <div className="enduser-requests-shell">
@@ -374,7 +304,7 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
               >
                 <option value="">All Types</option>
                 <option value="repair">Repair</option>
-                <option value="disposal_evaluation">Disposal Evaluation</option>
+                <option value="disposal_evaluation">Disposal Assessment</option>
                 <option value="return">Return</option>
                 <option value="transfer">Transfer</option>
               </select>
@@ -385,16 +315,11 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
                 onChange={(event) => setRequestStatusFilter(event.target.value)}
               >
                 <option value="">All Statuses</option>
-                <option value="requested">Pending</option>
-                <option value="scheduled">Scheduled</option>
-                {Object.entries(STATUS_META).filter(([key]) => ['for_approval', 'awaiting_receipt', 'awaiting_assignment', 'inspection', 'inspected', 'disposal_review', 'for_disposal', 'disposed', 'repair_assessment'].includes(key)).map(([key, meta]) => <option key={key} value={key}>{meta.label}</option>)}
-                <option value="ongoing">In Progress</option>
-                <option value="resolved">Approved / Completed</option>
-                <option value="beyond_repair">Beyond Repair</option>
-                <option value="declined">Declined</option>
+                {Object.entries(STATUS_META).map(([value, meta]) => <option key={value} value={value}>{meta.label}</option>)}
               </select>
           </div>
           <div className="enduser-requests-toolbar-buttons">
+              <button type="button" className="btn btn-gray" onClick={() => { setRequestSearch(''); setRequestTypeFilter(''); setRequestStatusFilter(''); setCategoryFilter(''); }}>Clear filters</button>
               <button type="button" className="btn btn-gray" onClick={() => fetchPanelData({ useCache: false })} disabled={loading}>
                 <i className={`fas ${loading ? 'fa-spinner fa-spin' : 'fa-sync-alt'}`} aria-hidden="true"></i> Refresh
               </button>
@@ -405,8 +330,7 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
         </div>
 
         <div className="enduser-request-quick-filters" role="group" aria-label="Quick request filters">
-          <button type="button" aria-pressed={requestStatusFilter === ''} onClick={() => setRequestStatusFilter('')}>All ({requests.length})</button>
-          <button type="button" aria-pressed={requestStatusFilter === 'declined'} onClick={() => setRequestStatusFilter('declined')}>Declined ({requests.filter(request => request.status === 'declined').length})</button>
+          {[['', 'All', totalRequests], ['open', 'Open', pendingReviewCount], ['completed', 'Completed', completedOrApprovedCount], ['closed', 'Declined / Cancelled', closedCount]].map(([value, label, count]) => <button key={value} type="button" aria-pressed={categoryFilter === value} onClick={() => { setCategoryFilter(value); setRequestStatusFilter(''); }}>{label} ({count})</button>)}
         </div>
         <div className="enduser-requests-content">
           {loading ? (
@@ -416,13 +340,13 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
               <div className="enduser-assets-list enduser-request-list">
                 {filteredRequests.map((request) => {
                   return (
-                    <article id={`enduser-request-${request.maintenance_log_id}`} key={request.maintenance_log_id} className="enduser-request-item">
+                    <article id={`enduser-request-${request.request_key}`} key={request.request_key} className="enduser-request-item">
                       <button
                         type="button"
                         className="enduser-asset-item enduser-request-summary"
                         aria-haspopup="dialog"
                         aria-label={`View details for ${request.request_number}: ${request.request_label} request for ${request.asset_label} (${request.property_number})`}
-                        onClick={() => setSelectedRequestId(request.maintenance_log_id)}
+                        onClick={() => setSelectedRequestId(request.request_key)}
                       >
                         <span className={`item-icon enduser-request-icon ${request.request_type}`}>
                           <i className={request.icon}></i>
@@ -433,6 +357,7 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
                             <span className={`enduser-request-status ${request.status_tone}`}>{request.status_label}</span>
                           </span>
                           <small className="enduser-request-titleline">{request.asset_label} &middot; {request.property_number}</small>
+                          <small className="enduser-request-next-action">{statusMessage(request)}</small>
                           <small className="enduser-request-date">{request.request_number} &middot; Submitted {formatDate(request.created_at || request.maintenance_date)}</small>
                         </span>
                         <span className="btn btn-primary enduser-request-view-details">
@@ -446,7 +371,7 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
               </div>
             ) : (
               <div className="enduser-assets-empty">
-                {requestSearch || requestTypeFilter || requestStatusFilter ? 'No requests match your filters.' : 'No requests submitted yet.'}
+                {requestSearch || requestTypeFilter || requestStatusFilter || categoryFilter ? 'No requests match your filters.' : 'No requests submitted yet.'}
               </div>
             )
           )}
@@ -454,15 +379,15 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
       </div>
 
       {isActive && selectedRequest && (
-        <RequestDetailsModal request={selectedRequest} statusMessage={statusMessage(selectedRequest)} saving={saving} message={message} messageType={messageType}
+        <RequestDetailsModal onCancelTransfer={cancelTransfer} request={selectedRequest} statusMessage={statusMessage(selectedRequest)} saving={saving} message={message} messageType={messageType}
           onClose={() => setSelectedRequestId(null)} onFollowUp={submitFollowUpRequest}
           onRevise={reviseRequest} />
       )}
 
       {showModal && <AssetRequestModal form={requestForm} setForm={setRequestForm}
         revisionSource={revisionSource}
-        assets={requestAssets} recipients={recipientOptions} errors={formErrors} saving={saving}
-        eligibleDisposalIds={requests.filter(request => request.status === 'beyond_repair' && requests.find(latest => Number(latest.asset_id) === Number(request.asset_id)) === request).map(request => Number(request.asset_id))}
+        assets={eligibleAssets} recipients={recipientOptions} errors={formErrors} saving={saving}
+        warning={!eligibleAssets.length ? 'No assigned assets are available for a new request. View your open requests to track their progress.' : ''}
         message={messageType === 'error' ? message : ''}
         onClose={() => !saving && setShowModal(false)} onSubmit={submitRequest} />}
 

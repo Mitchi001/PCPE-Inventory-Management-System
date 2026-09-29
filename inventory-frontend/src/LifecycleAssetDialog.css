@@ -1,0 +1,112 @@
+.lifecycle-asset-dialog {
+  width: min(1280px, calc(100vw - 48px));
+  height: min(850px, calc(100dvh - 48px));
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 1px solid #dbe2ea;
+  border-radius: 16px;
+  background: white;
+  color: #17345b;
+  overflow: hidden;
+  box-sizing: border-box;
+  box-shadow: 0 24px 70px rgb(15 23 42 / 25%);
+}
+.lifecycle-asset-dialog::backdrop { background: rgb(15 23 42 / 55%); }
+.lifecycle-asset-dialog-layout { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; min-height: 0; }
+.lifecycle-asset-dialog .detail-head { margin: 0; padding: 18px 22px; background: #f8fafc; gap: 16px; }
+.lifecycle-asset-dialog .detail-head h2 { font-size: 22px; margin: 0; color: #17345b; overflow-wrap: anywhere; }
+.lifecycle-asset-dialog .detail-head p { margin: 6px 0 0; font-size: 13px; color: #64748b; overflow-wrap: anywhere; }
+.lifecycle-asset-dialog .detail-head > div:first-child { min-width: 0; }
+.lifecycle-asset-dialog .detail-head-actions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.lifecycle-asset-dialog .lifecycle-detail-close { border: 1px solid #cad7e7; border-radius: 8px; padding: 9px 13px; background: white; color: #17345b; cursor: pointer; font: inherit; font-size: 14px; }
+.lifecycle-asset-dialog .near-eol-detail-body { overflow: auto; overscroll-behavior: contain; min-height: 0; padding: 20px 22px; }
+.lifecycle-asset-dialog .near-eol-detail-hero { padding: 18px; }
+.lifecycle-current-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  grid-template-areas: "status actions" "evidence actions";
+  grid-template-rows: auto 1fr;
+  gap: 20px 24px;
+  align-items: start;
+  margin-bottom: 0;
+}
+.lifecycle-status-column { grid-area: status; min-width: 0; }
+.lifecycle-current-summary > .lifecycle-action-panel { grid-area: actions; min-width: 0; margin-top: 0; }
+.lifecycle-current-summary > .lifecycle-detail-columns { grid-area: evidence; min-width: 0; }
+.lifecycle-status-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.lifecycle-status-grid > div { display: grid; align-content: start; gap: 8px; padding: 16px; border: 1px solid #dbe2ea; border-radius: 12px; background: #f8fafc; min-width: 0; overflow-wrap: anywhere; }
+.lifecycle-status-grid span { color: #526782; font-size: 12px; font-weight: 700; }
+.lifecycle-status-grid strong { font-size: 17px; line-height: 1.4; }
+.lifecycle-status-grid small, .lifecycle-current-summary small { font-size: 12px; line-height: 1.5; color: #526782; }
+.lifecycle-status-grid .needs-attention { border-color: #dfbf71; background: #fffbeb; }
+.lifecycle-inspection-summary { margin-top: 14px; padding: 14px 16px; border-left: 3px solid #5278a5; background: #f8fafc; border-radius: 6px; overflow-wrap: anywhere; }
+.lifecycle-inspection-summary p { font-size: 14px; line-height: 1.5; margin: 6px 0; white-space: pre-wrap; }
+.lifecycle-action-panel { margin-top: 16px; padding: 18px; border: 1px solid #cad7e7; border-radius: 12px; }
+.lifecycle-action-panel ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; padding: 0; margin: 0; list-style: none; }
+.lifecycle-action-panel li { padding-left: 12px; border-left: 3px solid #d6a142; min-width: 0; overflow-wrap: anywhere; }
+.lifecycle-action-panel p { font-size: 13px; line-height: 1.6; margin: 6px 0; }
+.lifecycle-action-panel strong { font-size: 14px; }
+.lifecycle-follow-up { margin-top: 16px; padding-top: 14px; border-top: 1px solid #dbe2ea; }
+.lifecycle-action-panel ul:empty { display: none; }
+.lifecycle-action-panel ul:empty + .lifecycle-follow-up { margin-top: 0; border-top: 0; padding-top: 0; }
+.lifecycle-evidence-details summary, .lifecycle-explanation-check summary { cursor: pointer; font-weight: 600; line-height: 1.5; }
+.lifecycle-evidence-details summary { font-size: 15px; }
+.lifecycle-explanation-check { font-size: 12px; color: #526782; padding: 10px 0; }
+.lifecycle-asset-dialog summary:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }
+.lifecycle-detail-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+.lifecycle-detail-facts { display: grid; gap: 14px; min-width: 0; }
+.lifecycle-rule-evidence { margin: 0; font-size: 13px; line-height: 1.5; }
+.lifecycle-rule-evidence > div { padding: 10px 0; border-bottom: 1px solid #dbe2ea; }
+.lifecycle-rule-evidence dt { font-weight: 600; }
+.lifecycle-rule-evidence dd { margin: 4px 0 0; color: #526782; }
+.lifecycle-asset-dialog .near-eol-detail-hero-top { margin-bottom: 6px; }
+.lifecycle-asset-dialog h3 { margin: 0 0 12px; font-size: 18px; }
+.lifecycle-asset-dialog .near-eol-age-summary-head { flex-wrap: wrap; gap: 8px; }
+.lifecycle-asset-dialog .near-eol-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.lifecycle-asset-dialog .near-eol-metric-card { padding: 12px; }
+.lifecycle-asset-dialog .near-eol-metric-card:last-child { grid-column: 1 / -1; }
+.lifecycle-asset-dialog .near-eol-metric-card strong { font-size: 18px; line-height: 1.3; }
+.lifecycle-asset-dialog .near-eol-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.lifecycle-asset-dialog .near-eol-detail-block { padding: 12px; border-radius: 8px; }
+.lifecycle-additional-info { border: 1px solid #dbe2ea; padding: 14px; border-radius: 12px; }
+.lifecycle-additional-info summary { cursor: pointer; font-weight: 600; font-size: 15px; }
+.lifecycle-asset-dialog .lifecycle-ai-section { min-width: 0; overflow-wrap: anywhere; border: 1px solid #dbe2ea; padding: 18px; border-radius: 12px; scroll-margin-top: 16px; }
+.lifecycle-asset-dialog .near-eol-ai-narrative-card { margin-top: 0; padding: 0; border: 0; background: transparent; }
+.lifecycle-asset-dialog .near-eol-ai-placeholder { margin-top: 0; padding: 14px; }
+.lifecycle-asset-dialog .near-eol-ai-narrative-item p { font-size: 14px; line-height: 1.6; }
+.lifecycle-asset-dialog .lifecycle-ai-section .near-eol-ai-btn { margin-bottom: 12px; }
+.lifecycle-action-panel .lifecycle-action-checklist { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.lifecycle-action-panel .lifecycle-action-checklist li { display: flex; align-items: baseline; gap: 10px; border: 0; padding: 0; }
+.lifecycle-action-marker { color: #b7791f; font-size: 20px; }
+.lifecycle-action-checklist li > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.lifecycle-action-checklist small { color: #64748b; }
+.lifecycle-action-details { margin-top: 14px; font-size: 13px; }
+.lifecycle-action-details summary, .lifecycle-explanation-context summary { cursor: pointer; font-weight: 600; }
+.lifecycle-action-details dl { margin-bottom: 0; }
+.lifecycle-action-details dt { font-weight: 600; margin-top: 12px; }
+.lifecycle-action-details dd { margin: 4px 0; color: #526782; line-height: 1.6; }
+.lifecycle-action-panel .lifecycle-ai-section { margin-top: 16px; border: 0; border-top: 1px solid #dbe2ea; border-radius: 0; padding: 16px 0 0; }
+.lifecycle-ai-section h4 { margin: 0 0 12px; font-size: 15px; }
+.lifecycle-action-panel .lifecycle-action-explanation-text { font-size: 14px; line-height: 1.7; margin: 10px 0; }
+.lifecycle-explanation-context { font-size: 13px; margin-top: 12px; }
+.lifecycle-explanation-context[open] summary { margin-bottom: 12px; }
+.lifecycle-asset-dialog .lifecycle-ai-outdated { padding: 12px; background: #fff7df; color: #774800; border: 1px solid #e9cc7b; border-radius: 8px; font-size: 14px; }
+.lifecycle-asset-dialog .near-eol-detail-block, .lifecycle-asset-dialog .near-eol-metric-card { min-width: 0; overflow-wrap: anywhere; }
+.lifecycle-asset-dialog button:focus-visible, .lifecycle-asset-dialog [tabindex]:focus-visible, .lifecycle-additional-info summary:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+@media (max-width: 999px) {
+  .lifecycle-current-summary { grid-template-columns: minmax(0, 1fr); grid-template-areas: "status" "actions" "evidence"; grid-template-rows: auto; gap: 16px; }
+  .lifecycle-status-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lifecycle-detail-columns { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
+@media (max-width: 700px) {
+  .lifecycle-status-grid, .lifecycle-action-panel ul { grid-template-columns: minmax(0, 1fr); }
+  .lifecycle-asset-dialog { width: 100vw; height: 100dvh; border-radius: 0; border: 0; }
+  .lifecycle-asset-dialog .detail-head { padding: 14px 16px; align-items: flex-start; }
+  .lifecycle-asset-dialog .detail-head-actions { gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .lifecycle-asset-dialog .detail-head h2 { font-size: 19px; }
+  .lifecycle-asset-dialog .near-eol-detail-body { padding: 14px; }
+  .lifecycle-asset-dialog .near-eol-detail-hero { padding: 14px; }
+  .lifecycle-asset-dialog .near-eol-metric-grid, .lifecycle-asset-dialog .near-eol-detail-grid { grid-template-columns: minmax(0, 1fr); }
+}

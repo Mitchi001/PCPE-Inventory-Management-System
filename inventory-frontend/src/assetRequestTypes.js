@@ -16,18 +16,17 @@ export const REQUEST_TYPE_META = {
     descriptionPlaceholder: 'Explain why you are returning this asset...'
   },
   disposal_evaluation: {
-    label: 'Disposal Evaluation',
-    subtitle: 'For beyond repair assets',
+    label: 'Disposal Assessment',
+    subtitle: 'Request inspection and review',
     icon: 'fas fa-recycle',
     maintenanceType: 'Disposal Evaluation Request',
-    descriptionLabel: 'Disposal Evaluation Reason',
-    descriptionPlaceholder: 'Explain why this beyond repair asset should be evaluated for disposal...'
+    descriptionLabel: 'Disposal Assessment Reason',
+    descriptionPlaceholder: 'Explain why this asset needs disposal assessment (e.g. severe damage or no longer usable)...'
   },
   transfer: {
     label: 'Transfer',
     subtitle: 'Re-assign to user',
     icon: 'fas fa-exchange-alt',
-    maintenanceType: 'Transfer Request',
     descriptionLabel: 'Transfer Reason',
     descriptionPlaceholder: 'Explain why the asset needs to be transferred...'
   }

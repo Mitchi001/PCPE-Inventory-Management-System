@@ -222,6 +222,54 @@
   white-space: nowrap;
 }
 
+.enduser-assets-table:not(.enduser-returned-assets-table) {
+  min-width: 1040px;
+}
+
+.enduser-assets-table:not(.enduser-returned-assets-table) th:nth-child(1) {
+  width: 18%;
+}
+
+.enduser-assets-table:not(.enduser-returned-assets-table) th:nth-child(2) {
+  width: 32%;
+}
+
+.enduser-assets-table .enduser-asset-request-status {
+  min-width: 150px;
+}
+
+.enduser-no-request {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.enduser-assets-table .enduser-asset-actions-heading,
+.enduser-assets-table .enduser-asset-actions-cell {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.enduser-assets-table .enduser-asset-row-actions {
+  flex-wrap: nowrap;
+}
+
+.enduser-assets-table .enduser-asset-row-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 0 0 120px;
+  width: 120px;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  margin: 0;
+  border-radius: 6px;
+  box-shadow: none;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
 .enduser-assets-detail-panel.enduser-asset-details-modal {
   width: min(1200px, calc(100vw - 32px));
   max-width: calc(100vw - 32px);

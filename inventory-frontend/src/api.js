@@ -17,11 +17,17 @@ export const LARAVEL_API_URLS = {
   users: `${LARAVEL_API_BASE_URL}/users`,
   endUsers: `${LARAVEL_API_BASE_URL}/end-users`,
   issuance: `${LARAVEL_API_BASE_URL}/issuance`,
+  transferRequests: `${LARAVEL_API_BASE_URL}/transfer-requests`,
   dataManagement: `${LARAVEL_API_BASE_URL}/data-management`,
   reports: `${LARAVEL_API_BASE_URL}/reports`,
+  returnReceipts: `${LARAVEL_API_BASE_URL}/return-receipts`,
   alerts: `${LARAVEL_API_BASE_URL}/alerts`,
+  lifecycleRules: `${LARAVEL_API_BASE_URL}/lifecycle-rules`,
+  lifecycleNotifications: `${LARAVEL_API_BASE_URL}/lifecycle-notifications`,
+  lifecycleReviews: `${LARAVEL_API_BASE_URL}/lifecycle-reviews`,
   inventorySessions: `${LARAVEL_API_BASE_URL}/inventory-sessions`,
   inventoryCounts: `${LARAVEL_API_BASE_URL}/inventory-counts`,
+  physicalVerifications: `${LARAVEL_API_BASE_URL}/physical-verifications`,
   inspections: `${LARAVEL_API_BASE_URL}/inspections`,
 };
 

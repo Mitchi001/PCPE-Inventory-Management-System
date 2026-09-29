@@ -1,4 +1,6 @@
+import './AdminWorkspace.css';
 import PaginatedTable from './PaginatedTable';
+import AdminRowActions from './AdminRowActions';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
@@ -34,6 +36,9 @@ const Admin = () => {
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
   const [filterText, setFilterText] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
+  const [responsibilities, setResponsibilities] = useState(null);
+  const [credentials, setCredentials] = useState(null);
   const [userPermissions, setUserPermissions] = useState({});
   const [expandedUserId, setExpandedUserId] = useState('');
   const [savingUserPermissionId, setSavingUserPermissionId] = useState('');
@@ -107,9 +112,9 @@ const Admin = () => {
         (u.username || '').toLowerCase().includes(q) ||
         (u.email || '').toLowerCase().includes(q);
       const matchesRole = roleFilter ? String(u.user_type_id) === roleFilter : true;
-      return matchesSearch && matchesRole;
+      return matchesSearch && matchesRole && (!statusFilter || String(u.status_id) === statusFilter);
     });
-  }, [users, filterText, roleFilter]);
+  }, [users, filterText, roleFilter, statusFilter]);
 
   const resetForm = () => {
     setFormData({
@@ -134,6 +139,8 @@ const Admin = () => {
   };
 
   const handleEdit = (user) => {
+    setResponsibilities(null);
+    axios.get(API_URL, { withCredentials: true, params: { mode: 'responsibilities', user_id: user.user_id } }).then(res => setResponsibilities(res.data)).catch(() => setResponsibilities({ unavailable: true }));
     setFormData({
       user_id: String(user.user_id),
       first_name: user.first_name || '',
@@ -165,9 +172,10 @@ const Admin = () => {
         { withCredentials: true }
       );
       const temporaryPassword = response.data?.temporary_password;
+      if (temporaryPassword) setCredentials({ username: formData.username, password: temporaryPassword });
       showToast(
         action === 'create' && temporaryPassword
-          ? `User created. Temporary password: ${temporaryPassword}`
+          ? 'User created. Save the temporary password shown below.'
           : (action === 'create' ? 'User created' : 'User updated'),
         'success'
       );
@@ -175,24 +183,22 @@ const Admin = () => {
       invalidateApiCache(API_URL);
       fetchUsers(false);
     } catch (error) {
-      showToast(error.response?.data?.error || 'Failed to save user', 'error');
+      showToast(error.response?.data?.message || error.response?.data?.error || 'Failed to save user', 'error');
     }
   };
 
-  const handleDelete = async (userId) => {
-    if (!window.confirm('Delete this user account?')) return;
+  const handleStatus = async user => {
     try {
-      await axios.post(
-        API_URL,
-        { action: 'delete', user_id: userId },
-        { withCredentials: true }
-      );
-      showToast('User deleted', 'success');
-      invalidateApiCache(API_URL);
-      fetchUsers(false);
-    } catch (error) {
-      showToast(error.response?.data?.error || 'Failed to delete user', 'error');
-    }
+      const res = await axios.get(API_URL, { withCredentials: true, params: { mode: 'responsibilities', user_id: user.user_id } });
+      const active = Number(user.status_id) === 16;
+      const counts = res.data;
+      const summary = `${counts.active_assets} active assets, ${counts.open_inspections} open inspections, ${counts.open_repairs} open repairs.`;
+      if (active && Object.values(counts).some(value => Number(value) > 0)) { showToast(`${summary} Reassign or complete these responsibilities before deactivation.`, 'error'); return; }
+      if (!window.confirm(`${active ? 'Deactivate' : 'Reactivate'} ${user.username}? ${summary} Historical records will be preserved.`)) return;
+      await axios.post(API_URL, { action: 'set_status', user_id: user.user_id, status_id: active ? 17 : 16 }, { withCredentials: true });
+      showToast(active ? 'Account deactivated' : 'Account reactivated');
+      invalidateApiCache(); await fetchUsers(false);
+    } catch (error) { showToast(error.response?.data?.message || error.response?.data?.error || 'Unable to change account status.', 'error'); }
   };
 
   const handleResetPassword = async () => {
@@ -203,11 +209,12 @@ const Admin = () => {
         { action: 'reset_password', user_id: Number(formData.user_id) },
         { withCredentials: true }
       );
-      setConfirmResetOpen(false);
+      closeModal();
       const temporaryPassword = response.data?.temporary_password;
+      if (temporaryPassword) setCredentials({ username: formData.username, password: temporaryPassword });
       showToast(
         temporaryPassword
-          ? `Password reset. Temporary password: ${temporaryPassword}`
+          ? 'Password reset. Save the temporary password shown below.'
           : 'Password reset successfully.',
         'success'
       );
@@ -283,7 +290,7 @@ const Admin = () => {
   return (
     <div className="app-container admin-page">
       <div className="page-header-row">
-        <h2 className="page-title"><i className="fas fa-users-cog"></i> Users Management</h2>
+        <h2 className="page-title"><i className="fas fa-users-cog"></i> User Management</h2>
         <div className="header-actions">
           <button className="btn btn-green" onClick={() => { resetForm(); setModalOpen(true); }}>
             <i className="fas fa-plus"></i> Add User
@@ -291,8 +298,9 @@ const Admin = () => {
         </div>
       </div>
 
+      {credentials && <div className="admin-notice" role="status"><strong>Temporary password for {credentials.username}</strong><p><code>{credentials.password}</code></p><p>Save this password before dismissing. It is shown only for this operation.</p><button type="button" onClick={() => setCredentials(null)}>Dismiss</button></div>}
       <div className="filter-bar">
-        <button className="btn-reset" onClick={() => { setFilterText(''); setRoleFilter(''); }} disabled={loading}>
+        <button className="btn-reset" onClick={() => { setFilterText(''); setRoleFilter(''); setStatusFilter(''); }} disabled={loading}>
           <i className="fas fa-sync-alt"></i> Reset Filters
         </button>
         <div className="filter-inputs">
@@ -305,12 +313,13 @@ const Admin = () => {
               onChange={(e) => setFilterText(e.target.value)}
             />
           </div>
-          <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+          <select aria-label="Filter by role" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
             <option value="">All Roles</option>
             {roles.map((r) => (
               <option key={r.user_type_id} value={r.user_type_id}>{r.role}</option>
             ))}
           </select>
+          <select aria-label="Filter by status" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="">All statuses</option><option value="16">Active</option><option value="17">Inactive</option></select>
         </div>
       </div>
 
@@ -321,14 +330,7 @@ const Admin = () => {
           <PaginatedTable className="custom-table">
             <thead>
               <tr>
-                <th>Username</th>
-                <th>Full Name</th>
-                <th>Role</th>
-                <th>Technician Type</th>
-                <th>Status</th>
-                <th>Email</th>
-                <th>Contact</th>
-                <th>Action</th>
+                <th>User</th><th>Role / specialization</th><th>Status</th><th>Contact</th><th>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -345,44 +347,26 @@ const Admin = () => {
                   return (
                     <Fragment key={u.user_id}>
                       <tr>
-                        <td className="fw-bold text-dark">{u.username}</td>
-                        <td>{`${u.first_name || ''} ${u.middle_name || ''} ${u.last_name || ''}`.replace(/\s+/g, ' ').trim()}</td>
-                        <td>{userRole}</td>
-                        <td>{isTechnicianLikeRole(userRole) ? technicianSpecializationLabel(u.technician_specialization) : '-'}</td>
-                        <td>{u.status_label || (Number(u.status_id) === 16 ? 'Active' : `Status ${u.status_id}`)}</td>
-                        <td>{u.email || '-'}</td>
-                        <td>{u.contact_number || '-'}</td>
-                        <td>
-                          <div className="action-buttons">
-                            <button className="btn-icon btn-edit" onClick={() => handleEdit(u)} title="Edit user">
-                              <i className="fas fa-edit"></i>
-                            </button>
-                            <button
-                              className={`btn-icon btn-more ${isExpanded ? 'active' : ''}`}
-                              onClick={() => setExpandedUserId(isExpanded ? '' : userKey)}
-                              title={canConfigureFunctions ? 'Function settings' : 'Admin functions cannot be changed'}
-                              disabled={!canConfigureFunctions}
-                            >
-                              <i className="fas fa-ellipsis-h"></i>
-                            </button>
-                            <button className="btn-icon btn-delete" onClick={() => handleDelete(u.user_id)} title="Delete user">
-                              <i className="fas fa-trash"></i>
-                            </button>
-                          </div>
-                        </td>
+                        <td><strong>{`${u.first_name || ''} ${u.middle_name || ''} ${u.last_name || ''}`.replace(/\s+/g, ' ').trim()}</strong><small className="admin-secondary">{u.username}</small></td>
+                        <td>{userRole}{isTechnicianLikeRole(userRole) && <small className="admin-secondary">{technicianSpecializationLabel(u.technician_specialization)}</small>}</td>
+                        <td><span className={`admin-status ${Number(u.status_id) === 16 ? 'active' : 'inactive'}`}>{Number(u.status_id) === 16 ? 'Active' : 'Inactive'}</span></td>
+                        <td>{u.email || 'No email'}<small className="admin-secondary">{u.contact_number || 'No contact number'}</small></td>
+                        <td><div className="admin-user-actions"><button type="button" className="btn btn-primary" onClick={() => handleEdit(u)}>Edit</button>
+                          <AdminRowActions user={u} expanded={isExpanded} canConfigure={canConfigureFunctions} onStatus={() => handleStatus(u)} onReset={() => { setFormData({ ...u, user_id: String(u.user_id) }); setConfirmResetOpen(true); }} onPermissions={() => setExpandedUserId(isExpanded ? '' : userKey)} /></div></td>
                       </tr>
                       {isExpanded && (
-                        <tr className="admin-user-permissions-row">
-                          <td colSpan="8">
+                        <tr className="admin-user-permissions-row" data-pagination-detail="true">
+                          <td colSpan="5">
                             <div className="admin-user-permissions-panel">
                               <div className="admin-user-permissions-head">
                                 <div>
                                   <h3>Function Settings</h3>
                                   <p>{u.username} - {userRole}</p>
                                 </div>
-                                <button className="btn btn-green" onClick={() => saveUserPermissions(u.user_id)} disabled={isSavingUserPermissions}>
+                                <div className="admin-permission-actions"><button className="btn btn-green" onClick={() => saveUserPermissions(u.user_id)} disabled={isSavingUserPermissions}>
                                   {isSavingUserPermissions ? 'Saving...' : 'Save Functions'}
                                 </button>
+                                <button type="button" className="admin-permission-close" aria-label={`Hide permissions for ${u.username}`} title="Hide permissions" onClick={event => { const trigger = event.currentTarget.closest('tr')?.previousElementSibling?.querySelector('.admin-more-actions'); setExpandedUserId(''); trigger?.focus(); }}>&times;</button></div>
                               </div>
                               <div className="admin-permission-grid">
                                 {permissionItems.map((item) => (
@@ -412,7 +396,7 @@ const Admin = () => {
                 })
               ) : (
                 <tr>
-                  <td colSpan="8" style={{ textAlign: 'center', padding: '20px', color: '#999' }}>
+                  <td colSpan="5" style={{ textAlign: 'center', padding: '20px', color: '#999' }}>
                     No matching users
                   </td>
                 </tr>
@@ -431,6 +415,7 @@ const Admin = () => {
             </div>
 
             <form onSubmit={handleSubmit} className="modal-body">
+              {formData.user_id && <p className="admin-notice">{!responsibilities ? 'Loading linked responsibilities...' : responsibilities.unavailable ? 'Linked responsibilities could not be loaded. The server will check before saving.' : `${responsibilities.active_assets} active assets · ${responsibilities.open_inspections} open inspections · ${responsibilities.open_repairs} open repairs. Reassign or complete active responsibilities before deactivation or a role change.`}</p>}
               <div className="end-user-form-grid">
                 <div className="form-section">
                   <h4>Personal Information</h4>
@@ -482,7 +467,7 @@ const Admin = () => {
                     <label>Status</label>
                     <select className="form-control" value={formData.status_id} onChange={(e) => setFormData({ ...formData, status_id: e.target.value })}>
                       <option value="16">Active</option>
-                      <option value="17">Disabled</option>
+                      <option value="17">Inactive</option>
                     </select>
                   </div>
                   {!formData.user_id && (

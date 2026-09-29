@@ -1,9 +1,9 @@
-import { flushSync } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { cloneElement, isValidElement, useEffect, useState } from 'react';
 import TablePagination from './TablePagination.jsx';
-import { flattenTableChildren, isDataRow, pageRange } from './paginationRows.js';
+import { flattenTableChildren, isDataRow, pageRange, sliceTableRows } from './paginationRows.js';
 
-export default function PaginatedTable({ children, loading = false, hidePaginationWhenEmpty = false, ...props }) {
+export default function PaginatedTable({ children, loading = false, hidePaginationWhenEmpty = false, paginationTarget, ...props }) {
   const [printing, setPrinting] = useState(false);
   useEffect(() => {
     const before = () => flushSync(() => setPrinting(true));
@@ -19,19 +19,18 @@ export default function PaginatedTable({ children, loading = false, hidePaginati
   const [paging, setPaging] = useState({ identity, page: 1, size: 10 });
   if (paging.identity !== identity) setPaging({ ...paging, identity, page: 1 });
   const { current, pages, start, end } = pageRange(dataRows.length, paging.identity === identity ? paging.page : 1, paging.size);
-  let index = 0;
-  const content = sections.map(section => {
+  const content = sections.map((section, sectionIndex) => {
     if (!isValidElement(section) || section.type !== 'tbody') return section;
-    return cloneElement(section, {}, flattenTableChildren(section.props.children).map(row => {
-      if (!isDataRow(row)) return row;
-      const rowIndex = index++;
-      return printing || (rowIndex >= start && rowIndex < end) ? row : null;
-    }));
+    const offset = sections.slice(0, sectionIndex).flatMap(previous => isValidElement(previous) && previous.type === 'tbody' ? flattenTableChildren(previous.props.children).filter(isDataRow) : []).length;
+    const bodyRows = flattenTableChildren(section.props.children);
+    const visibleRows = sliceTableRows(bodyRows, start - offset, end - offset, printing);
+    return cloneElement(section, {}, visibleRows);
   });
+  const pagination = (!hidePaginationWhenEmpty || dataRows.length > 0) && <TablePagination loading={loading} total={dataRows.length} page={current} pages={pages} start={start} end={end} pageSize={paging.size}
+      onPageChange={page => setPaging({ ...paging, identity, page })}
+      onPageSizeChange={size => setPaging({ identity, page: 1, size })} />;
   return <>
     <table {...props}>{content}</table>
-    {(!hidePaginationWhenEmpty || dataRows.length > 0) && <TablePagination loading={loading} total={dataRows.length} page={current} pages={pages} start={start} end={end} pageSize={paging.size}
-      onPageChange={page => setPaging({ ...paging, identity, page })}
-      onPageSizeChange={size => setPaging({ identity, page: 1, size })} />}
+    {paginationTarget ? createPortal(pagination, paginationTarget) : pagination}
   </>;
 }

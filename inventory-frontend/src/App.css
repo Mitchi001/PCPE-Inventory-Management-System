@@ -13000,6 +13000,12 @@ textarea.form-control {
   color: #1d4ed8;
 }
 
+.inventory-status-badge.gray {
+  background: #f1f5f9;
+  border-color: #dbe2ea;
+  color: #475569;
+}
+
 .inventory-table-state {
   text-align: center;
   padding: 24px 16px !important;

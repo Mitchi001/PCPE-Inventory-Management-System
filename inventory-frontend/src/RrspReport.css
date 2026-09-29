@@ -1,0 +1,13 @@
+.rrsp-library { padding: 24px; }
+.rrsp-library > p { color: #536580; line-height: 1.6; }
+.rrsp-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 24px 0; }
+.rrsp-filters label { display: grid; gap: 7px; font-size: 13px; }
+.rrsp-filters label:first-child { flex: 1 1 280px; }
+.rrsp-filters input { padding: 10px 12px; border: 1px solid #cdd8e6; border-radius: 7px; min-height: 42px; }
+.rrsp-table-wrap { overflow-x: auto; }
+.rrsp-table-wrap table { width: 100%; border-collapse: collapse; text-align: left; }
+.rrsp-table-wrap th { background: #f5f7fb; }
+.rrsp-table-wrap th,.rrsp-table-wrap td { padding: 14px; border-bottom: 1px solid #dce4ef; }
+.rrsp-table-wrap small { display: block; margin-top: 6px; color: #536580; }
+.rrsp-pagination { display: flex; align-items: center; justify-content: end; gap: 14px; margin-top: 20px; flex-wrap: wrap; }
+.rrsp-pagination > span:first-child { margin-right: auto; }

@@ -1,0 +1,5 @@
+﻿ID,Scenario,Expected result,Automated evidence,User acceptance,Actual observation,Tester,Date,Issue reference
+LR-01,Warning: continue monitoring,"Findings, remarks, reviewer and future review date are saved; risk and useful life stay unchanged.",Backend + browser passed,Pending,,,,
+LR-02,Inspection referral and findings,Assignment is created/linked; Inspector is notified; completed findings return to the Custodian review.,Backend handler integration + browser display passed,Pending,,,,
+LR-03,Replacement recommendation,Recommendation is saved without purchase/disposal approval or asset status changes.,Backend + browser passed,Pending,,,,
+LR-04,Due reminder and follow-up,Latest due review is visible; recording the next review clears its reminder and retains history.,Backend notification API + browser queue passed,Pending,,,,

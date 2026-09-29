@@ -32,14 +32,22 @@
 .scope-qr-dialog a { display: inline-block; text-decoration: none; }
 
 .start-inventory-page > .helper-session-cards { padding: 18px 22px; }
-.helper-session-cards > p { margin: 8px 0 12px; font-size: 13px; }
+.helper-session-cards > p { margin: 8px 0 12px; font-size: 14px; }
 .helper-session-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 20px; }
-.helper-session-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: start; gap: 12px; margin-top: 12px; }
-.helper-session-card { min-width: 0; padding: 14px; border: 1px solid #dce3ef; border-radius: 10px; background: #fafbfe; font-size: 13px; }
+.helper-session-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: stretch; gap: 16px; margin-top: 16px; }
+.helper-session-card { display: flex; flex-direction: column; min-width: 0; padding: 18px; border: 1px solid #dce3ef; border-radius: 10px; background: #fafbfe; font-size: 14px; }
+.helper-session-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.helper-session-card-heading .inventory-status-badge { flex-shrink: 0; }
+.helper-session-card .helper-session-scanning { color: #80570e; font-size: 13px; }
+.helper-session-card .helper-session-scanning.is-ready { color: #166534; }
+.helper-session-card-footer { margin-top: auto; padding-top: 12px; }
+.helper-session-card-footer > .btn { width: 100%; }
+.helper-session-access-settings { border-top: 1px solid #dce3ef; padding-top: 12px; margin-top: 12px; }
+.helper-session-access-settings p { color: #59677d; font-size: 13px; }
 .helper-session-card h4 { font-size: 16px; margin: 0; overflow-wrap: anywhere; }
 .helper-session-card p { margin: 8px 0; line-height: 1.4; }
 .helper-session-progress { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; }
-.helper-session-progress > span { color: #59677d; font-size: 12px; }
+.helper-session-progress > span { color: #59677d; font-size: 13px; }
 .helper-session-card progress { margin: 6px 0 10px; }
 .helper-session-card .count-primary-actions { gap: 8px; }
 .helper-session-card .btn { margin: 0; }

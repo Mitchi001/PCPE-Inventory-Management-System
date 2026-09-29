@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement as h, Fragment } from 'react';
-import { flattenTableChildren, isDataRow, pageRange } from './paginationRows.js';
+import { flattenTableChildren, isDataRow, pageRange, sliceTableRows } from './paginationRows.js';
 
 test('pagination covers records without gaps, including the last partial page', () => {
   const seen = [];
@@ -28,4 +28,30 @@ test('row and cell fragments flatten while preserving keyed records', () => {
   assert.equal(rows.length, 2);
   assert.ok(rows.every(isDataRow));
   assert.notEqual(rows[0].key, rows[1].key);
+});
+
+test('user fragments keep unique stable keys when permissions expand or records reorder', () => {
+  const users = (ids, expanded) => flattenTableChildren(ids.map(id => h(Fragment, { key: id },
+    h('tr', {}, h('td', {}, id)),
+    expanded === id && h('tr', { 'data-pagination-detail': true }, h('td', { colSpan: 5 }, 'Permissions'))
+  )));
+  const initial = users(['alice', 'bob', 'carol']);
+  const expanded = users(['alice', 'bob', 'carol'], 'bob');
+  assert.equal(new Set(expanded.map(row => row.key)).size, 4);
+  assert.deepEqual(expanded.filter(isDataRow).map(row => row.key), initial.map(row => row.key));
+  assert.deepEqual(users(['carol', 'alice']).map(row => row.key), [initial[2].key, initial[0].key]);
+});
+
+test('expanded permissions stay immediately below their user and only on that user page', () => {
+  const rows = flattenTableChildren(Array.from({ length: 12 }, (_, id) => h(Fragment, { key: id },
+    h('tr', {}, h('td', {}, id)),
+    id === 1 && h('tr', { 'data-pagination-detail': true }, h('td', { colSpan: 5 }, 'Permissions'))
+  )));
+  const first = sliceTableRows(rows, 0, 10).filter(Boolean);
+  assert.equal(first.length, 11);
+  assert.equal(first[2].props['data-pagination-detail'], true);
+  const next = sliceTableRows(rows, 10, 12).filter(Boolean);
+  assert.equal(next.length, 2);
+  assert.ok(next.every(isDataRow));
+  assert.equal(sliceTableRows(rows, 10, 12, true).filter(Boolean).length, 13);
 });

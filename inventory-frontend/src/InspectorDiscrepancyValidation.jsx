@@ -10,9 +10,8 @@ import { invalidateApiCache, LARAVEL_API_URLS } from './api';
 import { InventoryConfirmModal, InventoryPageHeader, InventoryStatusBadge, InventoryToast, usePanelToast } from './inventoryPanels/InventoryPanelShared';
 import { useInventoryCountRecords } from './inventoryPanels/inventoryRoleData';
 
-const InventoryReviewQueue = ({ isActive, sessionData }) => {
+const InventoryReviewQueue = ({ isActive, sessionData, selectedYear, setSelectedYear }) => {
   const [search, setSearch] = useState('');
-  const [selectedYear, setSelectedYear] = useState(null);
   const [typeFilter, setTypeFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState(['active', 'completed', 'all', 'pending', 'recheck', 'confirmed', 'rejected'].includes(sessionData.reviewFilter) ? sessionData.reviewFilter : 'active');
   const [selected, setSelected] = useState(null);
@@ -69,7 +68,7 @@ const InventoryReviewQueue = ({ isActive, sessionData }) => {
   };
   return <div className="app-container inventory-role-page">
     <InventoryToast toast={toast} />
-    <InventoryPageHeader icon="fas fa-clipboard-check" title="Inventory Review" subtitle="Review inventory findings and view completed decisions." />
+    <InventoryPageHeader icon="fas fa-clipboard-check" title="Inventory Review" subtitle="Review inventory findings and view completed decisions." actions={<button className="btn btn-gray" disabled={loading || saving} onClick={() => { refreshSessions(); refresh(); }}><i className="fas fa-sync-alt" aria-hidden="true" /> Refresh</button>} />
     <section className="panel inventory-review-compact">
     <div className="inventory-toolbar-panel">
       {periods.length > 1 ? <label>Inventory period<select value={year} disabled={loading || saving} onChange={event => { setSelectedYear(Number(event.target.value)); setStatusFilter('active'); selectReviewSession(0, 'active'); }}>
@@ -94,7 +93,6 @@ const InventoryReviewQueue = ({ isActive, sessionData }) => {
         <option value="confirmed">Verified</option>
         <option value="rejected">Rejected</option>      </select></label>
       <button className="btn btn-gray" onClick={() => { setSearch(''); setTypeFilter('all'); setStatusFilter('active'); selectReviewSession(0, 'active'); }}>Clear filters</button>
-      <button className="btn btn-gray" disabled={loading || saving} onClick={() => { refreshSessions(); refresh(); }}>Refresh</button>
     </div>
     <div className="inventory-review-results">
       <div className="panel-header-row"><h3>Inventory findings</h3><span className="inspector-review-complete">{loading ? 'Loading findings...' : `${activeCount} need review · ${rows.filter(row => ["confirmed", "rejected"].includes(row.review.status)).length} completed · ${filtered.length} shown`}</span></div>
@@ -102,13 +100,13 @@ const InventoryReviewQueue = ({ isActive, sessionData }) => {
         <div className="table-wrapper"><PaginatedTable className="custom-table" loading={loading} hidePaginationWhenEmpty>
           <thead><tr><th>Asset</th><th>Session / Office</th><th>Issue</th><th>Recorded value</th><th>Observed value</th><th>Status</th><th>Reviewer / remarks</th><th>Action</th></tr></thead>
           <tbody>{loading ? <tr><td colSpan="8" className="inventory-table-state">Loading inventory findings...</td></tr> : filtered.length ? filtered.map(row => <tr key={row.key}>
-            <td className="inspector-session-name"><strong>{row.asset_name || 'Unregistered asset'}</strong><small>{row.property_number || row.qr_code_string || '-'}</small></td>
-            <td className="inspector-session-name"><strong>{row.session_name}</strong><small>{row.session_scope}</small></td>
+            <td className="inspector-session-name"><button type="button" className="inspector-text-link" disabled={saving} onClick={() => openReview(row)}>{row.asset_name || 'Unregistered asset'}</button><small>{row.property_number || row.qr_code_string || '-'}</small></td>
+            <td className="inspector-session-name"><button type="button" className="inspector-text-link" title="Filter findings to this session" disabled={saving} onClick={() => selectReviewSession(row.inventory_count_session_id, statusFilter)}>{row.session_name}</button><small>{row.session_scope}</small></td>
             <td>{row.type}</td><td>{row.expected || '-'}</td><td className="inspector-observed">{row.observed || '-'}</td>
             <td><InventoryStatusBadge label={row.review.label} tone={row.review.tone} /></td>
             <td className="inspector-findings">{row.reviewer?.trim() || (row.review.needsReview ? 'Awaiting review' : 'Reviewer not recorded')}<small>{row.review_remarks || '-'}</small></td>
             <td><button className="btn-mini" disabled={saving} onClick={() => openReview(row)}>{row.review.needsReview ? 'Review' : 'View decision'}</button></td>
-          </tr>) : <tr><td colSpan="8" className="inventory-table-state">No findings match your filters.</td></tr>}</tbody>
+          </tr>) : <tr><td colSpan="8"><div className="inventory-table-state inspector-empty"><strong>{!rows.length ? 'No inventory findings in this period and session.' : statusFilter === 'active' && !search && typeFilter === 'all' ? 'No findings need review.' : 'No findings match your filters.'}</strong>{rows.some(row => ['confirmed', 'rejected'].includes(row.review.status)) && <button type="button" className="btn-mini" onClick={() => { setSearch(''); setTypeFilter('all'); setStatusFilter('completed'); }}>View completed decisions</button>}</div></td></tr>}</tbody>
         </PaginatedTable></div>}
     </div>
     </section>
@@ -125,6 +123,8 @@ const InventoryReviewQueue = ({ isActive, sessionData }) => {
         <dl><div><dt>Session</dt><dd>{selected.session_name}</dd></div><div><dt>Office / scope</dt><dd>{selected.session_scope}</dd></div><div><dt>Issue</dt><dd>{selected.type}</dd></div><div><dt>Recorded value</dt><dd>{selected.expected || '-'}</dd></div><div><dt>Observed value</dt><dd>{selected.observed || '-'}</dd></div>
           <div><dt>Scanned by</dt><dd>{selected.scanned_by_name || '-'}</dd></div><div><dt>Scanned at</dt><dd>{formatInspectorDateTime(selected.scanned_at)}</dd></div><div><dt>Clerk remarks</dt><dd>{selected.remarks || '-'}</dd></div>
           <div><dt>Review status</dt><dd><InventoryStatusBadge label={selected.review.label} tone={selected.review.tone} /></dd></div>
+          <div><dt>Reviewed by</dt><dd>{selected.reviewer?.trim() || 'Not recorded'}</dd></div>
+          <div><dt>Next step</dt><dd>{selected.review.status === 'recheck' ? 'The inventory clerk rechecks the finding before another review.' : selected.review.needsReview ? 'Verify the evidence and record your review decision below.' : 'This decision is recorded. Any repair, return, or disposal continues through its own workflow.'}</dd></div>
           {selected.review_remarks && <div><dt>Previous decision remarks</dt><dd>{selected.review_remarks}</dd></div>}
         </dl>
         {selected.review.needsReview && <label>Decision<select value={decision} disabled={saving} onChange={event => setDecision(event.target.value)}>
@@ -136,6 +136,7 @@ const InventoryReviewQueue = ({ isActive, sessionData }) => {
 };
 
 export default function InventoryReview({ userInfo, isActive = true, initialTab, onNavigate }) {
+  const [selectedYear, setSelectedYear] = useState(null);
   const sessionData = useInspectorSession(userInfo, isActive, { allSessions: true });
-  return <InventoryReviewQueue key={`${sessionData.activeSessionId}:${sessionData.selectionVersion}:${initialTab || 'active'}`} initialTab={initialTab} onNavigate={onNavigate} sessionData={sessionData} isActive={isActive} />;
+  return <InventoryReviewQueue key={`${sessionData.activeSessionId}:${sessionData.selectionVersion}:${initialTab || 'active'}`} selectedYear={selectedYear} setSelectedYear={setSelectedYear} initialTab={initialTab} onNavigate={onNavigate} sessionData={sessionData} isActive={isActive} />;
 }

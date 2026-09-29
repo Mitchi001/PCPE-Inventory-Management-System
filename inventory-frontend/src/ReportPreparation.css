@@ -1,0 +1,37 @@
+.report-preparation { display: grid; gap: 22px; }
+.report-preparation fieldset { min-width: 0; padding: 18px; }
+.report-preparation legend { font-size: 17px; font-weight: 700; padding: 0 6px; }
+.preparation-meta { display: flex; flex-wrap: wrap; gap: 16px 40px; margin: 0 0 12px; padding: 14px; background: #f7f8fc; border-radius: 8px; }
+.preparation-meta dt { font-size: 12px; color: #63738b; }
+.preparation-meta dd { margin: 4px 0 0; overflow-wrap: anywhere; }
+.preparation-wide { grid-column: 1 / -1; }
+.report-preparation small { line-height: 1.5; }
+.report-preparation .unserviceable-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.preparation-hint { display: block; color: #915011; margin: 5px 0; }
+.preparation-picker-tools { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 14px; }
+.preparation-picker-tools label { display: grid; gap: 6px; flex: 1; min-width: min(240px, 100%); }
+.preparation-picker { max-height: 320px; overflow: auto; border: 1px solid #dce2ed; border-radius: 8px; }
+.preparation-picker table { min-width: 580px; width: 100%; }
+.preparation-picker th, .preparation-picker td { text-align: left; padding: 12px; }
+.preparation-picker input[type=checkbox] { width: 18px; height: 18px; }
+.preparation-summary { background: #f2eefb; padding: 14px; border-radius: 8px; line-height: 1.8; }
+.report-workspace-footer { flex-shrink: 0; padding: 12px 22px; background: #fff; border-top: 1px solid #dce2ed; box-shadow: 0 -3px 12px #243b5908; }
+.preparation-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.preparation-actions p { flex: 1 1 260px; margin: 0; color: #63738b; font-size: 13px; }
+.preparation-actions .btn:disabled { opacity: .55; cursor: not-allowed; }
+@media (min-width: 641px) and (max-width: 1000px) {
+  .report-preparation .unserviceable-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .report-preparation fieldset { padding: 12px; }
+  .report-workspace-footer { padding: 12px 14px; }
+  .preparation-actions .btn { flex: 1 1 auto; }
+  .preparation-actions p { flex-basis: 100%; }
+  .report-preparation .unserviceable-fields { grid-template-columns: minmax(0, 1fr); }
+}
+
+.automatic-report-lists { margin: 22px 0; }
+.automatic-report-lists > label { display: grid; gap: 6px; max-width: 600px; }
+.automatic-report-list { padding: 18px; margin: 14px 0; border: 1px solid #dce2ed; border-radius: 10px; background: #f8f9fc; }
+.automatic-report-list h4 { margin: 0; }
+.automatic-report-list p { line-height: 1.5; }

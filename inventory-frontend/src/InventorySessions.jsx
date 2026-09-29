@@ -1,12 +1,15 @@
 import HelperJoinCodes from './HelperJoinCodes';
 import SessionDetailsModal from './SessionDetailsModal';
+import InventoryCountControls from './InventoryCountControls';
+import ScopeQrDialog from './ScopeQrDialog';
+import useSessionHelperAccess from './useSessionHelperAccess';
 import './InventorySessionsOverview.css';
 import './HelperInvitations.css';
 import PaginatedTable from './PaginatedTable';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import { invalidateApiCache, LARAVEL_API_URLS } from './api';
-import { formatDate, InventoryEmptyState, InventoryStatusBadge } from './inventoryPanels/InventoryPanelShared';
+import { formatDate, getInventorySessionTone, getSessionScanningMessage, InventoryEmptyState, InventoryStatusBadge } from './inventoryPanels/InventoryPanelShared';
 
 const defaultForm = {
   session_name: '',
@@ -50,7 +53,9 @@ const statusFilters = [
   { value: 'all', label: 'All Statuses' },
   { value: 'planned', label: 'Planned' },
   { value: 'ongoing', label: 'Ongoing' },
+  { value: 'paused', label: 'Paused' },
   { value: 'completed', label: 'Completed' },
+  { value: 'cancelled', label: 'Cancelled' },
 ];
 
 const scopeFilters = [
@@ -79,19 +84,7 @@ const getProgressLabel = (session) => {
     return `${Number(session?.total_scanned || 0)} scans`;
   }
 
-  return `${uniqueScanned}/${targetAssets} counted (${percent}%)`;
-};
-
-const buildStatusDetail = (session) => {
-  const status = session?.status_label || 'Planned';
-  const progress = getProgressLabel(session);
-  const pending = Number(session?.pending_validation || 0);
-
-  if (pending > 0) {
-    return `${status} - ${progress}, ${pending} pending review`;
-  }
-
-  return `${status} - ${progress}`;
+  return `${uniqueScanned}/${targetAssets} scanned (${percent}%)`;
 };
 
 const getSessionScopeDetails = (session) => {
@@ -202,7 +195,8 @@ const SessionClerkDisclosure = ({ session, expanded, onToggle }) => {
   );
 };
 
-export const InventorySessions = ({ onNavigate, isActive = true, userInfo }) => {
+export const InventorySessions = ({ onNavigate, isActive = true, userInfo, sessionTarget }) => {
+  const handledTarget = useRef(null);
   const [createdCodes, setCreatedCodes] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [currentSession, setCurrentSession] = useState(null);
@@ -234,6 +228,8 @@ export const InventorySessions = ({ onNavigate, isActive = true, userInfo }) => 
   const mainInventory = sessions.find(session => session.scope_type === 'all' && Number(session.inventory_year) === Number(inventoryYear))
     || (currentSession?.scope_type === 'all' && Number(currentSession.inventory_year) === Number(inventoryYear) ? currentSession : null);
   const helperSessions = useMemo(() => sessions.filter(session => ['office', 'department'].includes(session.scope_type)), [sessions]);
+  const helperAccess = useSessionHelperAccess(mainInventory?.inventory_count_session_id, isActive, sessions);
+  const selectedHelper = helperAccess.cards.find(card => Number(card.id) === Number(selectedSessionId));
   const sessionSummary = useMemo(() => {
     const summary = helperSessions.reduce(
       (acc, session) => {
@@ -281,8 +277,8 @@ export const InventorySessions = ({ onNavigate, isActive = true, userInfo }) => 
     return selectedOffices.reduce((total, office) => total + Number(office.asset_count || 0), 0);
   }, [form.scope_type, selectedDepartment, selectedOffices]);
 
-  const fetchSessions = useCallback(async () => {
-    setLoading(true);
+  const fetchSessions = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const res = await axios.get(LARAVEL_API_URLS.inventorySessions, {
         withCredentials: true,
@@ -296,7 +292,7 @@ export const InventorySessions = ({ onNavigate, isActive = true, userInfo }) => 
     } catch (fetchError) {
       setError(fetchError?.response?.data?.message || 'Unable to load inventory sessions.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
@@ -335,7 +331,19 @@ export const InventorySessions = ({ onNavigate, isActive = true, userInfo }) => 
     return () => window.removeEventListener('keydown', handleEscape);
   }, [showCreateForm, saving]);
 
-  useEffect(() => { if (isActive) fetchSessions(); }, [isActive, fetchSessions]);
+  useEffect(() => {
+    if (!isActive) return;
+    fetchSessions();
+    const timer = window.setInterval(() => fetchSessions({ silent: true }), 20000);
+    return () => window.clearInterval(timer);
+  }, [isActive, fetchSessions]);
+
+  useEffect(() => {
+    if (!isActive || !sessionTarget?.sessionId || handledTarget.current === sessionTarget.key) return;
+    if (!sessions.some(session => Number(session.inventory_count_session_id) === Number(sessionTarget.sessionId))) return;
+    handledTarget.current = sessionTarget.key;
+    setSelectedSessionId(Number(sessionTarget.sessionId));
+  }, [isActive, sessionTarget, sessions]);
 
   const submitAction = async (payload, successMessage) => {
     setSaving(true);
@@ -404,8 +412,7 @@ export const InventorySessions = ({ onNavigate, isActive = true, userInfo }) => 
       successMessage,
     );
     if (succeeded && action === 'start') {
-      setSelectedSessionId(null);
-      onNavigate?.('clerkInventorySessions', { sessionId: Number(sessionId) });
+      setSelectedSessionId(Number(sessionId));
     }
   };
 
@@ -439,11 +446,11 @@ export const InventorySessions = ({ onNavigate, isActive = true, userInfo }) => 
   };
 
   return (
-    <div className="app-container">
+    <div className="app-container inventory-role-page start-inventory-page combined-inventory-page">
       <div className="page-header-row">
         <div>
-          <h2 className="page-title"><i className="fas fa-clipboard-check"></i> Inventory Sessions</h2>
-          <p className="report-subtitle">Create, start, and close physical count sessions for Clerk Inventory with property custodian review.</p>
+          <h2 className="page-title"><i className="fas fa-clipboard-check"></i> Physical Inventory</h2>
+          <p className="report-subtitle">Manage the annual count, helper sessions, and QR access in one place.</p>
         </div>
       </div>
 
@@ -460,25 +467,13 @@ export const InventorySessions = ({ onNavigate, isActive = true, userInfo }) => 
       )}
 
       <div className="inventory-sessions-page">
-        <section className="panel inventory-main-overview" aria-label="Main annual inventory">
-          <div>
-            <small>Main Inventory</small>
-            <h2>{mainInventory?.session_name || (inventoryYear ? `Inventory ${inventoryYear}` : 'Annual Inventory')}</h2>
-            <p>All assets · Manage the annual count in Start Inventory.</p>
-            <InventoryStatusBadge label={mainInventory?.status_label || (loading ? 'Loading' : 'Not started')} />
-          </div>
-          <div className="inventory-main-overview-progress">
-            <strong>{sessionSummary.scanned}/{sessionSummary.target} assets counted ({sessionSummary.completion}%)</strong>
-            <progress value={sessionSummary.scanned} max={Math.max(1, sessionSummary.target)} aria-label="Main inventory progress" />
-            <span>{sessionSummary.remaining} remaining · {Number(mainInventory?.pending_validation || 0)} pending review</span>
-          </div>
-          <button type="button" className="btn btn-blue" onClick={() => onNavigate?.('clerkInventorySessions')}>Open Start Inventory</button>
-        </section>
+        <InventoryCountControls session={mainInventory} year={inventoryYear} loading={loading} error={error} refresh={fetchSessions} saving={saving || helperAccess.busy} setSaving={setSaving} onNavigate={onNavigate} />
         <div className="panel inventory-sessions-panel">
+          {helperAccess.error && <p role="alert">{helperAccess.error} <button type="button" className="btn-reset-light" onClick={fetchSessions}>Retry helper access</button></p>}
           <div className="panel-header-row">
             <div>
               <h3>Helper Sessions</h3>
-              <p className="inventory-sessions-caption">View planned schedules and progress. Start a helper session to open its card on Start Inventory. The main inventory must be ongoing first.</p>
+              <p className="inventory-sessions-caption">Plan sessions by office or department. Open details to manage helpers and schedules, or use the QR icon to invite helpers.</p>
             </div>
             <div className="inventory-sessions-actions">
               <button
@@ -495,6 +490,11 @@ export const InventorySessions = ({ onNavigate, isActive = true, userInfo }) => 
             </div>
           </div>
 
+          {!loading && Number(mainInventory?.status_id) !== 13 && <p className="inventory-sessions-start-help" role="status">
+            {Number(mainInventory?.status_id) === 16 ? 'Main inventory is paused.' : 'Main inventory must be ongoing to start helper sessions.'}{' '}
+            Use the inventory controls above to start or continue the annual count. You can still plan sessions here.
+          </p>}
+
           <div className="inventory-sessions-summary-grid">
             <div className="inventory-sessions-summary-card">
               <span>Total Helper Sessions</span>
@@ -509,9 +509,17 @@ export const InventorySessions = ({ onNavigate, isActive = true, userInfo }) => 
               <strong>{sessionSummary.ongoing}</strong>
             </div>
             <div className="inventory-sessions-summary-card">
+              <span>Paused</span>
+              <strong>{sessionSummary.paused}</strong>
+            </div>
+            <div className="inventory-sessions-summary-card">
               <span>Completed</span>
               <strong>{sessionSummary.completed}</strong>
             </div>
+            {sessionSummary.cancelled > 0 && <div className="inventory-sessions-summary-card">
+              <span>Cancelled</span>
+              <strong>{sessionSummary.cancelled}</strong>
+            </div>}
           </div>
 
 
@@ -520,15 +528,16 @@ export const InventorySessions = ({ onNavigate, isActive = true, userInfo }) => 
               <i className="fas fa-search"></i>
               <input
                 type="search"
+                aria-label="Search session, scope, or clerk"
                 value={searchTerm}
                 onChange={(event) => setSearchTerm(event.target.value)}
                 placeholder="Search session, scope, or clerk"
               />
             </label>
-            <select className="form-control" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+            <select className="form-control" aria-label="Filter sessions by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
               {statusFilters.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
             </select>
-            <select className="form-control" value={scopeFilter} onChange={(event) => setScopeFilter(event.target.value)}>
+            <select className="form-control" aria-label="Filter sessions by scope" value={scopeFilter} onChange={(event) => setScopeFilter(event.target.value)}>
               {scopeFilters.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
             </select>
           </div>
@@ -565,29 +574,34 @@ export const InventorySessions = ({ onNavigate, isActive = true, userInfo }) => 
                         >
                           {session.session_name}
                         </button>
-                        <span className="inventory-session-row-meta">{buildStatusDetail(session)}</span>
                       </td>
                       <td>{session.scope_label || '-'}</td>
                       <td>{session.scheduled_start_date ? <><span>{formatDate(session.scheduled_start_date)}</span><span className="inventory-session-row-meta">to {formatDate(session.scheduled_end_date)}</span></> : 'Not scheduled'}</td>
-                      <td><InventoryStatusBadge label={session.status_label || '-'} /></td>
+                      <td><InventoryStatusBadge label={session.status_label || '-'} tone={getInventorySessionTone(getSessionStatusKey(session))} />
+                        {Number(session.status_id) === 13 && Number(mainInventory?.status_id) !== 13 && <span className="inventory-session-blocked">{getSessionScanningMessage('ongoing', mainInventory?.status_id)}</span>}
+                      </td>
                       <td>
                         <div className="inventory-session-progress-cell">
                           <strong>{getProgressLabel(session)}</strong>
                           <div className="inventory-progress-track">
                             <span style={{ width: `${Number(session.completion_percent || 0)}%` }}></span>
                           </div>
+                          {Number(session.pending_validation) > 0 && <span className="inventory-session-row-meta">{session.pending_validation} findings pending review</span>}
                         </div>
                       </td>
                       <td>{formatClerkPreview(session)}</td>
                       <td>
                         <div className="action-buttons">
+                          <button type="button" className="btn-icon btn-qr" title={mainInventory ? 'Show session join QR' : 'Start the annual inventory to enable QR access'} aria-label="Show session join QR" disabled={saving || helperAccess.busy || helperAccess.loading || !!helperAccess.error || !helperAccess.cards.some(card => Number(card.id) === Number(session.inventory_count_session_id) && card.can_join)} onClick={() => helperAccess.showQr(session.inventory_count_session_id)}>
+                            <i className="fas fa-qrcode" aria-hidden="true" />
+                          </button>
                           {[12, 16].includes(Number(session.status_id)) && (
                             <button
                               type="button"
                               className="btn-icon btn-blue"
-                              title="Start session"
-                              aria-label="Start session"
-                              disabled={saving || loading}
+                              title={Number(mainInventory?.status_id) !== 13 ? getSessionScanningMessage(getSessionStatusKey(session), mainInventory?.status_id) : Number(session.status_id) === 16 ? 'Resume session' : 'Start session'}
+                              aria-label={Number(session.status_id) === 16 ? 'Resume session' : 'Start session'}
+                              disabled={saving || loading || Number(mainInventory?.status_id) !== 13}
                               onClick={() => handleSessionAction('start', session.inventory_count_session_id)}
                             >
                               <i className="fas fa-play" aria-hidden="true"></i>
@@ -597,8 +611,9 @@ export const InventorySessions = ({ onNavigate, isActive = true, userInfo }) => 
                             <button
                               type="button"
                               className="btn-icon btn-delete"
-                              title={Number(session.remaining_assets || 0) > 0 ? `${session.remaining_assets} assets still need scanning` : 'Complete inventory'}
-                              disabled={saving || loading || session.remaining_assets == null || Number(session.remaining_assets) > 0}
+                              title={session.verification_remaining_assets == null ? 'Refresh to check physical verification' : Number(session.verification_remaining_assets) > 0 ? `${session.verification_remaining_assets} assets await physical verification` : 'Complete session'}
+                              aria-label="Complete session"
+                              disabled={saving || loading || session.verification_remaining_assets == null || Number(session.verification_remaining_assets) > 0}
                               onClick={() => handleSessionAction('close', session.inventory_count_session_id)}
                             >
                               <i className="fas fa-stop"></i>
@@ -612,7 +627,7 @@ export const InventorySessions = ({ onNavigate, isActive = true, userInfo }) => 
                             onClick={() => handleViewSession(session.inventory_count_session_id)}
                           >
                             <i className="fas fa-eye"></i>
-                            <span className="sr-only">View</span>
+                            <span className="sr-only">View session details</span>
                           </button>
                         </div>
                       </td>
@@ -634,7 +649,7 @@ export const InventorySessions = ({ onNavigate, isActive = true, userInfo }) => 
           </div>
         </div>
 
-        {selectedSession ? (
+        {selectedSession && isActive ? (
           <SessionDetailsModal onClose={() => setSelectedSessionId(0)}>
             <div className="inventory-session-preview-head">
               <div>
@@ -652,7 +667,7 @@ export const InventorySessions = ({ onNavigate, isActive = true, userInfo }) => 
             </div>
 
             <div className="inventory-session-preview-card">
-              <InventoryStatusBadge label={selectedSession.status_label || 'Completed'} />
+              <InventoryStatusBadge label={selectedSession.status_label || 'Completed'} tone={getInventorySessionTone(getSessionStatusKey(selectedSession))} />
               <h2 className="inventory-review-title">{selectedSession.session_name}</h2>
               <p className="inventory-review-subtitle">
                 <SessionScopeDisclosure
@@ -681,7 +696,7 @@ export const InventorySessions = ({ onNavigate, isActive = true, userInfo }) => 
                   <strong>{Number(selectedSession.completion_percent || 0)}%</strong>
                 </div>
                 <div className="inventory-session-preview-stat">
-                  <span>Counted Assets</span>
+                  <span>Scanned Assets</span>
                   <strong>{Number(selectedSession.unique_scanned_assets || 0)}/{Number(selectedSession.target_assets || 0)}</strong>
                 </div>
                 <div className="inventory-session-preview-stat">
@@ -748,6 +763,27 @@ export const InventorySessions = ({ onNavigate, isActive = true, userInfo }) => 
               <button type="submit" className="btn btn-blue" disabled={saving}>Save Schedule</button>
             </form>}
 
+            <div className="inventory-session-preview-section helper-invitations">
+              <h3>Helpers &amp; QR Access</h3>
+              {helperAccess.error ? <p role="alert">{helperAccess.error} <button type="button" className="btn-reset-light" onClick={fetchSessions}>Retry</button></p> : helperAccess.loading && !selectedHelper ? <p role="status">Loading helper access...</p> : !selectedHelper ? <p>{mainInventory ? 'Helper access is available for sessions in the current annual inventory.' : 'Start the annual inventory above to enable helper access.'}</p> : <>
+                <p>{getSessionScanningMessage(selectedHelper.status, mainInventory?.status_id)}</p>
+                <p><strong>{selectedHelper.members.length} joined helpers</strong></p>
+                {selectedHelper.members.length ? <ul>{selectedHelper.members.map((member, index) => <li key={`${member.inventory_session_helper_id}-${index}`}>{member.helper_name}{member.revoked_at ? ' — access revoked' : member.expires_at && new Date(member.expires_at) <= new Date() ? ' — access expired' : ''}</li>)}</ul> : <p>No helpers have joined yet.</p>}
+                {selectedHelper.can_join && <>
+                  <label>New QR access expires in
+                    <select value={helperAccess.hours[selectedSessionId] || '24'} onChange={event => helperAccess.setHours(previous => ({ ...previous, [selectedSessionId]: event.target.value }))}>
+                      <option value="24">24 hours</option><option value="72">3 days</option><option value="168">7 days</option>
+                    </select>
+                  </label>
+                  <p>Existing QR codes keep their expiration. Revoking access stops helpers using this session QR.</p>
+                  <div className="count-primary-actions">
+                    <button type="button" className="btn btn-blue" disabled={saving || helperAccess.busy} onClick={() => helperAccess.showQr(selectedSessionId)}><i className="fas fa-qrcode" aria-hidden="true" /> Show Join QR</button>
+                    <button type="button" className="btn btn-outline" disabled={saving || helperAccess.busy} onClick={() => helperAccess.revoke(selectedSessionId)}>Revoke QR Access</button>
+                  </div>
+                </>}
+              </>}
+            </div>
+
             <div className="inventory-session-preview-section">
               <h3>Workflow</h3>
               <div className="inventory-session-timeline">
@@ -768,18 +804,18 @@ export const InventorySessions = ({ onNavigate, isActive = true, userInfo }) => 
 
             <div className="inventory-session-preview-section inventory-session-preview-remarks">
               <h3>Remarks</h3>
-              <p>Use this session's card in Start Inventory to show its join QR. Helpers inherit the scope above.</p>
+              <p>Helpers inherit this session's scope. Scan progress includes everyone's scans within that scope.</p>
               <p>{selectedSession.remarks || 'No session remarks available.'}</p>
             </div>
 
             <div className="inventory-session-preview-actions">
               {[12, 16].includes(Number(selectedSession.status_id)) ? (
-                <button type="button" className="btn btn-green" onClick={() => handleSessionAction('start', selectedSession.inventory_count_session_id)} disabled={saving}>
-                  <i className="fas fa-play"></i> Start Session
+                <button type="button" className="btn btn-green" onClick={() => handleSessionAction('start', selectedSession.inventory_count_session_id)} disabled={saving || loading || Number(mainInventory?.status_id) !== 13}>
+                  <i className="fas fa-play"></i> {Number(selectedSession.status_id) === 16 ? 'Resume Session' : 'Start Session'}
                 </button>
               ) : null}
               {Number(selectedSession.status_id) === 13 ? (
-                <button type="button" className="btn btn-red" onClick={() => handleSessionAction('close', selectedSession.inventory_count_session_id)} disabled={saving || loading || selectedSession.remaining_assets == null || Number(selectedSession.remaining_assets) > 0}>
+                <button type="button" className="btn btn-red" onClick={() => handleSessionAction('close', selectedSession.inventory_count_session_id)} disabled={saving || loading || selectedSession.verification_remaining_assets == null || Number(selectedSession.verification_remaining_assets) > 0}>
                   <i className="fas fa-stop"></i> Close Session
                 </button>
               ) : null}
@@ -789,7 +825,8 @@ export const InventorySessions = ({ onNavigate, isActive = true, userInfo }) => 
       </div>
 
       {createdCodes.length > 0 && <div className="modal-overlay"><section className="modal-card" role="dialog" aria-modal="true" aria-label="Helper join QR codes" style={{ padding: 24, maxHeight: '90vh', overflowY: 'auto' }}><h3>Session created - helper join QR codes</h3><p>Save these QR codes before leaving. Share each office code with its helpers. They enter their own names in the scanner app.</p><HelperJoinCodes invitations={createdCodes} /><button type="button" className="btn btn-gray" onClick={() => setCreatedCodes([])}>Done saving codes</button></section></div>}
-      {showCreateForm && (
+      {helperAccess.qr && isActive && <ScopeQrDialog qr={helperAccess.qr} onClose={() => helperAccess.setQr(null)} />}
+      {showCreateForm && isActive && (
         <div className="modal-overlay" onClick={() => !saving && setShowCreateForm(false)}>
           <div className="modal-card inventory-session-modal-card" onClick={(event) => event.stopPropagation()}>
             <div className="modal-header">
@@ -928,7 +965,7 @@ export const InventorySessions = ({ onNavigate, isActive = true, userInfo }) => 
                 </div>
               </div>
 
-              <p className="full-width">Helpers inherit this session's scope. After saving, open Start Inventory and use Show Join QR on this session's card.</p>
+              <p className="full-width">Helpers inherit this session's scope. After saving, use its QR icon to invite helpers.</p>
               <div className="inventory-session-create-preview">
                 <span>Estimated Assets</span>
                 <strong>{selectedScopeEstimate}</strong>

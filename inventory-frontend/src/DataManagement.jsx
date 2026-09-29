@@ -1,3 +1,4 @@
+import './AdminWorkspace.css';
 import PaginatedTable from './PaginatedTable';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
@@ -39,7 +40,9 @@ const getPrimaryNamePlaceholder = (type) => {
 };
 
 const DataManagement = ({ isActive = true }) => {
-  // We no longer need 'currentView' because everything happens on the overview
+  const [referenceTab, setReferenceTab] = useState('department');
+  const [search, setSearch] = useState('');
+  const categories = { department: 'Departments', office: 'Offices / Units', location: 'Locations', category: 'Asset Classifications', article: 'Articles', unit_of_measure: 'Units of Measure', fund: 'Funds', supplier: 'Suppliers' };
   const [data, setData] = useState({
     department: [],
     office: [],
@@ -436,9 +439,9 @@ const DataManagement = ({ isActive = true }) => {
   };
 
   return (
-    <div className="app-container">
+    <div className="app-container admin-reference-page">
       <div className="page-header-row">
-        <h2 className="page-title"><i className="fas fa-database"></i> System Data Management</h2>
+        <h2 className="page-title"><i className="fas fa-database"></i> Reference Data</h2>
       </div>
       {feedback.text && (
         <div className={`alert-message ${feedback.type}`} style={{ marginBottom: '12px' }}>
@@ -446,10 +449,13 @@ const DataManagement = ({ isActive = true }) => {
         </div>
       )}
 
+      <div className="admin-category-tabs" role="group" aria-label="Reference categories">{Object.entries(categories).map(([key, label]) => <button type="button" key={key} aria-pressed={referenceTab === key} onClick={() => { setReferenceTab(key); setSearch(''); }}>{label} ({data[key].length})</button>)}</div>
+      <div className="admin-filter-toolbar"><label>Search {categories[referenceTab]}<input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search records..." /></label><button type="button" className="btn btn-gray" onClick={() => setSearch('')}>Clear search</button></div>
+      {!data[referenceTab].some(item => Object.values(item).some(value => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase()))) && <p role="status">No records match this category and search.</p>}
       <div className="dm-grid-layout">
         
         {/* 1. DEPARTMENTS */}
-        <div className="dm-card">
+        <div className="dm-card" hidden={referenceTab !== 'department'}>
             <div className="dm-header">
                 <h3>Departments</h3>
                 <button className="btn-add-mini" onClick={() => openAddModal('department')}>+ Add</button>
@@ -458,13 +464,13 @@ const DataManagement = ({ isActive = true }) => {
                 <PaginatedTable className="dm-table">
                     <thead><tr><th>Department Name</th><th>Head</th><th>Action</th></tr></thead>
                     <tbody>
-                        {data.department.map(item => (
+                        {data.department.filter(item => Object.values(item).some(value => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase()))).map(item => (
                             <tr key={item.department_id}>
                                 <td>{item.department_name}</td>
                                 <td>{(item.first_name || item.last_name) ? `${item.first_name || ''} ${item.last_name || ''}`.trim() : '--'}</td>
                                 <td>
                                     <button className="btn-action-icon edit" onClick={() => openEditModal('department', item)}><i className="fas fa-edit"></i></button>
-                                    <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.department_id, 'department')}><i className="fas fa-trash"></i></button>
+                                    <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.department_id, 'department')}><i className="fas fa-trash"></i></button>{!canDeleteItem(item) && <small className="admin-secondary">{getDeleteButtonTitle(item)}</small>}
                                 </td>
                             </tr>
                         ))}
@@ -474,7 +480,7 @@ const DataManagement = ({ isActive = true }) => {
         </div>
 
         {/* 2. OFFICES */}
-        <div className="dm-card">
+        <div className="dm-card" hidden={referenceTab !== 'office'}>
             <div className="dm-header">
                 <h3>Offices / Units</h3>
                 <button className="btn-add-mini" onClick={() => openAddModal('office')}>+ Add</button>
@@ -483,14 +489,14 @@ const DataManagement = ({ isActive = true }) => {
                 <PaginatedTable className="dm-table">
                     <thead><tr><th>Office Name</th><th>Head</th><th>Department</th><th>Action</th></tr></thead>
                     <tbody>
-                         {data.office.map(item => (
+                         {data.office.filter(item => Object.values(item).some(value => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase()))).map(item => (
                             <tr key={item.office_id}>
                                 <td>{item.office_name}</td>
                                 <td>{(item.first_name || item.last_name) ? `${item.first_name || ''} ${item.last_name || ''}`.trim() : '--'}</td>
                                 <td className="text-blue">{item.department_name || 'Independent'}</td>
                                 <td>
                                     <button className="btn-action-icon edit" onClick={() => openEditModal('office', item)}><i className="fas fa-edit"></i></button>
-                                    <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.office_id, 'office')}><i className="fas fa-trash"></i></button>
+                                    <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.office_id, 'office')}><i className="fas fa-trash"></i></button>{!canDeleteItem(item) && <small className="admin-secondary">{getDeleteButtonTitle(item)}</small>}
                                 </td>
                             </tr>
                         ))}
@@ -500,7 +506,7 @@ const DataManagement = ({ isActive = true }) => {
         </div>
 
         {/* 3. LOCATIONS */}
-        <div className="dm-card">
+        <div className="dm-card" hidden={referenceTab !== 'location'}>
             <div className="dm-header">
                 <h3>Locations</h3>
                 <button className="btn-add-mini" onClick={() => openAddModal('location')}>+ Add</button>
@@ -509,14 +515,14 @@ const DataManagement = ({ isActive = true }) => {
                 <PaginatedTable className="dm-table">
                     <thead><tr><th>Location</th><th>Building</th><th>Department / Office</th><th>Action</th></tr></thead>
                     <tbody>
-                        {data.location.map(item => (
+                        {data.location.filter(item => Object.values(item).some(value => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase()))).map(item => (
                             <tr key={item.location_id}>
                                 <td>{item.location_name || item.room_name}</td>
                                 <td>{item.building || '--'}</td>
                                 <td className="text-blue">{getLocationAssignmentLabel(item)}</td>
                                 <td>
                                     <button className="btn-action-icon edit" onClick={() => openEditModal('location', item)}><i className="fas fa-edit"></i></button>
-                                    <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.location_id, 'location')}><i className="fas fa-trash"></i></button>
+                                    <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.location_id, 'location')}><i className="fas fa-trash"></i></button>{!canDeleteItem(item) && <small className="admin-secondary">{getDeleteButtonTitle(item)}</small>}
                                 </td>
                             </tr>
                         ))}
@@ -526,7 +532,7 @@ const DataManagement = ({ isActive = true }) => {
         </div>
 
         {/* 4. ASSET CLASSIFICATIONS */}
-        <div className="dm-card">
+        <div className="dm-card" hidden={referenceTab !== 'category'}>
             <div className="dm-header">
                 <h3>Asset Classifications</h3>
                 <button className="btn-add-mini" onClick={() => openAddModal('category')}>+ Add</button>
@@ -535,14 +541,14 @@ const DataManagement = ({ isActive = true }) => {
                 <PaginatedTable className="dm-table">
                     <thead><tr><th>Classification</th><th>Code</th><th>Useful Life</th><th>Action</th></tr></thead>
                     <tbody>
-                        {data.category.map(item => (
+                        {data.category.filter(item => Object.values(item).some(value => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase()))).map(item => (
                             <tr key={item.classification_id || item.category_id}>
                                 <td>{item.classification_name || item.category_name}</td>
                                 <td>{item.classification_code || item.category_code || '-'}</td>
                                 <td>{item.standard_useful_life_years ? `${item.standard_useful_life_years} yrs` : '-'}</td>
                                 <td>
                                     <button className="btn-action-icon edit" onClick={() => openEditModal('category', item)}><i className="fas fa-edit"></i></button>
-                                    <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.classification_id || item.category_id, 'category')}><i className="fas fa-trash"></i></button>
+                                    <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.classification_id || item.category_id, 'category')}><i className="fas fa-trash"></i></button>{!canDeleteItem(item) && <small className="admin-secondary">{getDeleteButtonTitle(item)}</small>}
                                 </td>
                             </tr>
                         ))}
@@ -552,7 +558,7 @@ const DataManagement = ({ isActive = true }) => {
         </div>
 
         {/* 5. ARTICLES */}
-        <div className="dm-card">
+        <div className="dm-card" hidden={referenceTab !== 'article'}>
             <div className="dm-header">
                 <h3>Articles</h3>
                 <button className="btn-add-mini" onClick={() => openAddModal('article')}>+ Add</button>
@@ -561,7 +567,7 @@ const DataManagement = ({ isActive = true }) => {
                 <PaginatedTable className="dm-table">
                     <thead><tr><th>Article</th><th>Classification</th><th>Status</th><th>Action</th></tr></thead>
                     <tbody>
-                        {data.article.map(item => (
+                        {data.article.filter(item => Object.values(item).some(value => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase()))).map(item => (
                             <tr key={item.article_id} className={Number(item.is_active) === 0 ? 'dm-row-inactive' : ''}>
                                 <td>{item.article_name}</td>
                                 <td>{item.classification_name || '-'}</td>
@@ -584,6 +590,7 @@ const DataManagement = ({ isActive = true }) => {
                                     ) : (
                                       <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.article_id, 'article')}><i className="fas fa-trash"></i></button>
                                     )}
+                                    {!canDeleteItem(item) && <small className="admin-secondary">{getDeleteButtonTitle(item)}</small>}
                                 </td>
                             </tr>
                         ))}
@@ -593,7 +600,7 @@ const DataManagement = ({ isActive = true }) => {
         </div>
 
         {/* 6. UNIT OF MEASURE */}
-        <div className="dm-card">
+        <div className="dm-card" hidden={referenceTab !== 'unit_of_measure'}>
             <div className="dm-header">
                 <h3>Unit of Measure</h3>
                 <button className="btn-add-mini" onClick={() => openAddModal('unit_of_measure')}>+ Add</button>
@@ -602,12 +609,12 @@ const DataManagement = ({ isActive = true }) => {
                 <PaginatedTable className="dm-table">
                     <thead><tr><th>Unit Name</th><th>Action</th></tr></thead>
                     <tbody>
-                        {data.unit_of_measure.map(item => (
+                        {data.unit_of_measure.filter(item => Object.values(item).some(value => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase()))).map(item => (
                             <tr key={item.unit_of_measure_id}>
                                 <td>{item.unit_name}</td>
                                 <td>
                                     <button className="btn-action-icon edit" onClick={() => openEditModal('unit_of_measure', item)}><i className="fas fa-edit"></i></button>
-                                    <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.unit_of_measure_id, 'unit_of_measure')}><i className="fas fa-trash"></i></button>
+                                    <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.unit_of_measure_id, 'unit_of_measure')}><i className="fas fa-trash"></i></button>{!canDeleteItem(item) && <small className="admin-secondary">{getDeleteButtonTitle(item)}</small>}
                                 </td>
                             </tr>
                         ))}
@@ -617,7 +624,7 @@ const DataManagement = ({ isActive = true }) => {
         </div>
 
         {/* 7. FUNDS */}
-        <div className="dm-card">
+        <div className="dm-card" hidden={referenceTab !== 'fund'}>
             <div className="dm-header">
                 <h3>Funds</h3>
                 <button className="btn-add-mini" onClick={() => openAddModal('fund')}>+ Add</button>
@@ -626,14 +633,14 @@ const DataManagement = ({ isActive = true }) => {
                 <PaginatedTable className="dm-table">
                     <thead><tr><th>Code</th><th>Fund Name</th><th>Used</th><th>Action</th></tr></thead>
                     <tbody>
-                        {data.fund.map(item => (
+                        {data.fund.filter(item => Object.values(item).some(value => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase()))).map(item => (
                             <tr key={item.fund_source_id}>
                                 <td><strong>{item.fund_code}</strong></td>
                                 <td>{item.fund_name || '-'}</td>
                                 <td>{item.usage_count || 0}</td>
                                 <td>
                                     <button className="btn-action-icon edit" onClick={() => openEditModal('fund', item)}><i className="fas fa-edit"></i></button>
-                                    <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.fund_source_id, 'fund')}><i className="fas fa-trash"></i></button>
+                                    <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.fund_source_id, 'fund')}><i className="fas fa-trash"></i></button>{!canDeleteItem(item) && <small className="admin-secondary">{getDeleteButtonTitle(item)}</small>}
                                 </td>
                             </tr>
                         ))}
@@ -643,7 +650,7 @@ const DataManagement = ({ isActive = true }) => {
         </div>
 
         {/* 8. REGISTERED SUPPLIERS */}
-        <div className="dm-card">
+        <div className="dm-card" hidden={referenceTab !== 'supplier'}>
             <div className="dm-header">
                 <h3>Registered Suppliers</h3>
                 <button className="btn-add-mini" onClick={() => openAddModal('supplier')}>+ Add</button>
@@ -652,14 +659,14 @@ const DataManagement = ({ isActive = true }) => {
                 <PaginatedTable className="dm-table">
                     <thead><tr><th>Supplier Name</th><th>Address</th><th>Contact</th><th>Action</th></tr></thead>
                     <tbody>
-                        {data.supplier.map(item => (
+                        {data.supplier.filter(item => Object.values(item).some(value => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase()))).map(item => (
                             <tr key={item.supplier_id}>
                                 <td>{item.supplier_name}</td>
                                 <td>{item.address || '-'}</td>
                                 <td>{item.contact_number || '-'}</td>
                                 <td>
                                     <button className="btn-action-icon edit" onClick={() => openEditModal('supplier', item)}><i className="fas fa-edit"></i></button>
-                                    <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.supplier_id, 'supplier')}><i className="fas fa-trash"></i></button>
+                                    <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.supplier_id, 'supplier')}><i className="fas fa-trash"></i></button>{!canDeleteItem(item) && <small className="admin-secondary">{getDeleteButtonTitle(item)}</small>}
                                 </td>
                             </tr>
                         ))}

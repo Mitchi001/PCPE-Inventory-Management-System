@@ -4,13 +4,14 @@ import { autoTable } from 'jspdf-autotable';
 const money = value => Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const text = value => String(value ?? '');
 
-export function buildReportPdf({ summary = false, semiExpendable = false, accountabilityDetails, rows, title, asAt, year, fundCluster, accountablePerson, preparedBy, approvedBy, certifiedBy, verifiedBy }) {
+export function buildReportPdf({ versionLabel = '', summary = false, semiExpendable = false, accountabilityDetails, rows, title, asAt, year, fundCluster, accountablePerson, preparedBy, approvedBy, certifiedBy, verifiedBy }) {
   const doc = new jsPDF({ orientation: summary ? 'portrait' : 'landscape', unit: 'mm', format: 'legal' });
   const width = doc.internal.pageSize.getWidth();
   const height = doc.internal.pageSize.getHeight();
   const margin = 12;
   const tableWidth = width - margin * 2;
   const reportTitle = semiExpendable ? 'REPORT ON THE PHYSICAL COUNT OF SEMI-EXPENDABLE PROPERTY' : summary ? 'SUMMARY OF PHYSICAL COUNT OF PROPERTY, PLANT AND EQUIPMENT' : 'REPORT ON PHYSICAL COUNT OF PROPERTY, PLANT AND EQUIPMENT';
+  if (versionLabel) { doc.setFontSize(7); doc.text(versionLabel, 12, 7); }
   doc.setProperties({ title: `${reportTitle} ${year}`, author: 'Bohol Island State University', subject: fundCluster || 'All Funds' });
 
   const headingLines = summary ? [
@@ -49,7 +50,7 @@ export function buildReportPdf({ summary = false, semiExpendable = false, accoun
   ];
   const body = rows.map(row => summary ? [row.old_account_code || '', row.new_account_code || '-', row.account_title || '-', row.total_amount ? money(row.total_amount) : '-'] : [
     row.article_name || '-', row.description || '-', row.property_number || '-', row.unit_of_measure || 'unit', money(row.unit_value),
-    row.quantity_property_card ?? 1, row.quantity_physical_count ?? 0, row.shortage_quantity ?? '', row.shortage_value ? money(row.shortage_value) : '', row.remarks || '-',
+    row.quantity_property_card ?? 1, row.quantity_physical_count ?? 'Pending', row.shortage_quantity ?? '', row.shortage_value ? money(row.shortage_value) : '', row.remarks || '-',
   ]);
   const widths = summary ? [8, 18, 54, 20] : [8.8, 25, 10.9, 5.7, 10.2, 6.1, 5.7, 5.6, 5.6, 16.4];
   // Normalize the source report's column proportions to the printable width.
@@ -89,6 +90,7 @@ export function buildReportPdf({ summary = false, semiExpendable = false, accoun
     doc.setPage(page);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
+    if (versionLabel) doc.text(versionLabel, margin, height - 7);
     doc.text(`Page ${page} of ${pageCount}`, width - margin, height - 7, { align: 'right' });
   }
   return doc;

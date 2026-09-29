@@ -38,6 +38,20 @@ export const getStatusTone = (label = '', fallback = 'blue') => {
   return match ? match[1] : fallback;
 };
 
+export const getInventorySessionTone = (label = '') => ({
+  planned: 'blue', ongoing: 'green', paused: 'yellow', completed: 'gray', cancelled: 'gray'
+}[String(label).trim().toLowerCase()] || 'gray');
+
+export const getSessionScanningMessage = (label, inventoryStatus) => {
+  const status = String(label).trim().toLowerCase();
+  if (['completed', 'cancelled'].includes(status)) return 'This session is closed for scanning.';
+  if (Number(inventoryStatus) === 16) return 'Scanning blocked: main inventory paused.';
+  if (Number(inventoryStatus) !== 13) return 'Scanning blocked: main inventory must be ongoing.';
+  if (status === 'planned') return 'Start this session to enable scanning.';
+  if (status === 'paused') return 'Resume this session to enable scanning.';
+  return 'Helpers can scan in this session.';
+};
+
 export const usePageReady = (delay = 320) => {
   const [loading, setLoading] = useState(true);
 

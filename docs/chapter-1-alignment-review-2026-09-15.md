@@ -1,0 +1,51 @@
+# Chapter 1 alignment review
+
+Date: September 15, 2026  
+Basis: [Chapter 1.docx](../Chapter%201.docx), especially Technical Background, Objectives, Significance, Scope and Limitations, and Testing and Evaluation.
+
+## Verdict
+
+**Subsequent cleanup (September 15, 2026):** At the user's request, the unused PO/IAR pages, controllers, services, three creation/link migrations, dedicated tests, and obsolete setup guide were removed. The pre-cleanup findings below remain a historical review. All nine dedicated tables were absent from the configured local database at the deletion-safety check; no database deletion was needed. Shared delivery/supplier/reference data and post-acquisition inspection remain. Recovery copy: [source ZIP](../backups/retired-po-iar-source-20260915-141339.zip). Registration tests now exercise operation without the retired tables and verify retained PO/invoice references. After cleanup, 109 backend tests (447 assertions) and 51 frontend tests passed; five frontend tests were removed with the retired IAR feature.
+
+**The system substantially supports the core inventory scope, but is not fully aligned with Chapter 1.** The most important gaps concern fresh lifecycle assessments, End User lifecycle notifications, the configured AI provider, additional roles, transfer-request completion, maintenance condition recording, and audit coverage.
+
+This review examined the current working files, including existing uncommitted changes, and ran the existing automated tests. It did not change application code, edit Chapter 1, run migrations, or exercise production workflows. Live database contents, browser/device behavior, institutional approval of report formats, and completed research evaluation were not verified. Prior review findings were checked against current code; the earlier missing physical-verification finding no longer describes this implementation.
+
+## Requirements compared with implementation
+
+| Chapter 1 requirement | Assessment | Evidence and qualification |
+|---|---|---|
+| Centralized recording, classification, updating, and accountability | Implemented | [AssetsController](../backend-laravel/app/Http/Controllers/Api/AssetsController.php), [IssuanceController](../backend-laravel/app/Http/Controllers/Api/IssuanceController.php), and [IssuanceForm](../backend-laravel/app/Services/IssuanceForm.php) support assets, assignment, PAR/ICS records, and form snapshots. |
+| QR identification, counting, discrepancies, and actual physical verification | Implemented in current code | [PhysicalVerificationsController](../backend-laravel/app/Http/Controllers/Api/PhysicalVerificationsController.php) requires an assigned Clerk, committee confirmation, and observation evidence. Found, Not Found, and Recheck decisions are stored separately from scans. [PhysicalVerification](../backend-laravel/app/Services/PhysicalVerification.php) and the report/completion logic distinguish unresolved assets from verified absences. Six dedicated tests passed. |
+| Six roles: Admin, Clerk-Inventory, Property Custodian, End User, Technician, Inspector | Scope mismatch | All six have implementation support, but [Controller role capabilities](../backend-laravel/app/Http/Controllers/Controller.php) and [UsersController](../backend-laravel/app/Http/Controllers/Api/UsersController.php) also support Head Technician - IT and Head Technician - Non-IT. Helper-token scanning is another access mechanism requiring explanation alongside the six-role boundary. |
+| Return processing and post-acquisition inspection | Implemented | [AssetReturnWorkflow](../backend-laravel/app/Services/AssetReturnWorkflow.php) separates inspection, approval, and physical receipt. [InspectionsController](../backend-laravel/app/Http/Controllers/Api/InspectionsController.php) supports inspection assignments and findings. |
+| End User transfer requests and Custodian processing | Partial | [EndUserRequests](../inventory-frontend/src/EndUserRequests.jsx) stores a transfer request as a maintenance-log entry, with the destination in remarks. `IssuanceController::transfer` changes accountability and writes transfer history but accepts no request ID and does not close the originating request. Manual transfer functionality exists; a linked request-to-completion workflow was not found. |
+| Technician maintenance documentation, status, and condition recording | Partial | [AlertsController](../backend-laravel/app/Http/Controllers/Api/AlertsController.php), particularly `resolveMaintenanceLog`, records work, costs, dates, downtime, and outcomes. It does not collect or update the resulting asset condition; beyond-repair changes asset status only. This falls short of the Technician condition-recording statement in Significance. |
+| Rule-based lifecycle evaluation using acquisition date, useful life, condition, maintenance, and status | Partial; major gap | `AlertsController::getRiskAssets` reads `asset_lifecycle_snapshot` or `replacement_rule_latest` and normalizes displayed risks. No active assessment writer was found in Laravel application code or routes. [Console routes](../backend-laravel/routes/console.php) contain no lifecycle schedule. Existing snapshots therefore do not establish fresh evaluation of new or changed assets. An external process, if used, needs separate verification. |
+| Lifecycle alerts to Custodian and notifications to accountable End User | Partial; major gap | Custodian risk displays exist. The alerts endpoint returns risk assets only to managing roles and returns empty persisted-alert results. The End User branch of [App.jsx](../inventory-frontend/src/App.jsx) derives notifications from requests and assignments, without lifecycle alerts. |
+| Microsoft Phi-4 through GitHub Models, used only to explain rule results | Provider mismatch; narrative separation present | The GitHub/Phi-4 adapter exists, and AI is used for assessment text rather than workflow authorization. However, bootstrapped local configuration selects provider `openai`, model `gpt-5-mini`. GitHub Models being enabled does not select it. See [services.php](../backend-laravel/config/services.php) and the narrative-provider selection in AlertsController. No external AI call was made during this review. |
+| RPCPPE and RPCSP with human review and approval | Implemented, acceptance still to verify | [ReportsController](../backend-laravel/app/Http/Controllers/Api/ReportsController.php), [reportPdf.js](../inventory-frontend/src/reportPdf.js), and [rpcspReport.js](../inventory-frontend/src/rpcspReport.js) support count-based reports and signatory fields. Tests cover physical-verification eligibility, reporting cutoffs, pending quantities, and PDF output. These checks do not certify institutional or regulatory acceptance of the templates. |
+| Admin access to audit information; audit-trail testing | Partial | Return, inspection, and inventory-review handlers write audit entries. No corresponding account/settings audit writes were found in their active handlers. `UsersController::recentActivity` exposes only the latest ten entries. A visible Audit Trail page does not establish complete audit coverage. |
+| Post-acquisition scope; procurement and delivery acceptance excluded | Active route boundary aligned; retained artifacts need clarification | Current [API routes](../backend-laravel/routes/api.php) do not expose Purchase Orders or IAR controllers, and App/navigation do not wire those pages. Inspection completion explicitly rejects acquisition inspection. Retained PO/IAR files and migrations should not be presented as active thesis features. Supporting procurement references on existing assets are permitted by Chapter 1. |
+| React/Vite, Laravel, desktop/mobile access | Core stack aligned; additional scanner should be documented | Frontend/backend manifests match the stated web stack. A separate [Flutter scanner](../pcpe_scanner_app/lib/main.dart) also exists. Explain whether it is part of the evaluated deliverable. This review did not confirm the deployed database engine or network/device compatibility. |
+| Functional/security testing and SUS evaluation | Automated evidence available; research evaluation unverified | Existing tests cover several workflows and access boundaries. Completed black-box records, role-based participant sessions, SUS responses/scores, and the stated evaluation documentation were not established by this review. These are research deliverables, not necessarily missing application screens. |
+
+## Recommended corrections, in order
+
+1. Implement and test a fresh lifecycle assessment path, including new assets and changes to lifecycle inputs. Deliver resulting notices to both specified recipients.
+2. Align the selected AI provider with the Phi-4 claim, or revise the chapter if the actual approved provider has changed.
+3. Reconcile the two Head Technician roles and helper access with the six-role scope. Document the Flutter scanner if it is included in testing.
+4. Link transfer requests to approved transfers and final request status. Record the resulting maintenance condition with an explicit authorized update path.
+5. Expand audit recording and history access, then verify them through the promised security test cases.
+6. Obtain institutional review of both report formats and prepare the separate functional, security, and SUS evaluation evidence.
+
+Additional disposal processing and unserviceable-property reports should also be explicitly mapped to the approved scope: Chapter 1 clearly describes disposal review, but does not detail a complete disposal execution/reporting workflow.
+
+## Verification results
+
+- Backend: `C:\xampp\php\php.exe vendor/phpunit/phpunit/phpunit --no-progress` — **109 tests passed, 445 assertions**. Test configuration uses SQLite in memory.
+- Frontend: `node --test src/*.test.js` — **56 tests passed**.
+- `php artisan test --compact` was unavailable in this installation; PHPUnit ran successfully directly.
+- Runtime configuration was inspected through Laravel bootstrap, selecting only non-secret provider/model fields.
+
+Passing existing tests confirms the tested behavior, not complete Chapter 1 coverage. No alignment percentage or SUS/functional-quality score is assigned because there is no agreed weighted requirements checklist or completed study dataset here.

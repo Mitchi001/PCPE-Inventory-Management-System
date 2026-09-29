@@ -1,5 +1,6 @@
+import { requestNotification } from './endUserRequestPresentation';
+import { transferNotification } from './transferRequests';
 import PageErrorBoundary from './PageErrorBoundary';
-import { getDeclineDetails } from './requestDecline';
 import { sortNotifications } from './notificationOrder';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
@@ -27,7 +28,6 @@ const Maintenance = lazy(() => import('./Maintenance'));
 const TechnicianDashboard = lazy(() => import('./TechnicianDashboard'));
 const PropertyTags = lazy(() => import('./PropertyTags'));
 const ClerkDashboard = lazy(() => import('./ClerkDashboard'));
-const ClerkInventorySessions = lazy(() => import('./ClerkInventorySessions'));
 const PhysicalCount = lazy(() => import('./PhysicalCount'));
 const ScannedAssets = lazy(() => import('./ScannedAssets'));
 const DiscrepancyPreview = lazy(() => import('./DiscrepancyPreview'));
@@ -65,6 +65,7 @@ const KEEP_MOUNTED_PAGES = new Set([
 const MAINTENANCE_TAB_BY_PAGE = {
   maintenance: '',
   maintenanceWork: 'work',
+  maintenanceHistory: 'history',
   maintenanceRequests: 'requests',
   maintenanceCalendar: 'calendar',
   maintenanceAssigned: 'scheduledWork',
@@ -93,12 +94,6 @@ const getEndUserRequestType = (maintenanceType = '') => {
   if (normalized.includes('transfer')) return 'Transfer';
   if (normalized.includes('return')) return 'Return';
   return 'Repair';
-};
-
-const getEndUserRequestStatus = (status = '') => {
-  const normalized = String(status || '').trim().toLowerCase();
-  if (['scheduled', 'ongoing', 'resolved', 'declined'].includes(normalized)) return normalized;
-  return 'requested';
 };
 
 const getNotificationSeenStorageKey = (userId) => `seenNotifications:${userId}`;
@@ -156,6 +151,11 @@ function App() {
   const [issuanceTabTarget, setIssuanceTabTarget] = useState({ tab: 'issued', key: 0 });
   const [propertyTagTarget, setPropertyTagTarget] = useState({ assetId: '', key: 0 });
   const [helperSessionTarget, setHelperSessionTarget] = useState({ sessionId: null, key: 0 });
+  const [maintenanceTarget, setMaintenanceTarget] = useState({ stage: 'active', maintenanceLogId: null, key: 0 });
+  const [inspectorTarget, setInspectorTarget] = useState({ status: 'active', key: 0 });
+  const [inspectorReportsKey, setInspectorReportsKey] = useState(0);
+  const [reportNavigationTarget, setReportNavigationTarget] = useState(null);
+  const [disposalSummaryKey, setDisposalSummaryKey] = useState(0);
   const [scannedAssetsTarget, setScannedAssetsTarget] = useState({ view: '', key: 0 });
   const [discrepancyPreviewTarget, setDiscrepancyPreviewTarget] = useState({ issue: '', key: 0 });
   const [assetActionTarget, setAssetActionTarget] = useState({ action: '', key: 0 });
@@ -194,17 +194,29 @@ function App() {
     setCurrentPage(page);
   };
   const handleDashboardNavigate = (page, options = {}) => {
-    if (page === 'clerkInventorySessions') {
+    if (page === 'reports' && options.report) {
+      setReportNavigationTarget(current => ({ ...options.report, returnTo: options.returnTo, key: (current?.key || 0) + 1 }));
+    }
+    if (page === 'disposalVerification' && options.tab === 'summary') setDisposalSummaryKey(key => key + 1);
+    if (['maintenanceWork', 'maintenanceHistory', 'maintenanceAssigned', 'maintenanceRequests'].includes(page)) {
+      setMaintenanceTarget(current => ({ stage: options.stage || 'active', maintenanceLogId: options.maintenanceLogId || null, key: current.key + 1 }));
+    }
+    if (page === 'disposalVerification' && options.tab === 'reports') setInspectorReportsKey(key => key + 1);
+    if (page === 'inspectorAssigned' && options.status !== undefined) {
+      setInspectorTarget({ status: options.status, key: Date.now() });
+    }
+    if (page === 'clerkInventorySessions' || page === 'inventorySessions') {
       setHelperSessionTarget({ sessionId: options.sessionId || null, key: Date.now() });
+      page = 'inventorySessions';
     }
     if (page === 'issuance' && options.tab) {
       setIssuanceTabTarget({ tab: options.tab, overdue: Boolean(options.overdue), key: Date.now() });
     }
     if (page === 'scannedAssets' && options.view) {
-      setScannedAssetsTarget({ view: options.view, key: Date.now() });
+      setScannedAssetsTarget({ view: options.view, year: options.year, key: Date.now() });
     }
     if (page === 'discrepancyPreview' && options.issue) {
-      setDiscrepancyPreviewTarget({ issue: options.issue, key: Date.now() });
+      setDiscrepancyPreviewTarget({ issue: options.issue, sessionId: options.sessionId, key: Date.now() });
     }
     if (page === 'assets' && options.action) {
       setAssetActionTarget({ action: options.action, key: Date.now() });
@@ -521,7 +533,7 @@ function App() {
       try {
         if (userInfo.user_type === 'End User') {
           const currentUserId = Number(userInfo?.user_id || 0);
-          const [alertsResponse, issuanceResponse] = await Promise.all([
+          const [alertsResponse, issuanceResponse, transferResponse, lifecycleResponse] = await Promise.all([
             axios.get(LARAVEL_API_URLS.alerts, {
               withCredentials: true,
               params: { action: 'maintenance_logs', limit: 200 }
@@ -529,7 +541,9 @@ function App() {
             axios.get(LARAVEL_API_URLS.issuance, {
               withCredentials: true,
               params: { end_user_id: userInfo?.end_user_id || currentUserId }
-            })
+            }),
+            axios.get(LARAVEL_API_URLS.transferRequests, { withCredentials: true }),
+            axios.get(LARAVEL_API_URLS.lifecycleNotifications, { withCredentials: true })
           ]);
 
           const maintenanceLogs = Array.isArray(alertsResponse.data?.maintenance_logs) ? alertsResponse.data.maintenance_logs : [];
@@ -537,28 +551,7 @@ function App() {
 
           const requestNotifications = maintenanceLogs
             .filter((log) => Number(log.requested_by_user_id || 0) === currentUserId)
-            .map((log) => {
-              const requestType = getEndUserRequestType(log.maintenance_type);
-              const status = getEndUserRequestStatus(log.maintenance_status);
-              const assetLabel = log.asset_name || `Asset #${log.asset_id}`;
-              const title = `${requestType} Request ${status === 'declined' ? 'Declined' : status === 'resolved' ? 'Approved' : 'Received'}`;
-              const bodyByStatus = {
-                requested: `Your ${requestType.toLowerCase()} request for ${assetLabel} has been submitted and is pending review.`,
-                scheduled: `${assetLabel} has been scheduled for staff review.`,
-                ongoing: `${assetLabel} is currently being processed by the Head Technician.`,
-                resolved: `${assetLabel} request has been approved or completed.`,
-                declined: `${assetLabel} request was declined. ${getDeclineDetails(log.remarks)?.reason || 'Open the request for details and next steps.'}`
-              };
-
-              return {
-                id: `request-${log.maintenance_log_id}`,
-                title,
-                body: bodyByStatus[status] || `${assetLabel} has a new update.`,
-                date: log.created_at || log.maintenance_date,
-                tone: status === 'declined' ? 'danger' : status === 'resolved' || status === 'ongoing' ? 'info' : 'warning',
-                target: { type: 'endUserRequests', requestId: log.maintenance_log_id }
-              };
-            });
+            .map(requestNotification);
 
           const assignmentNotifications = issuedAssets
             .filter((asset) => Number(asset.status_id || 0) === 2)
@@ -566,13 +559,14 @@ function App() {
             .map((asset) => ({
               id: `asset-${asset.issuance_id || asset.asset_id}`,
               title: 'Asset Assigned to You',
+              asset_summary: `${asset.asset_name || 'Asset'} · ${asset.property_number || '-'}`,
               body: `${asset.asset_name || 'Asset'} (${asset.property_number || '-'}) is under your accountability${asset.accountability_reference_number ? ` via ${asset.accountability_reference_number}` : ''}.`,
               date: asset.date_issued,
               tone: 'success',
               target: { type: 'endUserAssets' }
             }));
 
-          const nextItems = [...requestNotifications, ...assignmentNotifications]
+          const nextItems = [...(lifecycleResponse.data?.notifications || []), ...requestNotifications, ...assignmentNotifications, ...(transferResponse.data?.transfer_requests || []).map(record => transferNotification(record, currentUserId))]
             .sort((left, right) => String(safeDate(right.date)).localeCompare(String(safeDate(left.date))));
 
           if (isMounted) {
@@ -581,7 +575,7 @@ function App() {
           return;
         }
 
-        const [alertsResponse, maintenanceResponse, assetsResponse, inventoryMonitorResponse, inventorySessionsResponse] = await Promise.all([
+        const [alertsResponse, maintenanceResponse, assetsResponse, inventoryMonitorResponse, inventorySessionsResponse, transferResponse, lifecycleResponse] = await Promise.all([
           isClerkInventory
             ? Promise.resolve({ data: { risk_assets: [] } })
             : getCachedApi(LARAVEL_API_URLS.alerts, {
@@ -605,7 +599,9 @@ function App() {
             : Promise.resolve({ data: {} }),
           canUseInventoryRoutes
             ? getCachedApi(LARAVEL_API_URLS.inventorySessions, { withCredentials: true })
-            : Promise.resolve({ data: { sessions: [] } })
+            : Promise.resolve({ data: { sessions: [] } }),
+          userInfo.user_type === 'Property Custodian' ? axios.get(LARAVEL_API_URLS.transferRequests, { withCredentials: true }) : Promise.resolve({ data: { transfer_requests: [] } }),
+          userInfo.user_type === 'Property Custodian' && !disabledPages.includes('alerts') ? axios.get(LARAVEL_API_URLS.lifecycleNotifications, { withCredentials: true }) : Promise.resolve({ data: { notifications: [] } })
         ]);
 
         const riskAssets = Array.isArray(alertsResponse.data?.risk_assets) ? alertsResponse.data.risk_assets : [];
@@ -628,7 +624,7 @@ function App() {
               body: `${assetLabel} currently has ${statusText} ${requestType.toLowerCase()} maintenance.`,
               date: log.created_at || log.maintenance_date,
               tone: 'warning',
-              target: { page: 'maintenanceRequests' }
+              target: { page: userInfo.user_type === 'Technician' ? 'maintenanceWork' : 'maintenanceRequests' }
             };
           });
 
@@ -705,10 +701,12 @@ function App() {
           : [];
 
         const nextItems = [
+          ...(lifecycleResponse.data?.notifications || []),
+          ...(transferResponse.data?.transfer_requests || []).filter(record => ['pending', 'approved'].includes(record.status)).map(record => ({ ...transferNotification(record, userInfo.user_id), target: { page: 'issuance' } })),
           ...custodianAssetItems,
           ...clerkInventoryItems,
           ...(isClerkInventory ? [] : pendingRequestItems),
-          ...(isClerkInventory ? [] : criticalAssetItems)
+          ...(isClerkInventory || userInfo.user_type === 'Property Custodian' ? [] : criticalAssetItems)
         ]
           .sort((left, right) => String(safeDate(right.date)).localeCompare(String(safeDate(left.date))))
           .slice(0, 5);
@@ -728,11 +726,13 @@ function App() {
     };
 
     fetchNotifications();
+    const notificationTimer = window.setInterval(fetchNotifications, 60000);
 
     return () => {
+      window.clearInterval(notificationTimer);
       isMounted = false;
     };
-  }, [authenticated, canManageAssets, canUseInventoryRoutes, canViewMaintenanceLogs, isClerkInventory, userInfo?.user_id, userInfo?.end_user_id, userInfo?.user_type, notificationRefresh]);
+  }, [authenticated, canManageAssets, canUseInventoryRoutes, canViewMaintenanceLogs, isClerkInventory, userInfo?.user_id, userInfo?.end_user_id, userInfo?.user_type, notificationRefresh, disabledPages]);
 
   const markNotificationsSeen = (ids = []) => {
     if (!notificationStorageKey || ids.length === 0) return;
@@ -1151,7 +1151,7 @@ function App() {
                 {isClerkInventory ? (
                   <ClerkDashboard onNavigate={handleDashboardNavigate} userInfo={userInfo} isActive={currentPage === 'dashboard'} />
                 ) : isInspector ? (
-                  <InspectorModule onNavigate={setCurrentPage} userInfo={userInfo} mode="dashboard" isActive={currentPage === 'dashboard'} />
+                  <InspectorModule onNavigate={handleDashboardNavigate} userInfo={userInfo} mode="dashboard" isActive={currentPage === 'dashboard'} />
                 ) : (
                   <Dashboard userType={userInfo.user_type} onNavigate={handleDashboardNavigate} />
                 )}
@@ -1161,7 +1161,7 @@ function App() {
           {visitedPages.has('technicianDashboard') && isTechnicianLikeRole(userInfo.user_type) && (
             <div style={{ display: currentPage === 'technicianDashboard' ? 'block' : 'none' }}>
               <DeferredPage minHeight="420px">
-                <TechnicianDashboard onNavigate={setCurrentPage} />
+                <TechnicianDashboard onNavigate={handleDashboardNavigate} userInfo={userInfo} />
               </DeferredPage>
             </div>
           )}
@@ -1190,14 +1190,9 @@ function App() {
               <DeferredPage><Admin /></DeferredPage>
             </div>
           )}
-          {visitedPages.has('inventorySessions') && canUseInventoryRoutes && (
-            <div style={{ display: currentPage === 'inventorySessions' ? 'block' : 'none' }}>
-              <DeferredPage><InventorySessions userInfo={userInfo} onNavigate={handleDashboardNavigate} isActive={currentPage === 'inventorySessions'} /></DeferredPage>
-            </div>
-          )}
-          {visitedPages.has('clerkInventorySessions') && (
-            <div style={{ display: currentPage === 'clerkInventorySessions' ? 'block' : 'none' }}>
-              <DeferredPage><ClerkInventorySessions sessionTarget={helperSessionTarget} onNavigate={handleDashboardNavigate} userInfo={userInfo} isActive={currentPage === 'clerkInventorySessions'} /></DeferredPage>
+          {(visitedPages.has('inventorySessions') || visitedPages.has('clerkInventorySessions')) && canUseInventoryRoutes && (
+            <div style={{ display: ['inventorySessions', 'clerkInventorySessions'].includes(currentPage) ? 'block' : 'none' }}>
+              <DeferredPage><InventorySessions sessionTarget={helperSessionTarget} userInfo={userInfo} onNavigate={handleDashboardNavigate} isActive={['inventorySessions', 'clerkInventorySessions'].includes(currentPage)} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('physicalCount') && (
@@ -1207,12 +1202,12 @@ function App() {
           )}
           {visitedPages.has('scannedAssets') && (
             <div style={{ display: currentPage === 'scannedAssets' ? 'block' : 'none' }}>
-              <DeferredPage><ScannedAssets onNavigate={handleDashboardNavigate} userInfo={userInfo} isActive={currentPage === 'scannedAssets'} initialView={scannedAssetsTarget.view} initialViewKey={scannedAssetsTarget.key} /></DeferredPage>
+              <DeferredPage><ScannedAssets onNavigate={handleDashboardNavigate} userInfo={userInfo} isActive={currentPage === 'scannedAssets'} initialYear={scannedAssetsTarget.year} initialView={scannedAssetsTarget.view} initialViewKey={scannedAssetsTarget.key} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('discrepancyPreview') && (
             <div style={{ display: currentPage === 'discrepancyPreview' ? 'block' : 'none' }}>
-              <DeferredPage><DiscrepancyPreview userInfo={userInfo} isActive={currentPage === 'discrepancyPreview'} initialIssue={discrepancyPreviewTarget.issue} initialIssueKey={discrepancyPreviewTarget.key} /></DeferredPage>
+              <DeferredPage><DiscrepancyPreview userInfo={userInfo} isActive={currentPage === 'discrepancyPreview'} initialSessionId={discrepancyPreviewTarget.sessionId} initialIssue={discrepancyPreviewTarget.issue} initialIssueKey={discrepancyPreviewTarget.key} /></DeferredPage>
             </div>
           )}
           {(visitedPages.has('physicalCountReview') || visitedPages.has('discrepancyValidation') || visitedPages.has('conditionVerification')) && (
@@ -1222,26 +1217,26 @@ function App() {
           )}
           {visitedPages.has('disposalVerification') && (
             <div style={{ display: currentPage === 'disposalVerification' ? 'block' : 'none' }}>
-              <DeferredPage><DisposalVerification userInfo={userInfo} isActive={currentPage === 'disposalVerification'} /></DeferredPage>
+              <DeferredPage><DisposalVerification key={inspectorReportsKey} summaryNavigationKey={disposalSummaryKey} userInfo={userInfo} onNavigate={handleDashboardNavigate} isActive={currentPage === 'disposalVerification'} /></DeferredPage>
             </div>
           )}
           {Object.prototype.hasOwnProperty.call(MAINTENANCE_TAB_BY_PAGE, currentPage) && (
-            <DeferredPage><Maintenance userType={userInfo.user_type} initialTab={currentMaintenanceTab} /></DeferredPage>
+            <DeferredPage><Maintenance userType={userInfo.user_type} initialTab={currentMaintenanceTab} initialWorkTarget={maintenanceTarget} onWorkTargetHandled={() => setMaintenanceTarget(current => ({ ...current, maintenanceLogId: null }))} onTabChange={tab => setCurrentPage(tab === 'history' ? 'maintenanceHistory' : 'maintenanceWork')} /></DeferredPage>
           )}
           {visitedPages.has('inspectorAssigned') && (
             <div style={{ display: currentPage === 'inspectorAssigned' ? 'block' : 'none' }}>
-              <DeferredPage><InspectorModule userInfo={userInfo} mode="assigned" isActive={currentPage === 'inspectorAssigned'} /></DeferredPage>
+              <DeferredPage><InspectorModule key={inspectorTarget.key} initialStatus={inspectorTarget.status} onNavigate={handleDashboardNavigate} userInfo={userInfo} mode="assigned" isActive={currentPage === 'inspectorAssigned'} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('inspectorHistory') && (
             <div style={{ display: currentPage === 'inspectorHistory' ? 'block' : 'none' }}>
-              <DeferredPage><InspectorModule userInfo={userInfo} mode="history" isActive={currentPage === 'inspectorHistory'} /></DeferredPage>
+              <DeferredPage><InspectorModule onNavigate={handleDashboardNavigate} userInfo={userInfo} mode="history" isActive={currentPage === 'inspectorHistory'} /></DeferredPage>
             </div>
           )}
           {visitedPages.has('reports') && canGenerateInventoryReports && (
             <div style={{ display: currentPage === 'reports' ? 'block' : 'none' }}>
               <DeferredPage>
-                <Reports userType={userInfo.user_type} userInfo={userInfo} isActive={currentPage === 'reports'} />
+                <Reports userType={userInfo.user_type} userInfo={userInfo} isActive={currentPage === 'reports'} navigationTarget={reportNavigationTarget} onNavigate={handleDashboardNavigate} />
               </DeferredPage>
             </div>
           )}

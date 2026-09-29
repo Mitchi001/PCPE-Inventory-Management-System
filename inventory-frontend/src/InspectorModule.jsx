@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import InspectorWorkQueues from './InspectorWorkQueues';
+import InspectionDetailDialog from './InspectionDetailDialog';
+import { inspectionAction, inspectionType } from './inspectorPresentation';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import PaginatedTable from './PaginatedTable';
 import { groupInspectionAssignments } from './inspectionGroups';
@@ -7,15 +10,6 @@ import { formatInspectorDate as formatDate } from './inspectorUi';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
 const today = () => new Date().toISOString().slice(0, 10);
-const formatCurrencyPhp = (value) => {
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return '-';
-  return amount.toLocaleString(undefined, {
-    style: 'currency',
-    currency: 'PHP',
-    minimumFractionDigits: 2
-  });
-};
 const isManagerRole = (role) => role === 'Property Custodian';
 const isDeliveryInspection = (item) => Number(item?.group_asset_count || 0) > 1 || String(item?.inspection_scope || '') === 'Delivery';
 const isReturnInspection = (item) => {
@@ -34,11 +28,6 @@ const assignmentSubtitle = (item) => {
   if (!isDeliveryInspection(item)) return `${item.property_number || `Asset #${item.asset_id}`} - ${item.current_location || '-'}`;
   const count = Number(item.group_asset_count || 0);
   return `${count || 1} asset${count === 1 ? '' : 's'}${item.delivery_code ? ` - ${item.delivery_code}` : ''}`;
-};
-const latestReturnRequest = (records = []) => {
-  return [...records]
-    .filter((row) => String(row?.maintenance_type || '').toLowerCase().includes('return'))
-    .sort((a, b) => String(b.created_at || b.maintenance_date || '').localeCompare(String(a.created_at || a.maintenance_date || '')))[0] || null;
 };
 const returnOutcomeFromCondition = (conditionId) => {
   const id = Number(conditionId || 0);
@@ -70,7 +59,7 @@ const returnOutcomeFromCondition = (conditionId) => {
   };
 };
 
-const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavigate }) => {
+const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavigate, initialStatus = 'active' }) => {
   const API_URL = LARAVEL_API_URLS.inspections;
   const canManage = isManagerRole(userInfo?.user_type);
   const [loading, setLoading] = useState(true);
@@ -84,22 +73,27 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
   const [assets, setAssets] = useState([]);
   const [conditions, setConditions] = useState([]);
   const [detail, setDetail] = useState(null);
+  const detailTrigger = useRef(null);
   const [assetGroup, setAssetGroup] = useState(null);
   const [groupLoading, setGroupLoading] = useState(false);
   const [groupError, setGroupError] = useState('');
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState(mode === 'assigned' ? 'active' : '');
+  const [statusFilter, setStatusFilter] = useState(mode === 'assigned' ? initialStatus : '');
+  const [typeFilter, setTypeFilter] = useState('');
+  const [conditionFilter, setConditionFilter] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [form, setForm] = useState({
     inspection_date: today(),
+    appraised_value: '',
     observed_location: '',
     observed_condition_rate_id: '',
     identity_verified: false,
     location_verified: false,
     condition_verified: false,
     findings: '',
+    unserviceable_reason: '',
     remarks: ''
   });
   const [assignmentForm, setAssignmentForm] = useState({
@@ -201,16 +195,16 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
     const q = search.trim().toLowerCase();
     return assignments.filter((item) => {
       const matchesSearch = !q || `${item.property_number || ''} ${item.asset_name || ''} ${item.serial_number || ''} ${item.current_location || ''} ${item.inspector_name || ''} ${item.supplier_name || ''} ${item.po_number || ''} ${item.delivery_code || ''}`.toLowerCase().includes(q);
-      const matchesStatus = statusFilter === 'active' ? !['Completed', 'Cancelled'].includes(item.status) : statusFilter ? String(item.status || '') === statusFilter : true;
+      const matchesStatus = statusFilter === 'active' ? !['Completed', 'Cancelled'].includes(item.status) : statusFilter === 'pending' ? ['Pending', 'Assigned', 'Returned for Clarification', 'Awaiting Tag Scan'].includes(item.status) : statusFilter ? String(item.status || '') === statusFilter : true;
       const matchesPriority = priorityFilter ? String(item.priority || '') === priorityFilter : true;
-      return matchesSearch && matchesStatus && matchesPriority;
+      return matchesSearch && matchesStatus && matchesPriority && (!typeFilter || inspectionType(item) === typeFilter);
     });
-  }, [assignments, priorityFilter, search, statusFilter]);
+  }, [assignments, priorityFilter, search, statusFilter, typeFilter]);
 
   const visibleHistory = history.filter((record) => {
     const date = String(record.inspection_date || '').slice(0, 10);
-    const matchesSearch = [record.asset_name, record.property_number, record.findings, record.remarks].some(value => String(value || '').toLowerCase().includes(search.trim().toLowerCase()));
-    return matchesSearch && (!dateFrom || date >= dateFrom) && (!dateTo || date <= dateTo);
+    const matchesSearch = [record.asset_name, record.property_number, record.findings, record.remarks, record.reason_for_inspection, record.inspection_id, record.inspection_assignment_id].some(value => String(value || '').toLowerCase().includes(search.trim().toLowerCase()));
+    return matchesSearch && (!dateFrom || date >= dateFrom) && (!dateTo || date <= dateTo) && (!typeFilter || inspectionType(record) === typeFilter) && (!conditionFilter || record.observed_condition_label === conditionFilter);
   });
   const assignmentGroups = groupInspectionAssignments(visibleAssignments);
   const openAssetGroup = async (group) => {
@@ -231,7 +225,8 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
       setGroupLoading(false);
     }
   };
-  const loadDetail = async (assignment) => {
+  const loadDetail = async (assignment, trigger = document.activeElement) => {
+    detailTrigger.current = trigger;
     setLoading(true);
     try {
       const res = await axios.get(API_URL, {
@@ -243,12 +238,14 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
       setConditions(Array.isArray(nextDetail.conditions) ? nextDetail.conditions : []);
       setForm({
         inspection_date: today(),
+    appraised_value: '',
         observed_location: nextDetail.asset?.current_location || '',
         observed_condition_rate_id: nextDetail.asset?.condition_rate_id ? String(nextDetail.asset.condition_rate_id) : '',
         identity_verified: false,
         location_verified: false,
         condition_verified: false,
         findings: '',
+        unserviceable_reason: '',
         remarks: ''
       });
     } catch (error) {
@@ -259,6 +256,7 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
   };
 
   const startInspection = async (assignment) => {
+    const trigger = document.activeElement;
     setSaving(true);
     try {
       await axios.post(API_URL, {
@@ -267,7 +265,7 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
       }, { withCredentials: true });
       invalidateApiCache(API_URL);
       showMessage('Inspection started.');
-      await loadDetail(assignment);
+      await loadDetail(assignment, trigger);
       fetchAssignments({ silent: true });
     } catch (error) {
       showMessage(error.response?.data?.message || 'Unable to start inspection.', 'error');
@@ -277,7 +275,7 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
   };
 
   const inspectAssignment = async (assignment) => {
-    if (['Completed', 'Cancelled'].includes(assignment.status) || assignment.status === 'In Progress') {
+    if (['Completed', 'Cancelled', 'In Progress', 'Awaiting Tag Scan'].includes(assignment.status)) {
       await loadDetail(assignment);
       return;
     }
@@ -288,6 +286,12 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
   const submitInspection = async (event) => {
     event.preventDefault();
     if (!detail?.assignment || saving) return;
+    if (Number(form.observed_condition_rate_id) >= 5 && !form.unserviceable_reason.trim()) {
+      const field = document.getElementById('inspection-unserviceable-reason');
+      field?.setCustomValidity('Explain why the asset is unserviceable.');
+      field?.reportValidity();
+      return;
+    }
     if (['Completed', 'Cancelled'].includes(String(detail.assignment.status || ''))) {
       showMessage('This inspection is already closed.', 'error');
       setDetail(null);
@@ -308,7 +312,9 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
         action: 'submit',
         inspection_assignment_id: detail.assignment.inspection_assignment_id,
         ...form,
-        observed_condition_rate_id: Number(form.observed_condition_rate_id)
+        appraised_value: form.appraised_value === '' ? null : Number(form.appraised_value),
+        observed_condition_rate_id: Number(form.observed_condition_rate_id),
+        unserviceable_reason: Number(form.observed_condition_rate_id) >= 5 ? form.unserviceable_reason.trim() : null
       }, { withCredentials: true });
       invalidateApiCache(API_URL);
       showMessage(res.data?.message || 'Inspection submitted.');
@@ -394,7 +400,24 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
     }
   };
 
+  const returnInspection = isReturnInspection(detail?.assignment);
+  const returnOutcome = returnInspection ? returnOutcomeFromCondition(form.observed_condition_rate_id) : null;
+  const observedConditionLabel = returnInspection ? 'Return condition' : 'Observed condition';
+  const observedLocationLabel = 'Observed location';
   const totalInspections = Number(dashboard.stats?.total || 0);
+  const clearAssignmentFilters = () => { setSearch(''); setStatusFilter('active'); setPriorityFilter(''); setTypeFilter(''); };
+  const refreshPage = () => {
+    invalidateApiCache(API_URL);
+    fetchDashboard({ silent: mode !== 'dashboard' });
+    if (['assigned', 'manage'].includes(mode)) fetchAssignments();
+    if (['history', 'manage'].includes(mode)) fetchHistory();
+  };
+  const openSummary = key => {
+    if (key === 'completed') { onNavigate?.('inspectorHistory'); return; }
+    const filter = key === 'pending' ? 'pending' : key === 'in-progress' ? 'In Progress' : '';
+    if (mode === 'dashboard') onNavigate?.('inspectorAssigned', { status: filter });
+    else { setStatusFilter(filter); setSearch(''); setPriorityFilter(''); setTypeFilter(''); }
+  };
   const statCards = [
     {
       key: 'pending',
@@ -446,7 +469,7 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
                 onClick={() => inspectAssignment(item)}
                 disabled={saving}
               >
-                {item.status === 'Completed' || item.status === 'Cancelled' ? 'View report' : item.status === 'In Progress' ? 'Continue' : 'Start inspection'}
+                {inspectionAction(item)}
               </button>
             ) : (
               <button type="button" className="btn-mini" onClick={() => loadDetail(item)}>View</button>
@@ -468,14 +491,19 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
   return (
     <div className="app-container inspection-page">
       <div className="page-header-row">
+        <div>
         <h2 className="page-title"><i className="fas fa-user-check"></i> {canManage ? 'Inspections' : mode === 'assigned' ? 'My Inspections' : mode === 'history' ? 'Inspection History' : 'Inspector Dashboard'}</h2>
         <p className="inspector-page-description">{mode === 'history' ? 'Search completed inspection records and review findings.' : mode === 'assigned' ? 'Prioritize active assignments and continue inspections.' : 'Review your outstanding assignments and latest inspection activity.'}</p>
+        </div>
+        <button type="button" className="btn btn-gray" disabled={loading || saving} onClick={refreshPage}><i className="fas fa-sync-alt" aria-hidden="true" /> Refresh</button>
       </div>
 
+      {!canManage && ['assigned', 'history'].includes(mode) && <p className="inspector-report-link">Appendix 74 and Annex A.10 are available in <button type="button" className="inspector-text-link" onClick={() => onNavigate?.('disposalVerification', { tab: 'reports' })}>Unserviceable Property → Reports</button>.</p>}
       {(loadErrors[mode] || (mode === 'manage' && (loadErrors.assigned || loadErrors.history))) && <div className="inventory-table-state" role="alert">
         {loadErrors[mode] || loadErrors.assigned || loadErrors.history}
         <button className="btn-mini" onClick={() => { if (mode === 'dashboard') fetchDashboard(); else if (mode === 'history') fetchHistory(); else { fetchAssignments(); if (mode === 'manage') fetchHistory({ silent: true }); } }}>Retry</button>
       </div>}
+
       {message.text && (
         <div className={`toast-notification ${message.type === 'error' ? 'toast-error' : 'toast-success'}`}>
           <i className={`fas ${message.type === 'error' ? 'fa-exclamation-circle' : 'fa-check-circle'}`}></i>
@@ -484,25 +512,26 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
       )}
 
       {mode === 'dashboard' && <div className="inspector-queue-links">
-        <button className="btn-mini" onClick={() => onNavigate?.('inspectorAssigned')}>Open assigned inspections</button>
+        <button className="btn-mini" onClick={() => onNavigate?.('inspectorAssigned', { status: 'active' })}>Open My Inspections</button>
         <button className="btn-mini" onClick={() => onNavigate?.('discrepancyValidation')}>Open Inventory Review</button>
       </div>}
       {mode !== 'history' && <div className="custodian-kpi-grid inspection-summary-grid">
         {statCards.map((card) => (
-          <div className="custodian-kpi-card inspection-summary-card" key={card.key}>
+          <button type="button" className="custodian-kpi-card inspection-summary-card" key={card.key} disabled={loading || Boolean(loadErrors.dashboard) || (canManage && card.key === 'completed')} onClick={() => openSummary(card.key)}>
             <div className="custodian-kpi-head">
               <div>
                 <p>{card.title}</p>
-                <h3>{loading ? '...' : card.value}</h3>
+                <h3>{loadErrors.dashboard ? '—' : loading ? '...' : card.value}</h3>
               </div>
               <span className={`custodian-kpi-icon ${card.tone}`}>
                 <i className={card.icon}></i>
               </span>
             </div>
 
-          </div>
+          </button>
         ))}
       </div>}
+      {mode === 'dashboard' && !canManage && <InspectorWorkQueues userInfo={userInfo} isActive={isActive} onNavigate={onNavigate} />}
 
       {canManage && mode === 'manage' && (
         <form className="inspection-assign-panel" onSubmit={createAssignment}>
@@ -542,34 +571,37 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
               </label>
               <label>Status<select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
                 <option value="active">Active assignments</option><option value="">All statuses</option>
+                <option value="pending">Pending inspections</option>
                 <option value="Assigned">Assigned</option>
                 <option value="In Progress">In Progress</option><option value="Awaiting Tag Scan">Awaiting Tag Scan</option>
-                <option value="Returned for Clarification">Returned</option>
+                <option value="Returned for Clarification">Needs clarification</option>
                 <option value="Completed">Completed</option>
                 <option value="Cancelled">Cancelled</option>
               </select></label>
               <label>Priority<select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)}>
-                <option value="">All Priority</option>
+                <option value="">All priorities</option>
                 <option value="Low">Low</option>
                 <option value="Normal">Normal</option>
                 <option value="High">High</option>
                 <option value="Urgent">Urgent</option>
               </select></label>
-              <button className="btn btn-gray" onClick={() => { setSearch(''); setStatusFilter(''); setPriorityFilter(''); }}>Clear filters</button>
+              <label>Inspection type<select value={typeFilter} onChange={e => setTypeFilter(e.target.value)}><option value="">All types</option>{['Asset', 'Delivery', 'Return', 'Maintenance', 'Inventory report'].map(type => <option key={type}>{type}</option>)}</select></label>
+              <button className="btn btn-gray" onClick={clearAssignmentFilters}>Clear filters</button>
             </div>
           </div>
           {loading ? <div className="inventory-table-state" role="status">Loading inspections...</div> : !loadErrors.assigned && (
             <div className="table-wrapper">
-              <PaginatedTable className="custom-table">
-                <thead><tr><th>PO / Delivery</th><th>Assets</th><th>Inspection status</th><th>Action</th></tr></thead>
-                <tbody>{assignmentGroups.length ? assignmentGroups.map(group => (
+              <PaginatedTable className="custom-table" hidePaginationWhenEmpty>
+                <thead><tr><th>Asset / Reference</th><th>Type</th><th>Items</th><th>Assigned / Priority</th><th>Inspection status</th><th>Action</th></tr></thead>
+                <tbody>{assignmentGroups.map(group => (
                   <tr key={group.key}>
                     <td><strong>{group.grouped ? [group.first.supplier_name || 'Delivery', group.first.po_number ? `PO ${group.first.po_number}` : ''].filter(Boolean).join(' - ') : assignmentTitle(group.first)}</strong><div>{group.grouped ? group.first.delivery_code || `Delivery #${group.first.delivery_id}` : assignmentSubtitle(group.first)}</div></td>
-                    <td>{group.assetCount}</td>
-                    <td>{[...new Set(group.assignments.map(item => item.status || 'Assigned'))].map(status => <div key={status}>{status}: {group.assignments.filter(item => (item.status || 'Assigned') === status).reduce((count, item) => count + Math.max(1, Number(item.group_asset_count) || 0), 0)}</div>)}</td>
-                    <td><button type="button" className="btn-mini btn-mini-navy" onClick={() => openAssetGroup(group)}>View Assets</button></td>
+                    <td>{inspectionType(group.first)}</td><td>{group.assetCount}</td>
+                    <td className="inspector-session-name"><span>{group.assignments.length > 1 ? 'Multiple assignments' : formatDate(group.first.assigned_date)}</span><small>{[...new Set(group.assignments.map(item => item.priority || 'Normal'))].map(priority => <span key={priority} className={`inspector-priority ${priority.toLowerCase()}`}>{priority}</span>)}</small></td>
+                    <td>{[...new Set(group.assignments.map(item => item.status || 'Assigned'))].map(status => <span className={`inspection-status ${status.toLowerCase().replace(/\s+/g, '-')}`} key={status}>{status}{group.assetCount > 1 ? `: ${group.assignments.filter(item => (item.status || 'Assigned') === status).reduce((count, item) => count + Math.max(1, Number(item.group_asset_count) || 0), 0)}` : ''}</span>)}</td>
+                    <td><button type="button" className="btn-mini btn-mini-navy" disabled={saving || groupLoading} onClick={() => group.grouped || group.assetCount > 1 ? openAssetGroup(group) : canManage ? loadDetail(group.first) : inspectAssignment(group.first)}>{group.grouped || group.assetCount > 1 ? 'View Assets' : canManage ? 'View details' : inspectionAction(group.first)}</button></td>
                   </tr>
-                )) : <tr><td colSpan="4" className="inventory-table-state">No assignments match these filters.</td></tr>}</tbody>
+                ))}{!assignmentGroups.length && <tr><td colSpan="6"><div className="inventory-table-state inspector-empty"><strong>{!assignments.length ? 'No inspection assignments yet.' : statusFilter === 'active' && !search && !priorityFilter && !typeFilter ? 'No active inspections.' : 'No assignments match these filters.'}</strong><span>{!assignments.length ? 'Assignments will appear here when an inspection is requested.' : 'Completed inspections remain available in Inspection History.'}</span>{Number(dashboard.stats?.completed) > 0 && <button type="button" className="btn-mini" onClick={() => onNavigate?.('inspectorHistory')}>View {dashboard.stats.completed} completed inspections</button>}</div></td></tr>}</tbody>
               </PaginatedTable>
             </div>
           )}
@@ -585,11 +617,12 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
             <div className="panel-header-row"><h3>Recent Inspections</h3></div>
             <div className="inspection-history-list">
               {loading ? <div className="inventory-table-state" role="status">Loading recent inspections...</div> : (dashboard.recent_inspections || []).length > 0 ? dashboard.recent_inspections.map((record) => (
-                <div className="inspection-history-row" key={record.inspection_id}>
+                <button type="button" className="inspection-history-row inspector-recent-link" key={record.inspection_id} disabled={!record.inspection_assignment_id || loading} onClick={() => loadDetail(record)}>
                   <strong>{record.asset_name || 'Unnamed Asset'}</strong>
                   <span>{record.property_number || '-'} &middot; {formatDate(record.inspection_date)}</span>
                   <small>{record.findings}</small>
-                </div>
+                  <small>Inspection #{record.inspection_id} · View report</small>
+                </button>
               )) : <div className="inventory-table-state">No inspection records yet.</div>}
             </div>
           </section>
@@ -599,19 +632,21 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
       {mode === 'history' && (
         <section className="panel inspection-panel">
           <div className="inspector-toolbar">
-            <label className="inspector-search">Search history<input type="search" placeholder="Asset, property number, or findings" value={search} onChange={e => setSearch(e.target.value)} /></label>
+            <label className="inspector-search">Search history<input type="search" placeholder="Asset, property number, reference, or findings" value={search} onChange={e => setSearch(e.target.value)} /></label>
+            <label>Inspection type<select value={typeFilter} onChange={e => setTypeFilter(e.target.value)}><option value="">All types</option>{[...new Set(history.map(inspectionType))].sort().map(type => <option key={type}>{type}</option>)}</select></label>
+            <label>Condition<select value={conditionFilter} onChange={e => setConditionFilter(e.target.value)}><option value="">All conditions</option>{[...new Set(history.map(record => record.observed_condition_label).filter(Boolean))].sort().map(condition => <option key={condition}>{condition}</option>)}</select></label>
             <label>From<input type="date" value={dateFrom} max={dateTo || undefined} onChange={e => setDateFrom(e.target.value)} /></label>
             <label>To<input type="date" value={dateTo} min={dateFrom || undefined} onChange={e => setDateTo(e.target.value)} /></label>
-            <button className="btn btn-gray" onClick={() => { setSearch(''); setDateFrom(''); setDateTo(''); }}>Clear filters</button>
+            <button className="btn btn-gray" onClick={() => { setSearch(''); setDateFrom(''); setDateTo(''); setTypeFilter(''); setConditionFilter(''); }}>Clear filters</button>
           </div>
           <div className="table-wrapper">
-            <PaginatedTable className="custom-table" loading={loading}>
-              <thead><tr><th>Asset</th><th>Property number</th><th>Condition</th><th>Inspected</th><th>Findings / remarks</th><th>Action</th></tr></thead>
-              <tbody>{loading ? <tr><td colSpan="6" className="inventory-table-state">Loading inspection history...</td></tr> : visibleHistory.length ? visibleHistory.map(record => (
+            <PaginatedTable className="custom-table" loading={loading} hidePaginationWhenEmpty>
+              <thead><tr><th>Asset / Property number</th><th>Inspection / Source</th><th>Condition</th><th>Inspected</th><th>Findings / remarks</th><th>Action</th></tr></thead>
+              <tbody>{loading ? <tr><td colSpan="6" className="inventory-table-state">Loading inspection history...</td></tr> : loadErrors.history ? <tr><td colSpan="6" className="inventory-table-state">Inspection history is unavailable. Use Retry above.</td></tr> : visibleHistory.length ? visibleHistory.map(record => (
                 <tr key={record.inspection_id}>
-                  <td><strong>{record.asset_name || 'Unnamed asset'}</strong></td><td>{record.property_number || '-'}</td>
+                  <td className="inspector-session-name"><strong>{record.asset_name || 'Unnamed asset'}</strong><small>{record.property_number || '-'}</small></td><td className="inspector-findings"><strong>#{record.inspection_id} · {inspectionType(record)}</strong><small>{record.reason_for_inspection || (record.inspection_assignment_id ? `Assignment #${record.inspection_assignment_id}` : 'Source not recorded')}</small></td>
                   <td>{record.observed_condition_label || '-'}</td><td>{formatDate(record.inspection_date)}</td>
-                  <td className="inspector-findings">{record.findings || '-'}{record.remarks && <small>{record.remarks}</small>}</td>
+                  <td className="inspector-findings"><span>Findings: {record.findings || '-'}</span>{record.remarks && <small>Remarks: {record.remarks}</small>}</td>
                   <td>{record.inspection_assignment_id ? <button className="btn-mini" onClick={() => loadDetail(record)}>View report</button> : 'No linked assignment'}</td>
                 </tr>
               )) : <tr><td colSpan="6" className="inventory-table-state">No inspection records match these filters.</td></tr>}</tbody>
@@ -624,7 +659,7 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
         <div className="modal-overlay" onClick={() => !saving && setAssetGroup(null)}>
           <div className="modal-card inspection-group-modal" role="dialog" aria-modal="true" aria-labelledby="inspection-group-title" onClick={event => event.stopPropagation()}>
             <div className="modal-header">
-              <div><h3 id="inspection-group-title">{assetGroup.grouped ? `Assets — PO ${assetGroup.first.po_number || '-'}` : 'Inspection Assets'}</h3><p>{[assetGroup.first.supplier_name, assetGroup.first.delivery_code].filter(Boolean).join(' · ')}</p></div>
+              <div><h3 id="inspection-group-title">{assetGroup.grouped ? `Assets â€” PO ${assetGroup.first.po_number || '-'}` : 'Inspection Assets'}</h3><p>{[assetGroup.first.supplier_name, assetGroup.first.delivery_code].filter(Boolean).join(' Â· ')}</p></div>
               <button type="button" className="close-btn" aria-label="Close assets" disabled={saving} onClick={() => setAssetGroup(null)}>&times;</button>
             </div>
             <div className="modal-body">
@@ -651,133 +686,15 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
       )}
 
       {detail && (
-        <div className="modal-overlay" onClick={() => !saving && setDetail(null)}>
-          <div className="modal-card modal-lg inspection-detail-modal" onClick={(e) => e.stopPropagation()}>
-            {(() => {
-              const returnInspection = isReturnInspection(detail.assignment);
-              const returnRequest = returnInspection ? latestReturnRequest(detail.maintenance_history || []) : null;
-              const returnOutcome = returnInspection ? returnOutcomeFromCondition(form.observed_condition_rate_id) : null;
-              const observedConditionLabel = returnInspection ? 'Return Condition' : 'Observed Condition';
-              const observedLocationLabel = returnInspection ? 'Returned Location' : 'Actual Location';
-              const recordedConditionLabel = returnInspection ? 'Previous Condition' : 'Recorded Condition';
-
-              return (
-            <>
-            <div className="modal-header">
-              <h3>{assignmentTitle({ ...detail.asset, ...detail.assignment }) || 'Asset Inspection'}</h3>
-              <button className="close-btn" onClick={() => setDetail(null)}>&times;</button>
-            </div>
-            <div className="modal-body inspection-detail-body">
-              {returnInspection && (
-                <div className="inspection-return-banner">
-                  <i className="fas fa-undo-alt"></i>
-                  <div>
-                    <strong>Returned Asset Inspection</strong>
-                    <span>Inspect the asset at its current location and record findings for the custodian's return decision. Accountability remains active until physical receipt.</span>
-                  </div>
-                </div>
-              )}
-
-              <div className="inspection-asset-grid">
-                {[
-                  ['Property Number', detail.asset?.property_number],
-                  ['Serial Number', detail.asset?.serial_number],
-                  ...(returnInspection ? [['Receiving Location', detail.assignment?.received_location], ['Receipt / Accessories', detail.assignment?.receipt_notes]] : []),
-                  ['Supplier', detail.assignment?.supplier_name || detail.asset?.supplier_name],
-                  ['PO Number', detail.assignment?.po_number || detail.asset?.po_number],
-                  ['Classification', detail.asset?.classification_name],
-                  ['Description', detail.asset?.description],
-                  ['Office / Department', detail.asset?.office_name || detail.asset?.department_name],
-                  ['Current Location', detail.asset?.current_location],
-                  ['Accountable Person', detail.asset?.accountable_person],
-                  [recordedConditionLabel, detail.asset?.condition_label],
-                  ['Amount', formatCurrencyPhp(detail.asset?.asset_value)],
-                ].map(([label, value]) => (
-                  <div key={label}><span>{label}</span><strong>{value || '-'}</strong></div>
-                ))}
-              </div>
-
-              {returnInspection && (
-                <section className="inspection-return-context">
-                  <div>
-                    <span>Return Reason</span>
-                    <strong>{returnRequest?.fault_type || returnRequest?.remarks || 'No return reason recorded.'}</strong>
-                  </div>
-                  <div>
-                    <span>Requested Date</span>
-                    <strong>{formatDate(returnRequest?.created_at || returnRequest?.maintenance_date)}</strong>
-                  </div>
-                  <div>
-                    <span>Custodian Notes</span>
-                    <strong>{returnRequest?.work_done || '-'}</strong>
-                  </div>
-                </section>
-              )}
-
-              {(detail.group_assets || []).length > 1 && (
-                <section className="inspection-result-review">
-                  <div className="panel-header-row">
-                    <h4>Delivery Assets</h4>
-                    <span className="asset-inspection-muted">{detail.group_assets.length} items in this inspection</span>
-                  </div>
-                  {(detail.group_assets || []).map((asset) => (
-                    <div className="inspection-result-card" key={asset.asset_id}>
-                      <div><span>Property Number</span><strong>{asset.property_number || `Asset #${asset.asset_id}`}</strong></div>
-                      <div><span>Article</span><strong>{asset.asset_name || '-'}</strong></div>
-                      <div><span>Serial Number</span><strong>{asset.serial_number || '-'}</strong></div>
-                      <div><span>Location</span><strong>{asset.current_location || '-'}</strong></div>
-                    </div>
-                  ))}
-                </section>
-              )}
-
-              {detail.assignment?.clarification_reason && (
-                <div className="inspection-clarification-note">
-                  <i className="fas fa-comment-dots"></i>
-                  <div>
-                    <strong>Clarification Requested</strong>
-                    <span>{detail.assignment.clarification_reason}</span>
-                  </div>
-                </div>
-              )}
-
-              {detail.asset?.registration_correction_note && (
-                <div className="inspection-clarification-note">
-                  <i className="fas fa-reply"></i>
-                  <div>
-                    <strong>Custodian Correction Note</strong>
-                    <span>{detail.asset.registration_correction_note}</span>
-                  </div>
-                </div>
-              )}
-
-              {(detail.current_inspections || []).length > 0 && (
-                <section className="inspection-result-review">
-                  <div className="panel-header-row">
-                    <h4>Submitted Result</h4>
-                    {canManage && detail.assignment?.status === 'Completed' && (
-                      <button type="button" className="btn-mini btn-mini-amber" onClick={() => requestClarification(detail.assignment)} disabled={saving}>Return for Clarification</button>
-                    )}
-                  </div>
-                  {(detail.current_inspections || []).map((row) => (
-                    <div className="inspection-result-card" key={row.inspection_id}>
-                      <div><span>Date</span><strong>{formatDate(row.inspection_date)}</strong></div>
-                      <div><span>Observed Condition</span><strong>{row.observed_condition_label || '-'}</strong></div>
-                      <div><span>Observed Location</span><strong>{row.observed_location || '-'}</strong></div>
-                      <div><span>Verified</span><strong>{[row.identity_verified ? 'Identity' : '', row.location_verified ? 'Location' : '', row.condition_verified ? 'Condition' : ''].filter(Boolean).join(', ') || '-'}</strong></div>
-                      <p><strong>Findings:</strong> {row.findings || '-'}</p>
-                      {row.remarks ? <p><strong>Remarks:</strong> {row.remarks}</p> : null}
-                    </div>
-                  ))}
-                </section>
-              )}
-
+        <InspectionDetailDialog detail={detail} busy={saving} canManage={canManage}
+          returnFocus={detailTrigger.current} onClose={() => { if (!saving) setDetail(null); }}
+          onClarify={() => requestClarification(detail.assignment)}>
               {!canManage && detail.assignment?.status !== 'Completed' && detail.assignment?.status !== 'Cancelled' && (
-                <form className="inspection-form" onSubmit={submitInspection}>
+                <form id="inspector-inspection-form" className="inspection-form" onSubmit={submitInspection}>
                   <div className="inspection-form-grid">
                     <label><span>Inspection Date</span><input type="date" value={form.inspection_date} onChange={(e) => setForm((prev) => ({ ...prev, inspection_date: e.target.value }))} required /></label>
-                    <label><span>{observedConditionLabel}</span><select value={form.observed_condition_rate_id} onChange={(e) => setForm((prev) => ({ ...prev, observed_condition_rate_id: e.target.value }))} required>
-                      <option value="">Select condition</option>
+                    <label><span>{observedConditionLabel}</span><select value={form.observed_condition_rate_id} onChange={(e) => setForm((prev) => ({ ...prev, observed_condition_rate_id: e.target.value, unserviceable_reason: Number(e.target.value) >= 5 ? prev.unserviceable_reason : '' }))} required>
+                      <option value="">Select assessed condition</option>
                       {conditions.map((condition) => <option key={condition.condition_rate_id} value={condition.condition_rate_id}>{condition.condition_label}</option>)}
                     </select></label>
                     {returnInspection && (
@@ -790,7 +707,10 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
                     <label className="wide"><span>{observedLocationLabel}</span><input value={form.observed_location} onChange={(e) => setForm((prev) => ({ ...prev, observed_location: e.target.value }))} /></label>
                     <label className="inspection-check"><input type="checkbox" checked={form.identity_verified} onChange={(e) => setForm((prev) => ({ ...prev, identity_verified: e.target.checked }))} /> {returnInspection ? 'Asset identity confirmed' : 'Identity verified'}</label>
                     <label className="inspection-check"><input type="checkbox" checked={form.location_verified} onChange={(e) => setForm((prev) => ({ ...prev, location_verified: e.target.checked }))} /> {returnInspection ? 'Current asset location verified' : 'Location verified'}</label>
+                    <p className="inspection-hint">Good / Fair conditions remain serviceable. Poor requests a repair assessment. Unserviceable goes to the custodian for a disposal decision; it does not complete disposal.</p>
                     <label className="inspection-check"><input type="checkbox" checked={form.condition_verified} onChange={(e) => setForm((prev) => ({ ...prev, condition_verified: e.target.checked }))} /> {returnInspection ? 'Return condition assessed' : 'Condition verified'}</label>
+                    <label><span>Appraised value (optional)</span><input type="number" min="0" step="0.01" value={form.appraised_value ?? ''} onChange={e => setForm(f => ({ ...f, appraised_value: e.target.value }))} /></label>
+                    {Number(form.observed_condition_rate_id) >= 5 && <label className="wide"><span>Reason for unserviceable condition *</span><textarea id="inspection-unserviceable-reason" rows="3" maxLength={2000} required value={form.unserviceable_reason} placeholder="Describe the defect and why the asset cannot be used, e.g. the paper-feed mechanism is broken and the printer failed its test print." onChange={e => { e.target.setCustomValidity(e.target.value.trim() ? '' : 'Explain why the asset is unserviceable.'); setForm(prev => ({ ...prev, unserviceable_reason: e.target.value })); }} /></label>}
                     <label className="wide"><span>{returnInspection ? 'Findings *' : 'Findings'}</span><textarea rows="4" value={form.findings} onChange={(e) => setForm((prev) => ({ ...prev, findings: e.target.value }))} required /></label>
                     <label className="wide">
                       <span>Remarks{String(detail.asset?.registration_status || '') === 'Pending Inspection' && !(form.identity_verified && form.location_verified && form.condition_verified) ? ' *' : ''}</span>
@@ -801,18 +721,10 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
                       />
                     </label>
                   </div>
-                  <div className="modal-footer full-width">
-                    <button type="button" className="btn btn-gray" onClick={() => setDetail(null)}>Cancel</button>
-                    <button type="submit" className="btn btn-green" disabled={saving}>{saving ? 'Submitting...' : 'Submit Inspection'}</button>
-                  </div>
+
                 </form>
               )}
-            </div>
-            </>
-              );
-            })()}
-          </div>
-        </div>
+        </InspectionDetailDialog>
       )}
     </div>
   );

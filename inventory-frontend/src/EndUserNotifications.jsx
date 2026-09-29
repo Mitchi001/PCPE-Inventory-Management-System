@@ -1,8 +1,12 @@
 import './EndUserNotifications.css';
 import { sortNotifications } from './notificationOrder';
+import { useState } from 'react';
+import { formatRequestDate } from './endUserRequestPresentation';
 
 const EndUserNotifications = ({ items = [], loading, seenIds = [], onMarkRead, onOpen, onRefresh }) => {
   const unread = items.filter(item => !seenIds.includes(item.id));
+  const [filter, setFilter] = useState('all');
+  const visible = filter === 'unread' ? unread : items;
   return (
     <div className="enduser-assets-page enduser-notifications-page">
       <div className="enduser-overview-heading">
@@ -17,9 +21,13 @@ const EndUserNotifications = ({ items = [], loading, seenIds = [], onMarkRead, o
           <button type="button" className="btn btn-primary" disabled={loading || !unread.length} onClick={() => onMarkRead(unread.map(item => item.id))}>Mark all as read</button>
           </div>
         </div>
-        {loading ? <div className="enduser-assets-empty">Loading notifications...</div> : items.length ? (
+        <div className="enduser-request-quick-filters" role="group" aria-label="Notification filters">
+          <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All ({items.length})</button>
+          <button type="button" aria-pressed={filter === 'unread'} onClick={() => setFilter('unread')}>Unread ({unread.length})</button>
+        </div>
+        {loading ? <div className="enduser-assets-empty">Loading notifications...</div> : visible.length ? (
           <div className="enduser-notifications-list">
-            {sortNotifications(items, seenIds).map(item => (
+            {sortNotifications(visible, seenIds).map(item => (
               <button type="button" key={item.id} className={`enduser-notifications-row${!seenIds.includes(item.id) ? ' unread' : ''}`} onClick={() => onOpen(item)}>
                   <span className="enduser-notifications-copy">
                     <span className="enduser-notifications-title">
@@ -27,15 +35,15 @@ const EndUserNotifications = ({ items = [], loading, seenIds = [], onMarkRead, o
                     {!seenIds.includes(item.id) && <span className="enduser-notification-tag">Unread</span>}
                     </span>
                     <span className="enduser-notifications-body">{item.body}</span>
-                    <small>{item.date ? new Date(item.date).toLocaleDateString() : ''}</small>
+                    <small>{formatRequestDate(item.date)}</small>
                   </span>
-                  <span className="btn btn-primary">
+                  <span className="enduser-notification-link">
                     {item.target?.type === 'endUserRequests' ? 'View Request' : 'View Assets'}
                   </span>
               </button>
             ))}
           </div>
-        ) : <div className="enduser-assets-empty">No notifications yet.</div>}
+        ) : <div className="enduser-assets-empty">{filter === 'unread' ? 'You have no unread notifications.' : 'No notifications yet.'}</div>}
       </div>
     </div>
   );

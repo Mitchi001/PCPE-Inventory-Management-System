@@ -137,69 +137,42 @@ class ApiService {
     _cookie = null;
   }
 
-  Future<Map<String, dynamic>> health() async {
+  void close() => _client.close();
+
+  Future<Map<String, dynamic>> health({
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
     final url = await _resolvedBaseUrl();
 
     final response = await _client.get(
       Uri.parse('$url/health'),
       headers: const {'Accept': 'application/json'},
-    ).timeout(const Duration(seconds: 30));
+    ).timeout(timeout);
 
-    if (response.statusCode >= 400) {
+    if (response.statusCode < 200 || response.statusCode >= 300) {
       throw ApiException(
         _errorMessage(response, 'Unable to connect to server'),
       );
     }
 
-    return jsonDecode(response.body);
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic> || decoded['ok'] != true) {
+      throw const ApiException('The server did not return a valid health response.');
+    }
+    return decoded;
   }
 
-  Future<Map<String, dynamic>> getCurrentSession() async {
+  Future<Map<String, dynamic>> getScannerInventory() async {
     await loadAuth();
     final url = await _resolvedBaseUrl();
 
     final response = await _client.get(
-      Uri.parse('$url/inventory-sessions?mode=current'),
+      Uri.parse('$url/inventory-sessions?mode=scanner'),
       headers: headers,
     ).timeout(const Duration(seconds: 30));
 
     if (response.statusCode >= 400) {
       throw ApiException(_errorMessage(response, 'Unable to load session'));
-    }
-
-    return jsonDecode(response.body);
-  }
-
-  Future<Map<String, dynamic>> getInventorySessions() async {
-    await loadAuth();
-    final url = await _resolvedBaseUrl();
-
-    final response = await _client.get(
-      Uri.parse('$url/inventory-sessions'),
-      headers: headers,
-    ).timeout(const Duration(seconds: 30));
-
-    if (response.statusCode >= 400) {
-      throw ApiException(_errorMessage(response, 'Unable to load sessions'));
-    }
-
-    return jsonDecode(response.body);
-  }
-
-  Future<Map<String, dynamic>> joinSession(int sessionId) async {
-    await loadAuth();
-    final url = await _resolvedBaseUrl();
-
-    final response = await _client.post(
-      Uri.parse('$url/inventory-sessions'),
-      headers: headers,
-      body: jsonEncode({'action': 'join', 'session_id': sessionId}),
-    ).timeout(const Duration(seconds: 30));
-
-    if (response.statusCode >= 400) {
-      throw ApiException(
-        jsonDecode(response.body)['message'] ?? 'Unable to join session',
-      );
     }
 
     return jsonDecode(response.body);
@@ -271,6 +244,7 @@ class ApiService {
     if (response.statusCode >= 400) {
       throw ApiException(
         jsonDecode(response.body)['message'] ?? 'Unable to preview asset',
+        statusCode: response.statusCode,
       );
     }
 
@@ -406,6 +380,19 @@ class ApiService {
     return jsonDecode(response.body);
   }
 
+  Future<Map<String, dynamic>> getInspectionHistory() async {
+    await loadAuth();
+    final url = await _resolvedBaseUrl();
+    final response = await _client.get(
+      Uri.parse('$url/inspections').replace(queryParameters: {'action': 'history'}),
+      headers: headers,
+    ).timeout(const Duration(seconds: 30));
+    if (response.statusCode >= 400) {
+      throw ApiException(_errorMessage(response, 'Unable to load inspection history'));
+    }
+    return jsonDecode(response.body);
+  }
+
   Future<Map<String, dynamic>> startInspection(int assignmentId) async {
     return _postInspectionAction({
       'action': 'start',
@@ -433,6 +420,7 @@ class ApiService {
     required bool locationVerified,
     required bool conditionVerified,
     required String findings,
+    String unserviceableReason = '',
     String remarks = '',
   }) async {
     return _postInspectionAction({
@@ -445,6 +433,7 @@ class ApiService {
       'location_verified': locationVerified,
       'condition_verified': conditionVerified,
       'findings': findings,
+      'unserviceable_reason': observedConditionRateId >= 5 ? unserviceableReason.trim() : null,
       'remarks': remarks,
     }, 'Unable to submit inspection');
   }
@@ -522,6 +511,7 @@ class ApiService {
   Future<Map<String, dynamic>> resolveMaintenanceLog({
     required int maintenanceLogId,
     required String workDone,
+    required int resultingConditionRateId,
     required String dateResolved,
     required double repairCost,
     String maintenanceStatus = 'resolved',
@@ -533,6 +523,7 @@ class ApiService {
       'maintenance_log_id': maintenanceLogId,
       'maintenance_status': maintenanceStatus,
       'work_done': workDone,
+      'resulting_condition_rate_id': resultingConditionRateId,
       'date_resolved': dateResolved,
       'repair_cost': repairCost,
       'follow_up_maintenance_date': followUpMaintenanceDate,

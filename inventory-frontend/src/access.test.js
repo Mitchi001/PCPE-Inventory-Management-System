@@ -2,6 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canAccessStaffPage, getStaffNavItems } from './access.js';
 
+test('technician navigation uses Work, Calendar and History with role restrictions', () => {
+  const items = getStaffNavItems('Technician').find(item => item.page === 'maintenance').children;
+  assert.deepEqual(items.map(item => item.label), ['Work', 'Calendar', 'History']);
+  assert.equal(canAccessStaffPage('Technician', 'maintenanceHistory'), true);
+  assert.equal(canAccessStaffPage('Technician', 'maintenanceHistory', ['maintenanceHistory']), false);
+  assert.equal(canAccessStaffPage('Inspector', 'maintenanceHistory'), false);
+  assert.equal(canAccessStaffPage('Technician', 'maintenanceWorkload'), false);
+  assert.equal(canAccessStaffPage('Head Technician - IT', 'maintenanceAssigned'), true);
+});
+
+test('clerk inventory navigation combines the workspace and sessions and preserves restrictions', () => {
+  const group = getStaffNavItems('Clerk Inventory').find(item => item.page === 'physicalCountGroup');
+  assert.equal(group.children.filter(item => ['inventorySessions', 'clerkInventorySessions'].includes(item.page)).length, 1);
+  assert.equal(group.children.find(item => item.page === 'inventorySessions').label, 'Physical Inventory');
+  for (const page of ['inventorySessions', 'clerkInventorySessions']) {
+    assert.equal(canAccessStaffPage('Clerk Inventory', page), true);
+    assert.equal(canAccessStaffPage('Inspector', page), false);
+    for (const disabled of ['inventorySessions', 'clerkInventorySessions']) {
+      assert.equal(canAccessStaffPage('Clerk Inventory', page, [disabled]), false);
+      assert.equal(getStaffNavItems('Clerk Inventory', [disabled]).find(item => item.page === 'physicalCountGroup').children.some(item => item.page === 'inventorySessions'), false);
+    }
+  }
+});
+
 test('clerk notifications remain accessible from the bell without a sidebar entry', () => {
   assert.equal(getStaffNavItems('Clerk Inventory').some(item => item.page === 'notifications'), false);
   assert.equal(canAccessStaffPage('Clerk Inventory', 'notifications'), true);

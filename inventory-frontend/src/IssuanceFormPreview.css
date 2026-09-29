@@ -24,10 +24,21 @@
 @media(max-width:700px) { .issuance-form-overlay { padding:0; } .issuance-form-content { padding:10px; } .issuance-form-paper { min-width:700px; } .issuance-form-dialog>header { padding:12px; flex-wrap:wrap; } }
 @media print {
   @page { size:A4 portrait; margin:10mm; }
+  /* The app's full-height, centered flex body otherwise centers the printed form. */
+  html:has(.issuance-form-overlay), body:has(.issuance-form-overlay) {
+    display:block !important;
+    height:auto !important;
+    min-height:0 !important;
+    min-width:0;
+    overflow:visible !important;
+    margin:0;
+    padding:0;
+    background:white;
+  }
   body:has(.issuance-form-overlay)>:not(.issuance-form-overlay) { display:none !important; }
   .issuance-form-overlay,.issuance-form-dialog,.issuance-form-content { display:block; position:static; padding:0; margin:0; overflow:visible; width:100%; height:auto; background:white; }
   .issuance-form-dialog>header,.issuance-form-help { display:none !important; }
-  .issuance-form-paper { width:100%; max-width:none; min-height:0; margin:0; padding:0; break-after:page; }
+  .issuance-form-paper { width:100%; min-width:0; max-width:none; min-height:0; margin:0; padding:0; break-after:page; }
   .issuance-form-paper:last-child { break-after:auto; }
   .issuance-form-paper tr,.issuance-form-signers { break-inside:avoid; }
 }

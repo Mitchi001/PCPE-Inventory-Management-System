@@ -1,0 +1,21 @@
+flowchart TD
+    A[Rule-based lifecycle assessment] --> B{Current risk}
+    B -->|Warning| C[Service-Life Review]
+    B -->|Critical or Overdue| D[Replacement Review]
+    B -->|Normal with previous review| E[Follow-ups]
+    C --> F[Custodian records findings, remarks, outcome and next review date]
+    D --> F
+    E --> F
+    F --> G{Review outcome}
+    G -->|Continue monitoring| H[Schedule next review]
+    G -->|Refer for inspection| I[Create or link an active inspection]
+    G -->|Recommend replacement assessment| J[Record recommendation for authorized assessment]
+    I --> K[Inspector submits findings in existing inspection workflow]
+    K --> L[Custodian views completed inspection and records follow-up]
+    H --> M[Preserve review history and audit records]
+    J --> M
+    L --> M
+    M --> N[Latest next-review date becomes due]
+    N --> O[Follow-up queue and responsible Custodian notification]
+    O --> F
+    F -.-> P[Review alone does not change useful life, risk, asset status or authorize procurement/disposal]

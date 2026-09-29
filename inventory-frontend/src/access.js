@@ -1,6 +1,6 @@
 export const STAFF_NAV_ITEMS = {
   Admin: [
-    { page: 'users', label: 'Users Management', icon: 'fas fa-users-cog' },
+    { page: 'users', label: 'User Management', icon: 'fas fa-users-cog' },
     { page: 'datamanagement', label: 'Reference Data', icon: 'fas fa-database' },
     { page: 'settings', label: 'System Settings', icon: 'fas fa-cog' },
     { page: 'auditlogs', label: 'Audit Trail', icon: 'fas fa-history' },
@@ -19,11 +19,10 @@ export const STAFF_NAV_ITEMS = {
     { page: 'dashboard', label: 'Dashboard', icon: 'fas fa-th-large' },
     {
       page: 'physicalCountGroup',
-      label: 'Physical Inventory',
+      label: 'Inventory',
       icon: 'fas fa-qrcode',
       children: [
-        { page: 'inventorySessions', label: 'Inventory Sessions', icon: 'fas fa-clipboard-check' },
-        { page: 'clerkInventorySessions', label: 'Start Inventory', icon: 'fas fa-play-circle' },
+        { page: 'inventorySessions', label: 'Physical Inventory', icon: 'fas fa-clipboard-check' },
         { page: 'scannedAssets', label: 'Scanned Assets', icon: 'fas fa-list-check' },
         { page: 'discrepancyPreview', label: 'Discrepancy Preview', icon: 'fas fa-search' }
       ]
@@ -37,10 +36,9 @@ export const STAFF_NAV_ITEMS = {
       label: 'Maintenance',
       icon: 'fas fa-tools',
       children: [
-        { page: 'maintenanceWork', label: "Today's Work", icon: 'fas fa-list-check' },
-        { page: 'maintenanceRequests', label: 'Requests', icon: 'fas fa-clipboard-list' },
+        { page: 'maintenanceWork', label: 'Work', icon: 'fas fa-list-check' },
         { page: 'maintenanceCalendar', label: 'Calendar', icon: 'far fa-calendar-alt' },
-        { page: 'maintenanceAssigned', label: 'Assigned Work', icon: 'fas fa-calendar-check' }
+        { page: 'maintenanceHistory', label: 'History', icon: 'fas fa-history' }
       ]
     },
   ],
@@ -110,7 +108,7 @@ const itemContainsPage = (item, page) => {
 };
 
 const normalizeDisabledPages = (disabledPages = []) => new Set(
-  Array.isArray(disabledPages) ? disabledPages.flatMap(page => ['physicalCountReview', 'conditionVerification'].includes(String(page)) ? [String(page), 'discrepancyValidation'] : [String(page)]) : []
+  Array.isArray(disabledPages) ? disabledPages.flatMap(page => ['physicalCountReview', 'conditionVerification'].includes(String(page)) ? [String(page), 'discrepancyValidation'] : ['inventorySessions', 'clerkInventorySessions'].includes(String(page)) ? ['inventorySessions', 'clerkInventorySessions'] : [String(page)]) : []
 );
 
 const filterDisabledItems = (items, disabledSet) => items
@@ -137,6 +135,7 @@ export const canManageSystemSettings = (role) => MANAGER_ROLES.has(role);
 export const canViewAuditLogs = (role) => AUDIT_LOG_ROLES.has(role);
 
 export const canAccessStaffPage = (role, page, disabledPages = []) => {
+  if (page === 'clerkInventorySessions') page = 'inventorySessions';
   if (['physicalCountReview', 'conditionVerification'].includes(page)) page = 'discrepancyValidation';
   if (normalizeDisabledPages(disabledPages).has(page)) {
     return false;

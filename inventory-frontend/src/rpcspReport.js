@@ -18,13 +18,14 @@ export const RPCSP_STYLES = `
   @media print { @page { size: legal landscape; margin: 10mm; } body { margin: 0; } .rpcsp-sheet { padding: 0; font-size: 9px; } .rpcsp-sheet thead { display: table-header-group; } .rpcsp-sheet tr { break-inside: avoid; } }
 `;
 
-export function buildRpcspHtml({ rows, fields, year, title, fundCluster }) {
+export function buildRpcspHtml({ rows, fields, year, title, fundCluster, draft = false }) {
   const body = rows.map(row => `<tr>${[
     row.article_name || '-', row.description || '-', row.property_number || '-', row.unit_of_measure || 'unit',
-    money(row.unit_value), row.quantity_property_card ?? 1, row.quantity_physical_count ?? 0,
+    money(row.unit_value), row.quantity_property_card ?? 1, row.quantity_physical_count ?? 'Pending',
     row.shortage_quantity ?? '', row.shortage_value == null ? '' : money(row.shortage_value), row.remarks || '-',
   ].map((value, index) => `<td${index >= 4 && index <= 8 ? ' class="numeric"' : ''}>${escape(value)}</td>`).join('')}</tr>`).join('');
   return `<div class="rpcsp-sheet">
+    ${draft ? '<div class="rpcsp-heading"><strong>DRAFT PREVIEW</strong></div>' : ''}
     <div class="rpcsp-annex">Annex A.8</div><h3>${RPCSP_TITLE}</h3>
     <div class="rpcsp-heading"><strong>${escape(title || 'SEMI-EXPENDABLE PROPERTY')}</strong><br />(Type of Semi-Expendable Property)<br />As at December 31, ${escape(year)}</div>
     <p>Fund Cluster: ${escape(fundCluster || 'All Funds')}</p><p>${escape(rpcspAccountability(fields))}</p>

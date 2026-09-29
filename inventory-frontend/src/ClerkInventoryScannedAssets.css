@@ -1,3 +1,35 @@
+.clerk-scanned-assets-page .inventory-context-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin: 12px 0;
+  font-size: 14px;
+}
+
+.clerk-scanned-assets-page .inventory-context-label { font-weight: 600; }
+
+.clerk-scanned-assets-page .inventory-context-filters label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.clerk-scanned-assets-page .inventory-context-filters select {
+  min-width: 0;
+  height: 36px;
+}
+
+.clerk-scanned-assets-page .inventory-year-filter select { width: 180px; }
+.clerk-scanned-assets-page .inventory-helper-session-filter select { width: min(420px, 100%); }
+
+@media (max-width: 600px) {
+  .clerk-scanned-assets-page .inventory-context-label { flex-basis: 100%; }
+  .clerk-scanned-assets-page .inventory-context-filters label { flex: 1 1 100%; }
+  .clerk-scanned-assets-page .inventory-context-filters select { flex: 1; width: 0; }
+}
+
 .clerk-scanned-assets-page .inventory-scan-section-tabs {
   position: relative;
   display: flex;

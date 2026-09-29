@@ -1,4 +1,5 @@
 import SessionScansTable from './SessionScansTable';
+import InventoryAssetFindings from './InventoryAssetFindings';
 import './ClerkInventoryScannedAssets.css';
 import PaginatedTable from './PaginatedTable';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -22,32 +23,32 @@ import { LARAVEL_API_URLS } from './api';
 
 const viewableSessionStatusIds = new Set([13, 16]);
 
-const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, initialView = '', initialViewKey = 0 }) => {
+const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, initialView = '', initialYear = '', initialViewKey = 0 }) => {
   const [search, setSearch] = useState('');
   const [conditionFilter, setConditionFilter] = useState('all');
   const [ownershipFilter, setOwnershipFilter] = useState('team');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [locationFilter, setLocationFilter] = useState('all');
-  const [workView, setWorkView] = useState('scanLog');
+  const [selectedYear, setSelectedYear] = useState('');
+  const [selectedHelperSessionId, setSelectedHelperSessionId] = useState('');
   const [scanTab, setScanTab] = useState('all');
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [targetAssets, setTargetAssets] = useState([]);
   const [targetSummary, setTargetSummary] = useState({ total: 0, scanned: 0, missing: 0 });
-  const [targetLoading, setTargetLoading] = useState(false);
-  const [targetError, setTargetError] = useState('');
   const [targetRefreshKey, setTargetRefreshKey] = useState(0);
   const scanVersionRef = useRef('');
   const tableWrapperRef = useRef(null);
-  const { currentSession, joinedSession, sessions, inventoryYear } = useInventorySessionsData(userInfo, { enabled: isActive });
-  const currentStatusId = Number(currentSession?.status_id || 0);
-  const joinedStatusId = Number(joinedSession?.status_id || 0);
-  const activeSession = viewableSessionStatusIds.has(currentStatusId)
-    ? currentSession
-    : viewableSessionStatusIds.has(joinedStatusId)
-      ? joinedSession
-      : joinedSession;
+  const { currentSession, joinedSession, sessions, inventoryYear, refresh: refreshSessions } = useInventorySessionsData(userInfo, { enabled: isActive });
+  const mainSessions = sessions.filter(session => session.scope_type === 'all' && !session.parent_inventory_session_id);
+  const defaultSession = [currentSession, joinedSession].find(session => session?.scope_type === 'all' && viewableSessionStatusIds.has(Number(session.status_id)))
+    || mainSessions.find(session => Number(session.inventory_year) === Number(inventoryYear)) || mainSessions[0];
+  const inventoryYears = [...new Set(mainSessions.map(session => Number(session.inventory_year)).filter(Boolean))].sort((left, right) => right - left);
+  const activeSession = mainSessions.find(session => String(session.inventory_year) === selectedYear) || defaultSession;
   const activeSessionId = Number(activeSession?.inventory_count_session_id || 0);
+  const helperSessions = sessions.filter(session => ['office', 'department'].includes(session.scope_type)
+    && Number(session.inventory_year) === Number(activeSession?.inventory_year)
+    && (!session.parent_inventory_session_id || Number(session.parent_inventory_session_id) === activeSessionId));
+  const activeHelperSession = helperSessions.find(session => String(session.inventory_count_session_id) === selectedHelperSessionId) || helperSessions[0];
+  const activeHelperSessionId = String(activeHelperSession?.inventory_count_session_id || '');
   const { records, loading, error, refresh } = useInventoryCountRecords({
     sessionId: activeSessionId,
     view: 'scans',
@@ -57,20 +58,9 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
 
   useEffect(() => {
     if (!initialViewKey) return;
-    if (initialView === 'toScan' || initialView === 'missing') {
-      setScanTab('all');
-      setWorkView('toScan');
-      setStatusFilter('all');
-      setConditionFilter(initialView === 'missing' ? 'mismatch' : 'all');
-      setLocationFilter('all');
-      if (initialView === 'missing') setSearch('');
-      return;
-    }
-    if (initialView === 'scanLog') {
-      setScanTab('all');
-      setWorkView('scanLog');
-    }
-  }, [initialView, initialViewKey]);
+    if (initialYear) setSelectedYear(String(initialYear));
+    setScanTab(initialView === 'scanLog' ? 'scanLog' : 'all');
+  }, [initialView, initialYear, initialViewKey]);
 
   const captureScrollPosition = useCallback(() => ({
     pageX: window.scrollX,
@@ -94,57 +84,6 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
       setLastUpdatedAt(new Date());
     }
   }, [activeSessionId, error, loading, records]);
-
-  useEffect(() => {
-    if (!activeSessionId || !isActive) {
-      setTargetAssets([]);
-      setTargetSummary({ total: 0, scanned: 0, missing: 0 });
-      setTargetError('');
-      setTargetLoading(false);
-      return undefined;
-    }
-
-    let isMounted = true;
-
-    const loadTargetAssets = async () => {
-      const scrollPosition = captureScrollPosition();
-      setTargetLoading(true);
-      try {
-        const response = await axios.get(LARAVEL_API_URLS.inventorySessions, {
-          withCredentials: true,
-          params: {
-            mode: 'target-assets',
-            session_id: activeSessionId
-          }
-        });
-
-        if (!isMounted) return;
-        setTargetAssets(Array.isArray(response.data?.assets) ? response.data.assets : []);
-        setTargetSummary({
-          total: Number(response.data?.summary?.total || 0),
-          scanned: Number(response.data?.summary?.scanned || 0),
-          missing: Number(response.data?.summary?.missing || 0)
-        });
-        setTargetError('');
-      } catch (fetchError) {
-        if (!isMounted) return;
-        setTargetAssets([]);
-        setTargetSummary({ total: 0, scanned: 0, missing: 0 });
-        setTargetError(fetchError?.response?.data?.message || 'Unable to load scoped assets.');
-      } finally {
-        if (isMounted) {
-          setTargetLoading(false);
-          restoreScrollPosition(scrollPosition);
-        }
-      }
-    };
-
-    loadTargetAssets();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [activeSessionId, captureScrollPosition, isActive, restoreScrollPosition, targetRefreshKey]);
 
   useEffect(() => {
     if (!activeSessionId || !isActive) {
@@ -289,37 +228,6 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
     });
   }, [conditionFilter, ownershipRecords, search, statusFilter]);
 
-  const targetLocationOptions = useMemo(() => [...new Set(targetAssets
-    .map(asset => String(asset.expected_location_name || '').trim())
-    .filter(location => location && location !== '-'))].sort((a, b) => a.localeCompare(b)), [targetAssets]);
-  const targetLocationFilter = targetLocationOptions.includes(locationFilter) ? locationFilter : 'all';
-
-  const filteredTargetAssets = useMemo(() => {
-    const query = String(search).trim().toLowerCase();
-
-    return targetAssets.filter((asset) => {
-      const matchesSearch = !query || [
-        asset.asset_name,
-        asset.property_number,
-        asset.qr_code_string,
-        asset.expected_location_name,
-        asset.office_name,
-        asset.department_name,
-        asset.condition_label
-      ].some((value) => String(value || '').toLowerCase().includes(query));
-
-      const scanCount = Number(asset.scan_count || 0);
-      const matchesStatus = conditionFilter === 'mismatch'
-        ? scanCount === 0
-        : statusFilter === 'matched'
-          ? scanCount > 0
-          : true;
-      const matchesLocation = targetLocationFilter === 'all'
-        || String(asset.expected_location_name || '').trim() === targetLocationFilter;
-      return matchesSearch && matchesStatus && matchesLocation;
-    });
-  }, [conditionFilter, search, statusFilter, targetAssets, targetLocationFilter]);
-
   const reviewCount = scanSummary.needsReview;
 
   const handleRefresh = async () => {
@@ -343,35 +251,22 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
     return 'inventory-scan-row is-matched';
   };
 
-  const setQuickStatus = (nextStatus) => {
-    setStatusFilter(nextStatus);
-    if (nextStatus === 'all' || nextStatus === 'matched') {
-      setConditionFilter('all');
-    }
-  };
-
-  const setTargetMissingFilter = () => {
-    setWorkView('toScan');
-    setStatusFilter('all');
-    setConditionFilter('mismatch');
-  };
-
   return (
     <div className="app-container inventory-role-page clerk-scanned-assets-page">
       <InventoryPageHeader
         icon="fas fa-list-check"
         title="Scanned Assets"
         subtitle={activeSession
-          ? `Showing scan records for ${activeSession.session_name}.`
+          ? `Assets, scans, and committee findings for ${activeSession.session_name}.`
           : 'Review the live list of scanned records, search by property number, and isolate condition-related findings.'}
       />
 
       <div className="inventory-scan-summary-grid">
         {[
-          { key: 'scope', label: 'Scope Assets', value: targetSummary.total, icon: 'fas fa-boxes-stacked', tone: 'blue' },
+          { key: 'scope', label: 'Inventory Assets', value: targetSummary.total, icon: 'fas fa-boxes-stacked', tone: 'blue' },
           { key: 'total', label: 'Total Scans', value: scanSummary.total, icon: 'fas fa-qrcode', tone: 'blue' },
-          { key: 'matched', label: 'Scanned Assets', value: targetSummary.scanned || scanSummary.matched, icon: 'fas fa-check-circle', tone: 'green' },
-          { key: 'missing', label: 'Still Missing', value: targetSummary.missing, icon: 'fas fa-magnifying-glass', tone: 'red' },
+          { key: 'matched', label: 'Scanned Assets', value: targetSummary.scanned, icon: 'fas fa-check-circle', tone: 'green' },
+          { key: 'missing', label: 'Not Yet Scanned', value: targetSummary.missing, icon: 'fas fa-magnifying-glass', tone: 'yellow' },
           { key: 'review', label: 'Needs Review', value: reviewCount, icon: 'fas fa-triangle-exclamation', tone: 'red' },
           { key: 'condition', label: 'Condition Issues', value: scanSummary.condition, icon: 'fas fa-clipboard-check', tone: 'yellow' }
         ].map((item) => (
@@ -388,7 +283,8 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
       <div className="inventory-scan-section-tabs">
           <div className="inventory-review-tabs" role="tablist" aria-label="Scan tables">
             {[
-              ['all', 'All Scans'],
+              ['all', 'Assets & Findings'],
+              ['scanLog', 'Scan Log'],
               ['sessionScans', 'Session Scans']
             ].map(([view, label], index, tabs) => (
               <button type="button" role="tab" id={`scans-tab-${view}`} key={view}
@@ -415,20 +311,34 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
             <span className="session-scans-info-tooltip" id="session-scans-info-text" role="tooltip">
               {scanTab === 'sessionScans'
                 ? 'Scans within the selected session’s office or department, including scans by other team members.'
-                : 'Review scan records for the main inventory in Scan Log, or use To Scan to check which assets have been scanned and which are still missing.'}
+                : 'Assets & Findings includes every eligible asset. Scan status and committee findings are recorded separately; use Scan Log for individual scans.'}
             </span>
           </span>
       </div>
 
+      <div className="inventory-context-filters" role="group" aria-label="Inventory filters">
+        <span className="inventory-context-label">Inventory</span>
+        <label className="inventory-year-filter">Year
+          <select className="filter-select" value={activeSession?.inventory_year || ''} disabled={!inventoryYears.length}
+            onChange={event => { setSelectedYear(event.target.value); setSelectedHelperSessionId(''); }}>
+            {!inventoryYears.length && <option value="">No inventories available</option>}
+            {inventoryYears.map(year => <option key={year} value={year}>{year}</option>)}
+          </select>
+        </label>
+        {scanTab === 'sessionScans' && <label className="inventory-helper-session-filter">Session
+          <select className="filter-select" value={activeHelperSessionId} disabled={!helperSessions.length}
+            onChange={event => setSelectedHelperSessionId(event.target.value)}>
+            {!helperSessions.length && <option value="">No sessions for this year</option>}
+            {helperSessions.map(session => <option key={session.inventory_count_session_id} value={session.inventory_count_session_id}>{session.session_name} ({session.status_label})</option>)}
+          </select>
+        </label>}
+      </div>
       <div role="tabpanel" id="scans-panel-all" aria-labelledby="scans-tab-all" hidden={scanTab !== 'all'} tabIndex={0}>
+        <InventoryAssetFindings key={activeSessionId} sessionId={activeSessionId} isActive={isActive} visible={isActive && scanTab === 'all'} refreshKey={targetRefreshKey} initialView={initialView} initialViewKey={initialViewKey} onSummary={setTargetSummary} onChanged={refreshSessions} />
+      </div>
+      <div role="tabpanel" id="scans-panel-scanLog" aria-labelledby="scans-tab-scanLog" hidden={scanTab !== 'scanLog'} tabIndex={0}>
       <div className="panel inventory-scan-toolbar">
       <div className="inventory-review-strip">
-        <div className="inventory-review-tab-stack">
-          <div className="inventory-review-tabs" role="group" aria-label="All scans view">
-            <button type="button" aria-pressed={workView === 'scanLog'} className={workView === 'scanLog' ? 'active' : ''} onClick={() => setWorkView('scanLog')}>Scan Log</button>
-            <button type="button" aria-pressed={workView === 'toScan'} className={workView === 'toScan' ? 'active' : ''} onClick={() => setWorkView('toScan')}>To Scan</button>
-          </div>
-        </div>
         <div className="inventory-refresh-status">
           <button
             type="button"
@@ -454,7 +364,6 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
           />
         </div>
 
-        {workView === 'scanLog' ? (
           <>
             <select className="filter-select inventory-filter" value={ownershipFilter} onChange={(event) => setOwnershipFilter(event.target.value)}>
               <option value="team">Team Scans</option>
@@ -481,36 +390,11 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
             </select>
 
           </>
-        ) : (
-          <>
-            <select
-              className="filter-select inventory-filter"
-              value={conditionFilter === 'mismatch' ? 'missing' : statusFilter}
-              onChange={(event) => {
-                if (event.target.value === 'missing') {
-                  setTargetMissingFilter();
-                } else {
-                  setQuickStatus(event.target.value);
-                }
-              }}
-            >
-              <option value="all">All Scoped Assets</option>
-              <option value="matched">Scanned</option>
-              <option value="missing">Missing</option>
-            </select>
-            <select className="filter-select inventory-filter" aria-label="Filter assets by location"
-              value={targetLocationFilter} onChange={event => setLocationFilter(event.target.value)}
-              disabled={targetLocationOptions.length === 0}>
-              <option value="all">All Locations</option>
-              {targetLocationOptions.map(location => <option key={location} value={location}>{location}</option>)}
-            </select>
-          </>
-        )}
       </div>
 
       </div>
 
-      {workView === 'scanLog' && scannerContributors.length > 0 ? (
+      {scannerContributors.length > 0 ? (
         <div className="inventory-scanner-contributors" aria-label="Scanner contributions">
           {scannerContributors.slice(0, 6).map((scanner) => (
             <span key={scanner.name}>
@@ -523,7 +407,6 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
 
       <div className="panel inventory-panel-table">
         <div className="table-wrapper" ref={tableWrapperRef}>
-          {workView === 'scanLog' ? (
             <PaginatedTable className="custom-table inventory-scanned-assets-table">
               <thead>
                 <tr>
@@ -555,7 +438,7 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
                         title="Start inventory first"
                         description="Scanned asset records will appear after an inventory session is started."
                         onIconClick={() => onNavigate?.('clerkInventorySessions')}
-                        iconLabel="Go to Start Inventory"
+                        iconLabel="Go to Physical Inventory"
                       />
                     </td>
                   </tr>
@@ -597,89 +480,15 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
                 )}
               </tbody>
             </PaginatedTable>
-          ) : (
-            <PaginatedTable className="custom-table inventory-scanned-assets-table">
-              <thead>
-                <tr>
-                  <th>Asset Name</th>
-                  <th>Property Number</th>
-                  <th>Expected Location</th>
-                  <th>Office</th>
-                  <th>Recorded Condition</th>
-                  <th>Last Scanned</th>
-                  <th>Scan Count</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {targetLoading ? (
-                  <tr>
-                    <td colSpan="8" className="inventory-table-state">Loading scoped assets...</td>
-                  </tr>
-                ) : targetError ? (
-                  <tr>
-                    <td colSpan="8" className="inventory-table-state">{targetError}</td>
-                  </tr>
-                ) : !activeSessionId ? (
-                  <tr>
-                    <td colSpan="8">
-                      <InventoryEmptyState
-                        icon="fas fa-boxes-stacked"
-                        title="Start inventory first"
-                        description="The scoped asset checklist will appear after an inventory session is selected."
-                        onIconClick={() => onNavigate?.('clerkInventorySessions')}
-                        iconLabel="Go to Start Inventory"
-                      />
-                    </td>
-                  </tr>
-                ) : filteredTargetAssets.length > 0 ? (
-                  filteredTargetAssets.map((asset) => {
-                    const scanCount = Number(asset.scan_count || 0);
-                    return (
-                      <tr className={`inventory-target-row ${scanCount > 0 ? 'is-scanned' : 'is-missing'}`} key={asset.asset_id}>
-                        <td>{asset.asset_name || '-'}</td>
-                        <td>{asset.property_number || asset.qr_code_string || '-'}</td>
-                        <td>{asset.expected_location_name || '-'}</td>
-                        <td>{asset.office_name || '-'}</td>
-                        <td>{asset.condition_label || '-'}</td>
-                        <td>{formatDateTime(asset.last_scanned_at)}</td>
-                        <td>
-                          {scanCount > 1 ? (
-                            <span className="inventory-duplicate-count">
-                              <i className="fas fa-copy"></i>
-                              Scanned {scanCount} times
-                            </span>
-                          ) : (
-                            scanCount
-                          )}
-                        </td>
-                        <td>
-                          <InventoryStatusBadge
-                            label={scanCount > 0 ? 'Scanned' : 'Missing'}
-                            tone={scanCount > 0 ? 'green' : 'red'}
-                          />
-                        </td>
-                      </tr>
-                    );
-                  })
-                ) : (
-                  <tr>
-                    <td colSpan="8" className="inventory-table-state">
-                      No scoped assets match the current filters.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </PaginatedTable>
-          )}
         </div>
       </div>
 
       </div>
 
       <div role="tabpanel" id="scans-panel-sessionScans" aria-labelledby="scans-tab-sessionScans" hidden={scanTab !== 'sessionScans'} tabIndex={0}>
-        <SessionScansTable sessions={sessions} inventoryYear={activeSession?.inventory_year || inventoryYear} isActive={isActive && scanTab === 'sessionScans'} refreshKey={targetRefreshKey} />
+        <SessionScansTable key={`${activeSessionId}-${activeHelperSessionId}`} inventory={activeSession} selectedSession={activeHelperSession} isActive={isActive && scanTab === 'sessionScans'} refreshKey={targetRefreshKey} />
       </div>
+
 
     </div>
   );
