@@ -1,4 +1,5 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import PageTitleCard from './PageTitleCard';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS } from './api';
 import { maintenanceDate, maintenanceOverdueDays, technicianDashboardData } from './maintenancePresentation';
@@ -67,6 +68,7 @@ export default function TechnicianDashboard({ onNavigate, userInfo = {} }) {
   ];
 
   return <div className="app-container technician-page technician-overview">
+    <PageTitleCard><div><h2>Dashboard</h2><p>Your maintenance work and priorities</p></div></PageTitleCard>
     <section className="tech-hero">
       <div><span>{isHead ? 'Maintenance overview' : 'Technician workspace'}</span><h1>Hello, {name}</h1><p>Review priorities and open a job to continue your maintenance work.</p></div>
       <div className="tech-hero-actions">

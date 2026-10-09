@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import axios from 'axios';
 import './InventoryReviewCompact.css';
 import PaginatedTable from './PaginatedTable';
+import InventoryRescanReviewQueue from './InventoryRescanReviewQueue';
 
 import { formatInspectorDateTime, selectReviewSession, useInspectorSession } from './inspectorUi';
 import { buildInventoryReviewRows } from './inventoryReviewRows';
@@ -47,7 +48,8 @@ const InventoryReviewQueue = ({ isActive, sessionData, selectedYear, setSelected
     if (!selected || saving || !remarks.trim()) return;
     if (!rows.find(row => row.key === selected.key)?.review.needsReview) {
       setSelected(null);
-      showToast('This finding has already been reviewed. Refresh to see the saved decision.', 'error');
+      showToast('This finding has already been reviewed. Updating the saved decision.', 'error');
+      await refresh();
       return;
     }
     setSaving(true);
@@ -68,8 +70,9 @@ const InventoryReviewQueue = ({ isActive, sessionData, selectedYear, setSelected
   };
   return <div className="app-container inventory-role-page">
     <InventoryToast toast={toast} />
-    <InventoryPageHeader icon="fas fa-clipboard-check" title="Inventory Review" subtitle="Review inventory findings and view completed decisions." actions={<button className="btn btn-gray" disabled={loading || saving} onClick={() => { refreshSessions(); refresh(); }}><i className="fas fa-sync-alt" aria-hidden="true" /> Refresh</button>} />
+    <InventoryPageHeader icon="fas fa-clipboard-check" title="Inventory Review" subtitle="Review inventory findings and view completed decisions." />
     <section className="panel inventory-review-compact">
+    <InventoryRescanReviewQueue isActive={isActive} onChanged={() => { refresh(); refreshSessions(); }} />
     <div className="inventory-toolbar-panel">
       {periods.length > 1 ? <label>Inventory period<select value={year} disabled={loading || saving} onChange={event => { setSelectedYear(Number(event.target.value)); setStatusFilter('active'); selectReviewSession(0, 'active'); }}>
         {periods.map(period => <option key={period} value={period}>{period === currentYear ? `Current inventory — ${period}` : `Previous inventory — ${period}`}</option>)}

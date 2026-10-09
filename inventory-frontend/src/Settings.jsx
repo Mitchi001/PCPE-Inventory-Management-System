@@ -1,3 +1,4 @@
+import PageTitleCard from './PageTitleCard';
 import AdminSystemSettings from './AdminSystemSettings';
 import './AdminWorkspace.css';
 import { useEffect, useMemo, useState } from 'react';
@@ -232,11 +233,11 @@ const Settings = ({ onProfileUpdate, userInfo }) => {
 
   return (
     <div className="app-container settings-layout-container">
-      <div className="page-header-row" style={{ marginBottom: '10px' }}>
+      <PageTitleCard className="page-header-row" style={{ marginBottom: '10px' }}>
         <h2 className="page-title">
           <i className="fas fa-cogs"></i> {isAdmin ? 'System Settings' : 'Settings'}
         </h2>
-      </div>
+      </PageTitleCard>
 
       <div className="settings-wrapper">
         <div className="settings-tabs" role="tablist" aria-label="Settings Sections">
@@ -262,10 +263,10 @@ const Settings = ({ onProfileUpdate, userInfo }) => {
           )}
 
           {isAdmin && activeTab === 'system' && (
-            <div className="settings-panel fade-in">
+            <div className="settings-panel fade-in admin-system-panel">
               <div className="panel-header">
-                <h3>Purpose of System Settings</h3>
-                <p>Manage supported system settings. Unavailable controls are clearly marked and cannot be changed.</p>
+                <h3>System configuration</h3>
+                <p>Manage monitoring rules and system preferences.</p>
               </div>
 
               <AdminSystemSettings settings={systemSettings} setSettings={setSystemSettings} dirty={dirty} loading={loading} onSave={handleSystemSettingsSave} onDiscard={() => setSystemSettings(JSON.parse(savedSettings))} />

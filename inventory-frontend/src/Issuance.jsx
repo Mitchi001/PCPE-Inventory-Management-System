@@ -1,3 +1,5 @@
+import PageTitleCard from './PageTitleCard';
+import './Issuance.css';
 import IssuanceHistory from './IssuanceHistory';
 import IssuanceAssetDetails from './IssuanceAssetDetails';
 import PaginatedTable from './PaginatedTable';
@@ -352,17 +354,17 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
       {showHistory && <IssuanceHistory onClose={() => setShowHistory(false)} />}
       {detailsAsset && <IssuanceAssetDetails key={detailsAsset.asset_id} assetId={detailsAsset.asset_id} onClose={() => setDetailsAsset(null)} />}
       {/* 1. HEADER */}
-      <div className="page-header-row" style={{marginBottom: '10px'}}>
+      <PageTitleCard className="page-header-row" style={{marginBottom: '10px'}}>
         <div>
           <h2 className="page-title"><i className="fas fa-exchange-alt"></i> Issuance</h2>
           <p className="report-subtitle">Issue, return, and transfer assets with accountability tracking.</p>
         </div>
-      </div>
+      </PageTitleCard>
 
       {overdueOnly && activeTab === 'issued' && <p role="status">Showing assets issued over 90 days ago. <button className="btn-reset-light" onClick={() => setOverdueOnly(false)}>Clear age filter</button></p>}
       {/* 2. TOOLBAR (TABS + FILTERS) */}
       <div className="issuance-toolbar">
-        {/* Left: Tabs */}
+        {/* View selection */}
         <div className="tab-group">
           <button 
             className={`custom-tab ${activeTab === 'issued' ? 'active' : ''}`} 
@@ -378,13 +380,15 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
           </button>
         </div>
 
-        {/* Right: Filters */}
+        {/* Filters and actions share a full-width row above the table. */}
         <div className="filter-group-right">
+          <div className="issuance-filter-fields">
           <div className="search-input-icon">
             <i className="fas fa-search"></i>
             <input 
               type="text" 
               placeholder="Search..." 
+              aria-label="Search issuance records"
               value={search} 
               onChange={(e) => setSearch(e.target.value)} 
             />
@@ -392,6 +396,7 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
           
           <select 
             className="filter-select"
+            aria-label="Filter by classification"
             value={classificationFilter}
             onChange={(e) => setClassificationFilter(e.target.value)}
           >
@@ -404,6 +409,7 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
           <select
             className="filter-select"
             value={fundFilter}
+            aria-label="Filter by fund"
             onChange={(e) => setFundFilter(e.target.value)}
           >
             <option value="">All Funds</option>
@@ -414,6 +420,7 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
           <select
             className="filter-select"
             value={officeFilter}
+            aria-label="Filter by office"
             onChange={(e) => setOfficeFilter(e.target.value)}
           >
             <option value="">All Offices</option>
@@ -422,6 +429,8 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
             ))}
           </select>
 
+          </div>
+          <div className="issuance-filter-actions">
           <button 
             className="btn-reset-light"
             onClick={() => {setSearch(''); setClassificationFilter(''); setFundFilter(''); setOfficeFilter(''); setSelectedAssetIds([]);}}
@@ -442,11 +451,12 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
               Bulk Issue ({selectedAssetIds.length})
             </button>
           )}
+          </div>
         </div>
       </div>
 
       {/* 3. TABLE AREA */}
-      <div className="table-wrapper">
+      <div className="table-wrapper issuance-table" role="region" aria-label="Issuance records" tabIndex={0}>
         <PaginatedTable className="custom-table">
           <thead>
             {activeTab === 'issued' ? (

@@ -1,3 +1,4 @@
+import PageTitleCard from './PageTitleCard';
 import UnserviceableReportLibrary from './UnserviceableReportLibrary';
 import ReportVersions from './ReportVersions';
 import PhysicalReportControls from './PhysicalReportControls.jsx';
@@ -845,7 +846,7 @@ const Reports = ({ userType, userInfo, isActive = true, navigationTarget = null,
   if (isTechnicianReport) {
     return (
       <div className="app-container report-page-v2">
-        <div className="page-header-row">
+        <PageTitleCard className="page-header-row">
           <div>
             <h2 className="page-title"><i className="fas fa-chart-line"></i> Reports</h2>
             <p className="report-subtitle">Previous maintenance work completed by your technician account</p>
@@ -853,7 +854,7 @@ const Reports = ({ userType, userInfo, isActive = true, navigationTarget = null,
           <button className="btn btn-blue" onClick={() => handleExport('csv')}>
             <i className="fas fa-file-export"></i> Export CSV
           </button>
-        </div>
+        </PageTitleCard>
 
         <div className="report-kpi-grid">
           <div className="panel report-kpi-card"><p>Completed Work</p><h3>{formatNumber(maintenanceReportStats.completed)}</h3></div>
@@ -976,7 +977,7 @@ const Reports = ({ userType, userInfo, isActive = true, navigationTarget = null,
   return (
     <div className="app-container report-page-v2">
 
-      <div className="page-header-row">
+      <PageTitleCard className="page-header-row">
         <div>
           <h2 className="page-title"><i className="fas fa-chart-pie"></i> Reports</h2>
           <p className="report-subtitle">
@@ -985,7 +986,7 @@ const Reports = ({ userType, userInfo, isActive = true, navigationTarget = null,
               : 'Physical count property, plant, and equipment reports'}
           </p>
         </div>
-      </div>
+      </PageTitleCard>
 
       <div className="panel report-toolbar-panel">
         <div className="report-tab-switch">

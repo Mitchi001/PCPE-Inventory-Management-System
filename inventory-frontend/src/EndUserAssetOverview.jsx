@@ -1,7 +1,10 @@
 import AssetPhoto from './AssetPhoto';
+import { serviceLifeEstimate, lifecycleAssessment } from './endUserLifecyclePresentation';
 
-export default function EndUserAssetOverview({ asset, formatMoney, formatDate, lifeMetrics, riskMetrics, conditionLabel, conditionTone, lastCountDate, activeTab, tabs, accountability }) {
+export default function EndUserAssetOverview({ asset, formatMoney, formatDate, conditionLabel, conditionTone, activeTab, tabs, accountability }) {
   const field = (label, value) => <div className="asset-overview-field"><span>{label}</span><p>{value || '-'}</p></div>;
+  const estimate = serviceLifeEstimate(asset);
+  const assessment = lifecycleAssessment(asset, estimate);
   return <div className="asset-overview-columns">
     <aside className="asset-overview-identity">
       <div className="asset-overview-photo"><AssetPhoto key={`${asset.asset_id}-${asset.asset_image_url || ''}`} src={asset.asset_image_url} name={asset.asset_name || 'Asset'} /></div>
@@ -24,24 +27,36 @@ export default function EndUserAssetOverview({ asset, formatMoney, formatDate, l
           {field('Supplier', asset.supplier_name)}
         </div>
       </section>
-      <section className="asset-overview-section" aria-label="Current Condition">
-        <h4>Current Condition</h4>
+      <section className="asset-overview-section" aria-label="Condition and service life">
+        <h4>Condition and service life</h4>
         <div className="asset-overview-lifecycle">
-          <span className={`enduser-condition-pill ${conditionTone}`}><span className="dot" />{conditionLabel}</span>
-          <div className="condition-meter">
-            <div className="condition-meter-head"><span>Useful Life Progress</span><span>{lifeMetrics.usedPercent}% used &middot; {lifeMetrics.remainingYearsText}</span></div>
-            <div className="condition-meter-track"><span style={{ width: `${Math.min(100, Math.max(0, lifeMetrics.usedPercent))}%` }} /></div>
+          <div className="asset-recorded-condition">
+            <h5>Recorded condition</h5>
+            <span className={`enduser-condition-pill ${conditionLabel === 'Unknown' ? 'unknown' : conditionTone}`}><span className="dot" aria-hidden="true" />{conditionLabel}</span>
+            <p className="asset-lifecycle-note">From the asset register. Condition assessment date not recorded.</p>
           </div>
-          <div className="condition-meter risk-adjusted">
-            <div className="condition-meter-head"><span>Risk-Adjusted Useful Life</span><span>{riskMetrics.adjustedUsedPercent}% used &middot; {riskMetrics.adjustedRemainingYearsText}</span></div>
-            <div className="condition-meter-track risk-adjusted"><span style={{ width: `${Math.min(100, Math.max(0, riskMetrics.adjustedUsedPercent))}%` }} /></div>
-            <small className="condition-meter-note">{Math.round(riskMetrics.adjustmentRate * 100)}% useful life deduction based on current risk level.</small>
+          <div className="asset-service-life">
+            <h5>Estimated service life</h5>
+            {estimate.available ? <>
+              <div className="asset-service-life-summary"><strong>{estimate.summary}</strong><span>{estimate.elapsedPercent}% elapsed</span></div>
+              <div className="condition-meter-track" role="progressbar" aria-label="Expected service life elapsed" aria-valuemin={0} aria-valuemax={100} aria-valuenow={estimate.progressPercent} aria-valuetext={`${estimate.elapsedPercent}% of expected service life elapsed`}>
+                <span style={{ width: `${estimate.progressPercent}%` }} />
+              </div>
+              <p className="asset-lifecycle-note">Based on a {estimate.usefulLifeYears}-year useful life from the acquisition date. Calendar age does not measure wear; actual serviceability may differ.</p>
+            </> : <p className="asset-lifecycle-unavailable">{estimate.message}</p>}
           </div>
-          <div className="enduser-condition-signals">
-            <span className="enduser-condition-signal">Repairs: {Math.max(0, Number(asset.maintenance_count_12m || 0))}</span>
-            <span className="enduser-condition-signal">Last maintenance: {formatDate(asset.last_maintenance_date)}</span>
-            <span className="enduser-condition-signal">Last count: {formatDate(lastCountDate)}</span>
+          <div className="asset-lifecycle-assessment">
+            <div className="asset-lifecycle-assessment-head"><h5>Lifecycle assessment</h5><span className={`asset-lifecycle-status ${assessment.tone}`}>{assessment.label}</span></div>
+            <div className="asset-lifecycle-reasons"><span>Recorded findings</span>
+              {assessment.reasons.length ? <ul>{assessment.reasons.map((reason, index) => <li key={`${index}-${reason}`}>{reason}</li>)}</ul> : <p>{assessment.reasonFallback}</p>}
+            </div>
+            <p className="asset-lifecycle-next-step"><strong>Next step</strong>{assessment.nextStep}</p>
           </div>
+          <dl className="asset-condition-history">
+            <div><dt>Repairs recorded (12 months)</dt><dd>{asset.maintenance_count_12m == null ? 'Not available' : asset.maintenance_count_12m}</dd></div>
+            <div><dt>Last maintenance</dt><dd>{formatDate(asset.last_maintenance_date)}</dd></div>
+            <div><dt>Last inventory check</dt><dd>{formatDate(asset.last_physical_count_date)}</dd></div>
+          </dl>
         </div>
       </section>
       </div>

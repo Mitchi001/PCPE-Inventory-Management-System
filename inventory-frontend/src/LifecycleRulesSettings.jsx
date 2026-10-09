@@ -39,17 +39,23 @@ export default function LifecycleRulesSettings() {
     } catch (error) { setMessage(error.response?.data?.message || 'Unable to apply rules.'); setPreview(null); setConfirmed(false); }
     finally { setBusy(false); }
   };
-  return <section className="admin-settings-section" aria-label="Lifecycle Rules">
+  return <section className="admin-settings-section lifecycle-rules-settings" aria-label="Lifecycle Rules">
     <h4>Lifecycle Rules{current ? ` — Version ${current.version}` : ''}</h4>
-    <p>Configure institution-approved monitoring thresholds. These rules flag assets for review; they do not approve replacement or disposal. Critical remains at 100% useful life and Overdue above 100%. Condition escalation remains fixed. Accountability and verification findings require separate action and do not increase physical lifecycle risk.</p>
-    <p>Useful life follows the asset-specific value, then classification life, then the default in System Settings.</p>
+    <p className="lifecycle-rules-intro">Set approved thresholds to flag assets for review. Preview the impact before applying changes.</p>
+    <details className="lifecycle-rules-guidance">
+      <summary>How lifecycle rules work</summary>
+      <p>These rules flag assets for review; they do not approve replacement or disposal. Critical remains at 100% useful life and Overdue above 100%. Condition escalation remains fixed. Accountability and verification findings require separate action and do not increase physical lifecycle risk.</p>
+      <p>Useful life follows the asset-specific value, then classification life, then the default in System Settings.</p>
+    </details>
     {message && <p role="status">{message}</p>}
     {current && <form onSubmit={submit}>
+      <div className="lifecycle-rule-fields">
       {fields.map(([key, label, min, max]) => <div className="form-group" key={key}>
         <label htmlFor={`rule-${key}`}>{label} ({min}–{max})</label>
         <input id={`rule-${key}`} className="form-control" type="number" min={min} max={max} step="1" required disabled={busy} value={parameters[key] ?? ''} onChange={event => { setParameters({ ...parameters, [key]: event.target.value === '' ? '' : Number(event.target.value) }); setPreview(null); setConfirmed(false); }} />
         <small>Current: {current.parameters[key]}</small>
       </div>)}
+      </div>
       <button className="btn btn-primary" disabled={busy || fields.every(([key]) => Number(parameters[key]) === current.parameters[key])}>{busy ? 'Working…' : 'Preview Impact'}</button>
     </form>}
     {preview && <div>

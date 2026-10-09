@@ -16,12 +16,14 @@ export const REQUEST_TYPE_META = {
     descriptionPlaceholder: 'Explain why you are returning this asset...'
   },
   disposal_evaluation: {
-    label: 'Disposal Assessment',
+    label: 'Report Unserviceable',
+    requestTitle: 'Unserviceable Report',
     subtitle: 'Request inspection and review',
-    icon: 'fas fa-recycle',
+    icon: 'fas fa-exclamation-triangle',
+    // Preserve the existing inspection/review route and compatibility with request history.
     maintenanceType: 'Disposal Evaluation Request',
-    descriptionLabel: 'Disposal Assessment Reason',
-    descriptionPlaceholder: 'Explain why this asset needs disposal assessment (e.g. severe damage or no longer usable)...'
+    descriptionLabel: 'Describe the asset’s problem',
+    descriptionPlaceholder: 'Describe the damage or fault and why the asset can no longer be used.'
   },
   transfer: {
     label: 'Transfer',

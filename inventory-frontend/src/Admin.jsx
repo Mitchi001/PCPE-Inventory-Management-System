@@ -1,3 +1,4 @@
+import PageTitleCard from './PageTitleCard';
 import './AdminWorkspace.css';
 import PaginatedTable from './PaginatedTable';
 import AdminRowActions from './AdminRowActions';
@@ -289,19 +290,14 @@ const Admin = () => {
 
   return (
     <div className="app-container admin-page">
-      <div className="page-header-row">
+      <PageTitleCard className="page-header-row">
         <h2 className="page-title"><i className="fas fa-users-cog"></i> User Management</h2>
-        <div className="header-actions">
-          <button className="btn btn-green" onClick={() => { resetForm(); setModalOpen(true); }}>
-            <i className="fas fa-plus"></i> Add User
-          </button>
-        </div>
-      </div>
+      </PageTitleCard>
 
       {credentials && <div className="admin-notice" role="status"><strong>Temporary password for {credentials.username}</strong><p><code>{credentials.password}</code></p><p>Save this password before dismissing. It is shown only for this operation.</p><button type="button" onClick={() => setCredentials(null)}>Dismiss</button></div>}
-      <div className="filter-bar">
-        <button className="btn-reset" onClick={() => { setFilterText(''); setRoleFilter(''); setStatusFilter(''); }} disabled={loading}>
-          <i className="fas fa-sync-alt"></i> Reset Filters
+      <div className="filter-bar admin-user-filters">
+        <button type="button" className="btn btn-green" onClick={() => { resetForm(); setModalOpen(true); }}>
+          <i className="fas fa-plus" aria-hidden="true"></i> Add User
         </button>
         <div className="filter-inputs">
           <div className="search-wrapper">
@@ -309,6 +305,7 @@ const Admin = () => {
             <input
               type="text"
               placeholder="Search by name, username, email..."
+              aria-label="Search users"
               value={filterText}
               onChange={(e) => setFilterText(e.target.value)}
             />
@@ -321,6 +318,9 @@ const Admin = () => {
           </select>
           <select aria-label="Filter by status" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="">All statuses</option><option value="16">Active</option><option value="17">Inactive</option></select>
         </div>
+        <button type="button" className="btn-reset" onClick={() => { setFilterText(''); setRoleFilter(''); setStatusFilter(''); }} disabled={loading}>
+          <i className="fas fa-sync-alt" aria-hidden="true"></i> Reset Filters
+        </button>
       </div>
 
       <div className="table-wrapper">

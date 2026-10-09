@@ -1,4 +1,5 @@
 import SessionScansTable from './SessionScansTable';
+import InventoryRescanDialog from './InventoryRescanDialog';
 import InventoryAssetFindings from './InventoryAssetFindings';
 import './ClerkInventoryScannedAssets.css';
 import PaginatedTable from './PaginatedTable';
@@ -25,6 +26,7 @@ const viewableSessionStatusIds = new Set([13, 16]);
 
 const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, initialView = '', initialYear = '', initialViewKey = 0 }) => {
   const [search, setSearch] = useState('');
+  const [rescanTarget, setRescanTarget] = useState(null);
   const [conditionFilter, setConditionFilter] = useState('all');
   const [ownershipFilter, setOwnershipFilter] = useState('team');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -109,7 +111,9 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
         const signature = [
           version.total_scans || 0,
           version.latest_scan_id || 0,
-          version.latest_scanned_at || ''
+          version.latest_scanned_at || '',
+          version.latest_rescan_id || 0,
+          version.latest_rescan_reviewed_at || ''
         ].join('|');
 
         if (!scanVersionRef.current) {
@@ -334,7 +338,7 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
         </label>}
       </div>
       <div role="tabpanel" id="scans-panel-all" aria-labelledby="scans-tab-all" hidden={scanTab !== 'all'} tabIndex={0}>
-        <InventoryAssetFindings key={activeSessionId} sessionId={activeSessionId} isActive={isActive} visible={isActive && scanTab === 'all'} refreshKey={targetRefreshKey} initialView={initialView} initialViewKey={initialViewKey} onSummary={setTargetSummary} onChanged={refreshSessions} />
+        <InventoryAssetFindings key={activeSessionId} sessionId={activeSessionId} isActive={isActive} visible={isActive && scanTab === 'all'} refreshKey={targetRefreshKey} initialView={initialView} initialViewKey={initialViewKey} onSummary={setTargetSummary} onChanged={refreshSessions} onRescan={asset => setRescanTarget({ session_id: activeSessionId, asset_id: asset.asset_id })} />
       </div>
       <div role="tabpanel" id="scans-panel-scanLog" aria-labelledby="scans-tab-scanLog" hidden={scanTab !== 'scanLog'} tabIndex={0}>
       <div className="panel inventory-scan-toolbar">
@@ -419,20 +423,21 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
                   <th>Scanned By</th>
                   <th>Remarks</th>
                   <th>Status</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan="9" className="inventory-table-state">Loading scanned assets...</td>
+                    <td colSpan="10" className="inventory-table-state">Loading scanned assets...</td>
                   </tr>
                 ) : error ? (
                   <tr>
-                    <td colSpan="9" className="inventory-table-state">{error}</td>
+                    <td colSpan="10" className="inventory-table-state">{error}</td>
                   </tr>
                 ) : !activeSessionId ? (
                   <tr>
-                    <td colSpan="9">
+                    <td colSpan="10">
                       <InventoryEmptyState
                         icon="fas fa-play-circle"
                         title="Start inventory first"
@@ -469,11 +474,12 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
                           tone={getConditionTone(record.scan_status_label)}
                         />
                       </td>
+                      <td>{Number(record.asset_id) > 0 && !Number(record.is_duplicate) && <button type="button" className="btn-mini" onClick={() => setRescanTarget({ inventory_count_id: record.inventory_count_id })}><i className="fas fa-qrcode" aria-hidden="true" /> Rescan</button>}</td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="9" className="inventory-table-state">
+                    <td colSpan="10" className="inventory-table-state">
                       No scanned asset records match the current filters.
                     </td>
                   </tr>
@@ -486,10 +492,9 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
       </div>
 
       <div role="tabpanel" id="scans-panel-sessionScans" aria-labelledby="scans-tab-sessionScans" hidden={scanTab !== 'sessionScans'} tabIndex={0}>
-        <SessionScansTable key={`${activeSessionId}-${activeHelperSessionId}`} inventory={activeSession} selectedSession={activeHelperSession} isActive={isActive && scanTab === 'sessionScans'} refreshKey={targetRefreshKey} />
+        <SessionScansTable key={`${activeSessionId}-${activeHelperSessionId}`} inventory={activeSession} selectedSession={activeHelperSession} isActive={isActive && scanTab === 'sessionScans'} refreshKey={targetRefreshKey} onRescan={record => setRescanTarget({ inventory_count_id: record.inventory_count_id })} />
       </div>
-
-
+      {rescanTarget && isActive && <InventoryRescanDialog target={rescanTarget} onClose={() => setRescanTarget(null)} onSaved={handleRefresh} />}
     </div>
   );
 };

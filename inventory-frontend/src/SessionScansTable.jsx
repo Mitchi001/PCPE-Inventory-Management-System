@@ -7,7 +7,7 @@ import PaginatedTable from './PaginatedTable';
 import { formatDateTime, InventoryStatusBadge } from './inventoryPanels/InventoryPanelShared';
 import { getConditionLabel, getConditionTone, useInventoryCountRecords } from './inventoryPanels/inventoryRoleData';
 
-export default function SessionScansTable({ inventory, selectedSession, isActive, refreshKey }) {
+export default function SessionScansTable({ inventory, selectedSession, isActive, refreshKey, onRescan }) {
   const [search, setSearch] = useState('');
   const [workView, setWorkView] = useState('scanLog');
   const [assetFilter, setAssetFilter] = useState('all');
@@ -76,7 +76,7 @@ export default function SessionScansTable({ inventory, selectedSession, isActive
       {!canShowQr && <p id="session-qr-unavailable" role="status">{qrUnavailableReason}</p>}
       {qrError && <p role="alert">{qrError}</p>}
       {workView === 'scanLog'
-        ? <SessionScanRows key={sessionId} sessionId={sessionId} isActive={isActive} refreshKey={tableRefreshKey} query={query} />
+        ? <SessionScanRows key={sessionId} sessionId={sessionId} isActive={isActive} refreshKey={tableRefreshKey} query={query} onRescan={onRescan} />
         : <SessionTargetRows key={sessionId} sessionId={sessionId} isActive={isActive} refreshKey={tableRefreshKey} query={query} assetFilter={assetFilter} />}
     </div>
     {qr && isActive && canShowQr && qr.selectedSessionId === sessionId && <ScopeQrDialog qr={qr} onClose={() => setQr(null)} />}
@@ -131,7 +131,7 @@ function SessionTargetRows({ sessionId, isActive, refreshKey, query, assetFilter
   </div>;
 }
 
-function SessionScanRows({ sessionId, isActive, refreshKey, query }) {
+function SessionScanRows({ sessionId, isActive, refreshKey, query, onRescan }) {
   const { records, loading, error, refresh } = useInventoryCountRecords({
     sessionId, view: 'session-scans', enabled: isActive && Boolean(sessionId), refreshMs: 12000
   });
@@ -142,15 +142,16 @@ function SessionScanRows({ sessionId, isActive, refreshKey, query }) {
     .some(value => String(value || '').toLowerCase().includes(query)));
   return <div className="table-wrapper">
     <PaginatedTable className="custom-table inventory-scanned-assets-table" loading={loading}>
-      <thead><tr><th>Asset Name</th><th>Property Number</th><th>Scanned Location</th><th>Observed Condition</th><th>Scan Date/Time</th><th>Scanned By</th><th>Status</th></tr></thead>
+      <thead><tr><th>Asset Name</th><th>Property Number</th><th>Scanned Location</th><th>Observed Condition</th><th>Scan Date/Time</th><th>Scanned By</th><th>Status</th><th>Action</th></tr></thead>
       <tbody>
         {!sessionId || loading || error || !rows.length
-          ? <tr><td colSpan="7" className="inventory-table-state">{!sessionId ? 'No office or department sessions for this inventory year.' : loading ? 'Loading session scans...' : error || 'No session scans match the current search.'}</td></tr>
+          ? <tr><td colSpan="8" className="inventory-table-state">{!sessionId ? 'No office or department sessions for this inventory year.' : loading ? 'Loading session scans...' : error || 'No session scans match the current search.'}</td></tr>
           : rows.map(record => <tr key={record.inventory_count_id}>
             <td>{record.asset_name || '-'}</td><td>{record.property_number || record.qr_code_string || '-'}</td>
             <td>{record.scanned_location_name || '-'}</td><td>{getConditionLabel(record)}</td>
             <td>{formatDateTime(record.scanned_at)}</td><td>{record.scanned_by_name || '-'}</td>
             <td><InventoryStatusBadge label={record.scan_status_label || 'Matched'} tone={getConditionTone(record.scan_status_label)} /></td>
+            <td>{onRescan && Number(record.asset_id) > 0 && !Number(record.is_duplicate) && <button type="button" className="btn-mini" onClick={() => onRescan(record)}>Rescan</button>}</td>
           </tr>)}
       </tbody>
     </PaginatedTable>

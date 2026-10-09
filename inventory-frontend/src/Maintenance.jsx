@@ -1,3 +1,4 @@
+import PageTitleCard from './PageTitleCard';
 import MaintenanceCompletionDialog from './MaintenanceCompletionDialog.jsx';
 import MaintenanceJobList from './MaintenanceJobList.jsx';
 import { maintenanceCompletedThisMonth, filterMaintenanceQueue, selectTechnicianQueue, validateMaintenanceCompletion } from './maintenancePresentation.js';
@@ -1252,12 +1253,12 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
         if (receiptId) setRrspTarget(receiptId);
         await fetchMaintenance({ silent: true });
       }} />}
-      <div className="maint-track-head">
+      <PageTitleCard className="maint-track-head">
         <div>
           <h1><i className={isReturnRequestPanel ? 'fas fa-clipboard-check' : 'fas fa-tools'}></i> {isReturnRequestPanel ? 'Return Requests' : 'Maintenance Tracking'}</h1>
           <p>{isReturnRequestPanel ? 'Send requests for inspection, review findings, and confirm physical receipt' : (canLogTechnicianMaintenance ? 'Review assigned work, update request status, and plan maintenance visits' : (canManage ? 'Manage requests, scheduling, and repair resolution workflow' : 'Submit maintenance requests for your assigned assets'))}</p>
         </div>
-      </div>
+      </PageTitleCard>
 
       {message && (
         <div className={`alert-message ${messageType}`} style={{ marginBottom: '12px' }}>

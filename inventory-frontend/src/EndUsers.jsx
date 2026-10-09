@@ -1,3 +1,4 @@
+import PageTitleCard from './PageTitleCard';
 import PaginatedTable from './PaginatedTable';
 import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
@@ -256,14 +257,14 @@ const EndUsers = () => {
   return (
     <div className="app-container">
       {/* Page Header */}
-      <div className="page-header-row">
+      <PageTitleCard className="page-header-row">
         <div>
           <h2 className="page-title">
             <i className="fas fa-users"></i> End Users Management
           </h2>
           <p className="report-subtitle">Manage end-user profiles and assignment details for accountability records.</p>
         </div>
-      </div>
+      </PageTitleCard>
 
       {/* Filter Bar */}
       <div className="filter-bar">

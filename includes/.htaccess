@@ -1,0 +1,4 @@
+# Retired schema installer; case-insensitive match for Windows paths.
+<FilesMatch "(?i)^migration\.php$">
+    Require all denied
+</FilesMatch>

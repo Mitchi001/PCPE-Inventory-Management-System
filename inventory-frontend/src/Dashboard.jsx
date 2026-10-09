@@ -1,3 +1,4 @@
+import PageTitleCard from './PageTitleCard';
 import PaginatedTable from './PaginatedTable';
 import { useEffect, useState } from 'react';
 import { LARAVEL_API_URLS, getCachedApi } from './api';
@@ -101,7 +102,7 @@ const Dashboard = ({ userType, onNavigate }) => {
     ];
     return (
       <div className="dashboard-container admin-dashboard-like">
-        <div className="dashboard-header-main admin-dashboard-header">
+        <PageTitleCard className="dashboard-header-main admin-dashboard-header">
           <h1 className="dashboard-title">
             <i className="fas fa-chart-pie"></i> Admin Dashboard
           </h1>
@@ -116,7 +117,7 @@ const Dashboard = ({ userType, onNavigate }) => {
               <i className="fas fa-clipboard-list"></i> View Audit Logs
             </button>
           </div>
-        </div>
+        </PageTitleCard>
 
         <div className="custodian-kpi-grid admin-kpi-grid">
           {adminSummaryCards.map((card) => (
@@ -298,10 +299,10 @@ const Dashboard = ({ userType, onNavigate }) => {
 
   return (
     <div className="dashboard-container custodian-dashboard">
-      <div className="dashboard-header-main custodian-page-header">
+      <PageTitleCard className="dashboard-header-main custodian-page-header">
         <h1 className="dashboard-title">Dashboard</h1>
         <p className="dashboard-subtitle">Overview of your campus assets and activities</p>
-      </div>
+      </PageTitleCard>
 
       <div className="custodian-hero">
         <div>

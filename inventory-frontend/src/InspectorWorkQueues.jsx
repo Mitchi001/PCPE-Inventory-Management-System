@@ -32,7 +32,7 @@ export default function InspectorWorkQueues({ userInfo, isActive, onNavigate }) 
   const currentSessions = sessions.sessions.filter(session => sessionInventoryYear(session) === year);
   const pending = buildInventoryReviewRows(periodReviewRecords(findings.records, currentSessions)).filter(row => row.review.needsReview).length;
   return <section className="panel inspector-work-queues" aria-label="Related work">
-    <div className="panel-header-row"><h3>Related work</h3><button type="button" className="btn btn-gray" disabled={loading || sessions.loading || findings.loading} onClick={() => { sessions.refresh(); findings.refresh(); refreshReports(); }}>Refresh queues</button></div>
+    <div className="panel-header-row"><h3>Related work</h3></div>
     <div className="inspector-queue-grid">
       <button type="button" className="inspector-queue-card" onClick={() => { selectReviewSession(0, 'active'); onNavigate?.('discrepancyValidation'); }}>
         <span>Inventory findings needing review</span><strong>{sessions.error || findings.error ? 'Unavailable' : sessions.loading || findings.loading ? '…' : pending}</strong>

@@ -1,3 +1,4 @@
+import PageTitleCard from './PageTitleCard';
 import HelperJoinCodes from './HelperJoinCodes';
 import SessionDetailsModal from './SessionDetailsModal';
 import InventoryCountControls from './InventoryCountControls';
@@ -447,12 +448,12 @@ export const InventorySessions = ({ onNavigate, isActive = true, userInfo, sessi
 
   return (
     <div className="app-container inventory-role-page start-inventory-page combined-inventory-page">
-      <div className="page-header-row">
+      <PageTitleCard className="page-header-row">
         <div>
           <h2 className="page-title"><i className="fas fa-clipboard-check"></i> Physical Inventory</h2>
           <p className="report-subtitle">Manage the annual count, helper sessions, and QR access in one place.</p>
         </div>
-      </div>
+      </PageTitleCard>
 
       {message && (
         <div className="panel" style={{ marginBottom: '12px', borderLeft: '4px solid #16a34a' }}>

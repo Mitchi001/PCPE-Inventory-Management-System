@@ -1,0 +1,96 @@
+.issuance-page { min-width: 0; box-sizing: border-box; }
+
+.issuance-page > .issuance-toolbar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+  padding: 0;
+  margin: 18px 0 20px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.issuance-page .issuance-toolbar > .tab-group {
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.issuance-page .issuance-toolbar > .filter-group-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 16px;
+  box-sizing: border-box;
+  border: 1px solid #dbe4f0;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, .04);
+}
+
+.issuance-filter-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  flex: 1 1 700px;
+  min-width: 0;
+  gap: 10px;
+}
+
+.issuance-filter-fields .search-input-icon { min-width: 0; }
+.issuance-filter-fields .search-input-icon input,
+.issuance-filter-fields .filter-select {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  box-sizing: border-box;
+  border: 1px solid #dbe4f0;
+  border-radius: 6px;
+  color: #183153;
+}
+
+.issuance-filter-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.issuance-filter-actions > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 0;
+  padding: 10px 14px;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
+.issuance-page > .issuance-table {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.issuance-table > .custom-table { width: 100%; min-width: 1200px; }
+.issuance-table > .custom-table th,
+.issuance-table > .custom-table td { padding: 14px 12px; vertical-align: middle; line-height: 1.5; }
+.issuance-table > .custom-table th { white-space: nowrap; }
+.issuance-table > .table-pagination { position: sticky; left: 0; box-sizing: border-box; }
+.issuance-page .issuance-toolbar :is(input, select, button):focus-visible,
+.issuance-page > .issuance-table:focus-visible { outline: 2px solid #426c9a; outline-offset: 2px; }
+
+@media (max-width: 900px) {
+  .issuance-filter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 540px) {
+  .issuance-page .issuance-toolbar > .filter-group-right { padding: 12px; }
+  .issuance-filter-fields { grid-template-columns: minmax(0, 1fr); }
+  .issuance-filter-actions { width: 100%; }
+  .issuance-filter-actions > button { flex: 1 1 auto; }
+}

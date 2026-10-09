@@ -1,0 +1,1409 @@
+{
+  "old_table_count": 47,
+  "current_table_count": 58,
+  "old_column_count": 426,
+  "current_column_count": 542,
+  "tables_added": [
+    "asset_disposal_plan",
+    "asset_lifecycle_review",
+    "asset_transfer_request",
+    "inventory_rescan",
+    "lifecycle_notification",
+    "lifecycle_rule_version",
+    "report_inspection_assignment",
+    "return_receipt_sequences",
+    "return_receipts",
+    "shared_unserviceable_report_versions",
+    "shared_unserviceable_reports"
+  ],
+  "tables_removed": [],
+  "fk_endpoints_added": [
+    [
+      "asset",
+      "fund_source",
+      "fund_source",
+      "fund_code"
+    ],
+    [
+      "asset",
+      "registration_inspection_assignment_id",
+      "inspection_assignment",
+      "inspection_assignment_id"
+    ],
+    [
+      "asset",
+      "registration_requested_by_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "asset",
+      "unit_of_measure_id",
+      "unit_of_measure",
+      "unit_of_measure_id"
+    ],
+    [
+      "asset_batch",
+      "fund_source",
+      "fund_source",
+      "fund_code"
+    ],
+    [
+      "asset_batch",
+      "unit_of_measure_id",
+      "unit_of_measure",
+      "unit_of_measure_id"
+    ],
+    [
+      "asset_disposal_plan",
+      "asset_id",
+      "asset",
+      "asset_id"
+    ],
+    [
+      "asset_disposal_plan",
+      "recorded_by",
+      "user",
+      "user_id"
+    ],
+    [
+      "asset_lifecycle_review",
+      "asset_id",
+      "asset",
+      "asset_id"
+    ],
+    [
+      "asset_lifecycle_review",
+      "disposal_case_id",
+      "disposal_case",
+      "disposal_case_id"
+    ],
+    [
+      "asset_lifecycle_review",
+      "inspection_assignment_id",
+      "inspection_assignment",
+      "inspection_assignment_id"
+    ],
+    [
+      "asset_lifecycle_review",
+      "reviewed_by",
+      "user",
+      "user_id"
+    ],
+    [
+      "asset_maintenance_log",
+      "completed_by_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "asset_maintenance_log",
+      "resulting_condition_rate_id",
+      "condition_rate",
+      "condition_rate_id"
+    ],
+    [
+      "asset_return",
+      "accountability_document_id",
+      "accountability_document",
+      "accountability_document_id"
+    ],
+    [
+      "asset_return",
+      "approved_by_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "asset_return",
+      "asset_id",
+      "asset",
+      "asset_id"
+    ],
+    [
+      "asset_return",
+      "inspection_assignment_id",
+      "inspection_assignment",
+      "inspection_assignment_id"
+    ],
+    [
+      "asset_return",
+      "issuance_id",
+      "issuance",
+      "issuance_id"
+    ],
+    [
+      "asset_return",
+      "maintenance_log_id",
+      "asset_maintenance_log",
+      "maintenance_log_id"
+    ],
+    [
+      "asset_return",
+      "received_by_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "asset_transfer_logs",
+      "approved_by",
+      "user",
+      "user_id"
+    ],
+    [
+      "asset_transfer_logs",
+      "transfer_from",
+      "user",
+      "user_id"
+    ],
+    [
+      "asset_transfer_logs",
+      "transfer_to",
+      "user",
+      "user_id"
+    ],
+    [
+      "asset_transfer_request",
+      "asset_id",
+      "asset",
+      "asset_id"
+    ],
+    [
+      "asset_transfer_request",
+      "completed_document_id",
+      "accountability_document",
+      "accountability_document_id"
+    ],
+    [
+      "asset_transfer_request",
+      "completed_transfer_id",
+      "asset_transfer_logs",
+      "asset_transfer_logs_id"
+    ],
+    [
+      "asset_transfer_request",
+      "current_issuance_id",
+      "issuance",
+      "issuance_id"
+    ],
+    [
+      "asset_transfer_request",
+      "legacy_maintenance_log_id",
+      "asset_maintenance_log",
+      "maintenance_log_id"
+    ],
+    [
+      "asset_transfer_request",
+      "open_asset_id",
+      "asset",
+      "asset_id"
+    ],
+    [
+      "asset_transfer_request",
+      "proposed_recipient_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "asset_transfer_request",
+      "requested_by",
+      "user",
+      "user_id"
+    ],
+    [
+      "asset_transfer_request",
+      "reviewed_by",
+      "user",
+      "user_id"
+    ],
+    [
+      "disposal",
+      "asset_id",
+      "asset",
+      "asset_id"
+    ],
+    [
+      "disposal",
+      "disposal_type_id",
+      "disposal_type",
+      "disposal_type_id"
+    ],
+    [
+      "disposal",
+      "finalized_by_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "disposal",
+      "inventory_count_id",
+      "inventory_count",
+      "inventory_count_id"
+    ],
+    [
+      "disposal_case",
+      "asset_id",
+      "asset",
+      "asset_id"
+    ],
+    [
+      "disposal_case",
+      "disposal_id",
+      "disposal",
+      "disposal_id"
+    ],
+    [
+      "disposal_case",
+      "finalized_by_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "disposal_case",
+      "recommended_by_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "disposal_case",
+      "reviewed_by_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "inspection_assignment",
+      "asset_id",
+      "asset",
+      "asset_id"
+    ],
+    [
+      "inspection_assignment",
+      "assigned_by_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "inspection_assignment",
+      "assigned_to_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "inspection_assignment",
+      "clarification_requested_by_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "inspection_assignment",
+      "delivery_id",
+      "delivery",
+      "delivery_id"
+    ],
+    [
+      "inspection_assignment",
+      "inventory_count_id",
+      "inventory_count",
+      "inventory_count_id"
+    ],
+    [
+      "inspection_assignment",
+      "supplier_id",
+      "supplier",
+      "supplier_id"
+    ],
+    [
+      "inspection_record",
+      "asset_id",
+      "asset",
+      "asset_id"
+    ],
+    [
+      "inspection_record",
+      "inspection_assignment_id",
+      "inspection_assignment",
+      "inspection_assignment_id"
+    ],
+    [
+      "inspection_record",
+      "inspector_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "inspection_record",
+      "observed_condition_rate_id",
+      "condition_rate",
+      "condition_rate_id"
+    ],
+    [
+      "inventory_count",
+      "condition_verified_by_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "inventory_count",
+      "discrepancy_verified_by_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "inventory_count",
+      "disposal_verified_by_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "inventory_count",
+      "inventory_session_helper_id",
+      "inventory_session_helper",
+      "inventory_session_helper_id"
+    ],
+    [
+      "inventory_count_session",
+      "assigned_clerk_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "inventory_count_session",
+      "assigned_inspector_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "inventory_count_session",
+      "created_by_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "inventory_count_session",
+      "parent_inventory_session_id",
+      "inventory_count_session",
+      "inventory_count_session_id"
+    ],
+    [
+      "inventory_count_session",
+      "started_by_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "inventory_count_session",
+      "status_id",
+      "status",
+      "status_id"
+    ],
+    [
+      "inventory_helper_invitation",
+      "created_by_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "inventory_helper_invitation",
+      "inventory_count_session_id",
+      "inventory_count_session",
+      "inventory_count_session_id"
+    ],
+    [
+      "inventory_helper_invitation",
+      "inventory_session_helper_id",
+      "inventory_session_helper",
+      "inventory_session_helper_id"
+    ],
+    [
+      "inventory_helper_invitation",
+      "office_id",
+      "office",
+      "office_id"
+    ],
+    [
+      "inventory_helper_scope_member",
+      "inventory_session_helper_id",
+      "inventory_session_helper",
+      "inventory_session_helper_id"
+    ],
+    [
+      "inventory_helper_scope_member",
+      "invitation_id",
+      "inventory_helper_invitation",
+      "id"
+    ],
+    [
+      "inventory_helper_session_scope",
+      "invitation_id",
+      "inventory_helper_invitation",
+      "id"
+    ],
+    [
+      "inventory_helper_session_scope",
+      "scope_session_id",
+      "inventory_count_session",
+      "inventory_count_session_id"
+    ],
+    [
+      "inventory_physical_verification",
+      "asset_id",
+      "asset",
+      "asset_id"
+    ],
+    [
+      "inventory_physical_verification",
+      "inventory_count_session_id",
+      "inventory_count_session",
+      "inventory_count_session_id"
+    ],
+    [
+      "inventory_physical_verification",
+      "observed_condition_rate_id",
+      "condition_rate",
+      "condition_rate_id"
+    ],
+    [
+      "inventory_physical_verification",
+      "recorded_by_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "inventory_report_snapshots",
+      "created_by_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "inventory_report_snapshots",
+      "inventory_count_session_id",
+      "inventory_count_session",
+      "inventory_count_session_id"
+    ],
+    [
+      "inventory_rescan",
+      "inventory_count_id",
+      "inventory_count",
+      "inventory_count_id"
+    ],
+    [
+      "inventory_rescan",
+      "open_inventory_count_id",
+      "inventory_count",
+      "inventory_count_id"
+    ],
+    [
+      "inventory_rescan",
+      "reviewed_by_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "inventory_rescan",
+      "submitted_by_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "inventory_session_clerk",
+      "inventory_count_session_id",
+      "inventory_count_session",
+      "inventory_count_session_id"
+    ],
+    [
+      "inventory_session_clerk",
+      "user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "inventory_session_helper",
+      "inventory_count_session_id",
+      "inventory_count_session",
+      "inventory_count_session_id"
+    ],
+    [
+      "inventory_user_session_join",
+      "inventory_count_session_id",
+      "inventory_count_session",
+      "inventory_count_session_id"
+    ],
+    [
+      "inventory_user_session_join",
+      "user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "inventory_year_count",
+      "inventory_count_session_id",
+      "inventory_count_session",
+      "inventory_count_session_id"
+    ],
+    [
+      "issuance",
+      "inspected_by_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "issuance",
+      "return_requested_by_user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "issuance_form_snapshots",
+      "accountability_document_id",
+      "accountability_document",
+      "accountability_document_id"
+    ],
+    [
+      "lifecycle_notification",
+      "asset_id",
+      "asset",
+      "asset_id"
+    ],
+    [
+      "lifecycle_notification",
+      "user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "lifecycle_rule_version",
+      "created_by",
+      "user",
+      "user_id"
+    ],
+    [
+      "replacement_rule_latest",
+      "condition_rate_id",
+      "condition_rate",
+      "condition_rate_id"
+    ],
+    [
+      "replacement_rule_latest",
+      "status_id",
+      "status",
+      "status_id"
+    ],
+    [
+      "report_inspection_assignment",
+      "inspection_assignment_id",
+      "inspection_assignment",
+      "inspection_assignment_id"
+    ],
+    [
+      "report_inspection_assignment",
+      "report_id",
+      "shared_unserviceable_reports",
+      "id"
+    ],
+    [
+      "return_receipts",
+      "asset_return_id",
+      "asset_return",
+      "asset_return_id"
+    ],
+    [
+      "return_receipts",
+      "maintenance_log_id",
+      "asset_maintenance_log",
+      "maintenance_log_id"
+    ],
+    [
+      "scanner_api_token",
+      "user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "shared_unserviceable_report_versions",
+      "actor_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "shared_unserviceable_report_versions",
+      "report_id",
+      "shared_unserviceable_reports",
+      "id"
+    ],
+    [
+      "shared_unserviceable_reports",
+      "created_by",
+      "user",
+      "user_id"
+    ],
+    [
+      "unserviceable_reports",
+      "created_by",
+      "user",
+      "user_id"
+    ],
+    [
+      "user_feature_permission",
+      "user_id",
+      "user",
+      "user_id"
+    ],
+    [
+      "user_type_feature_permission",
+      "user_type_id",
+      "user_type",
+      "user_type_id"
+    ]
+  ],
+  "fk_endpoints_removed": [],
+  "columns_added": [
+    [
+      "asset",
+      "location_assignment_type"
+    ],
+    [
+      "asset_disposal_plan",
+      "asset_id"
+    ],
+    [
+      "asset_disposal_plan",
+      "created_at"
+    ],
+    [
+      "asset_disposal_plan",
+      "details"
+    ],
+    [
+      "asset_disposal_plan",
+      "id"
+    ],
+    [
+      "asset_disposal_plan",
+      "method"
+    ],
+    [
+      "asset_disposal_plan",
+      "recorded_by"
+    ],
+    [
+      "asset_disposal_plan",
+      "report_reference"
+    ],
+    [
+      "asset_disposal_plan",
+      "report_snapshot"
+    ],
+    [
+      "asset_disposal_plan",
+      "source_id"
+    ],
+    [
+      "asset_disposal_plan",
+      "source_type"
+    ],
+    [
+      "asset_disposal_plan",
+      "updated_at"
+    ],
+    [
+      "asset_lifecycle_review",
+      "assessment_json"
+    ],
+    [
+      "asset_lifecycle_review",
+      "asset_id"
+    ],
+    [
+      "asset_lifecycle_review",
+      "created_at"
+    ],
+    [
+      "asset_lifecycle_review",
+      "disposal_case_id"
+    ],
+    [
+      "asset_lifecycle_review",
+      "findings"
+    ],
+    [
+      "asset_lifecycle_review",
+      "inspection_assignment_id"
+    ],
+    [
+      "asset_lifecycle_review",
+      "next_review_date"
+    ],
+    [
+      "asset_lifecycle_review",
+      "outcome"
+    ],
+    [
+      "asset_lifecycle_review",
+      "remarks"
+    ],
+    [
+      "asset_lifecycle_review",
+      "review_id"
+    ],
+    [
+      "asset_lifecycle_review",
+      "reviewed_by"
+    ],
+    [
+      "asset_lifecycle_review",
+      "reviewer_name"
+    ],
+    [
+      "asset_lifecycle_review",
+      "risk_level"
+    ],
+    [
+      "asset_lifecycle_review",
+      "submission_key"
+    ],
+    [
+      "asset_transfer_request",
+      "asset_id"
+    ],
+    [
+      "asset_transfer_request",
+      "completed_at"
+    ],
+    [
+      "asset_transfer_request",
+      "completed_document_id"
+    ],
+    [
+      "asset_transfer_request",
+      "completed_transfer_id"
+    ],
+    [
+      "asset_transfer_request",
+      "created_at"
+    ],
+    [
+      "asset_transfer_request",
+      "current_issuance_id"
+    ],
+    [
+      "asset_transfer_request",
+      "legacy_maintenance_log_id"
+    ],
+    [
+      "asset_transfer_request",
+      "open_asset_id"
+    ],
+    [
+      "asset_transfer_request",
+      "proposed_recipient_id"
+    ],
+    [
+      "asset_transfer_request",
+      "reason"
+    ],
+    [
+      "asset_transfer_request",
+      "requested_by"
+    ],
+    [
+      "asset_transfer_request",
+      "review_remarks"
+    ],
+    [
+      "asset_transfer_request",
+      "reviewed_at"
+    ],
+    [
+      "asset_transfer_request",
+      "reviewed_by"
+    ],
+    [
+      "asset_transfer_request",
+      "status"
+    ],
+    [
+      "asset_transfer_request",
+      "transfer_request_id"
+    ],
+    [
+      "asset_transfer_request",
+      "updated_at"
+    ],
+    [
+      "disposal",
+      "method_details"
+    ],
+    [
+      "disposal",
+      "sale_amount"
+    ],
+    [
+      "inspection_record",
+      "appraised_value"
+    ],
+    [
+      "inspection_record",
+      "unserviceable_reason"
+    ],
+    [
+      "inventory_physical_verification",
+      "custody_json"
+    ],
+    [
+      "inventory_rescan",
+      "base_version"
+    ],
+    [
+      "inventory_rescan",
+      "corrected_observation"
+    ],
+    [
+      "inventory_rescan",
+      "created_at"
+    ],
+    [
+      "inventory_rescan",
+      "inventory_count_id"
+    ],
+    [
+      "inventory_rescan",
+      "open_inventory_count_id"
+    ],
+    [
+      "inventory_rescan",
+      "previous_observation"
+    ],
+    [
+      "inventory_rescan",
+      "reason"
+    ],
+    [
+      "inventory_rescan",
+      "rescan_id"
+    ],
+    [
+      "inventory_rescan",
+      "review_remarks"
+    ],
+    [
+      "inventory_rescan",
+      "reviewed_at"
+    ],
+    [
+      "inventory_rescan",
+      "reviewed_by_user_id"
+    ],
+    [
+      "inventory_rescan",
+      "status"
+    ],
+    [
+      "inventory_rescan",
+      "submitted_by_user_id"
+    ],
+    [
+      "lifecycle_notification",
+      "active"
+    ],
+    [
+      "lifecycle_notification",
+      "asset_id"
+    ],
+    [
+      "lifecycle_notification",
+      "created_at"
+    ],
+    [
+      "lifecycle_notification",
+      "fingerprint"
+    ],
+    [
+      "lifecycle_notification",
+      "lifecycle_notification_id"
+    ],
+    [
+      "lifecycle_notification",
+      "message"
+    ],
+    [
+      "lifecycle_notification",
+      "revision"
+    ],
+    [
+      "lifecycle_notification",
+      "risk_level"
+    ],
+    [
+      "lifecycle_notification",
+      "rules_json"
+    ],
+    [
+      "lifecycle_notification",
+      "title"
+    ],
+    [
+      "lifecycle_notification",
+      "updated_at"
+    ],
+    [
+      "lifecycle_notification",
+      "user_id"
+    ],
+    [
+      "lifecycle_rule_version",
+      "created_at"
+    ],
+    [
+      "lifecycle_rule_version",
+      "created_by"
+    ],
+    [
+      "lifecycle_rule_version",
+      "parameters_json"
+    ],
+    [
+      "lifecycle_rule_version",
+      "reason"
+    ],
+    [
+      "lifecycle_rule_version",
+      "version"
+    ],
+    [
+      "replacement_rule_latest",
+      "custody_json"
+    ],
+    [
+      "replacement_rule_latest",
+      "frequent_repair_threshold"
+    ],
+    [
+      "replacement_rule_latest",
+      "lifecycle_rule_version"
+    ],
+    [
+      "replacement_rule_latest",
+      "repair_cost_window"
+    ],
+    [
+      "replacement_rule_latest",
+      "repair_count_window"
+    ],
+    [
+      "replacement_rule_latest",
+      "repair_window_months"
+    ],
+    [
+      "replacement_rule_latest",
+      "repeated_fault_count_window"
+    ],
+    [
+      "replacement_rule_latest",
+      "warning_threshold_percent"
+    ],
+    [
+      "report_inspection_assignment",
+      "id"
+    ],
+    [
+      "report_inspection_assignment",
+      "inspection_assignment_id"
+    ],
+    [
+      "report_inspection_assignment",
+      "report_id"
+    ],
+    [
+      "return_receipt_sequences",
+      "last_number"
+    ],
+    [
+      "return_receipt_sequences",
+      "year"
+    ],
+    [
+      "return_receipts",
+      "asset_return_id"
+    ],
+    [
+      "return_receipts",
+      "created_at"
+    ],
+    [
+      "return_receipts",
+      "end_user"
+    ],
+    [
+      "return_receipts",
+      "ics_number"
+    ],
+    [
+      "return_receipts",
+      "id"
+    ],
+    [
+      "return_receipts",
+      "maintenance_log_id"
+    ],
+    [
+      "return_receipts",
+      "payload"
+    ],
+    [
+      "return_receipts",
+      "property_number"
+    ],
+    [
+      "return_receipts",
+      "receipt_date"
+    ],
+    [
+      "return_receipts",
+      "receipt_number"
+    ],
+    [
+      "shared_unserviceable_report_versions",
+      "action"
+    ],
+    [
+      "shared_unserviceable_report_versions",
+      "actor_id"
+    ],
+    [
+      "shared_unserviceable_report_versions",
+      "created_at"
+    ],
+    [
+      "shared_unserviceable_report_versions",
+      "id"
+    ],
+    [
+      "shared_unserviceable_report_versions",
+      "report_id"
+    ],
+    [
+      "shared_unserviceable_report_versions",
+      "snapshot"
+    ],
+    [
+      "shared_unserviceable_report_versions",
+      "version"
+    ],
+    [
+      "shared_unserviceable_reports",
+      "created_at"
+    ],
+    [
+      "shared_unserviceable_reports",
+      "created_by"
+    ],
+    [
+      "shared_unserviceable_reports",
+      "id"
+    ],
+    [
+      "shared_unserviceable_reports",
+      "report_number"
+    ],
+    [
+      "shared_unserviceable_reports",
+      "snapshot"
+    ],
+    [
+      "shared_unserviceable_reports",
+      "status"
+    ],
+    [
+      "shared_unserviceable_reports",
+      "updated_at"
+    ],
+    [
+      "shared_unserviceable_reports",
+      "version"
+    ]
+  ],
+  "columns_removed": [],
+  "column_properties_changed": [
+    {
+      "table": "asset",
+      "column": "registration_inspection_assignment_id",
+      "property": "COLUMN_TYPE",
+      "old": "int(10) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "asset",
+      "column": "registration_requested_by_user_id",
+      "property": "COLUMN_TYPE",
+      "old": "int(10) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "asset_return",
+      "column": "accountability_document_id",
+      "property": "COLUMN_TYPE",
+      "old": "int(10) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "asset_return",
+      "column": "approved_by_user_id",
+      "property": "COLUMN_TYPE",
+      "old": "int(10) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "asset_return",
+      "column": "asset_id",
+      "property": "COLUMN_TYPE",
+      "old": "int(10) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "asset_return",
+      "column": "inspection_assignment_id",
+      "property": "COLUMN_TYPE",
+      "old": "int(10) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "asset_return",
+      "column": "issuance_id",
+      "property": "COLUMN_TYPE",
+      "old": "int(10) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "asset_return",
+      "column": "maintenance_log_id",
+      "property": "COLUMN_TYPE",
+      "old": "int(10) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "asset_return",
+      "column": "received_by_user_id",
+      "property": "COLUMN_TYPE",
+      "old": "int(10) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "inspection_assignment",
+      "column": "clarification_requested_by_user_id",
+      "property": "COLUMN_TYPE",
+      "old": "int(10) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "inspection_assignment",
+      "column": "delivery_id",
+      "property": "COLUMN_TYPE",
+      "old": "int(10) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "inspection_assignment",
+      "column": "inventory_count_id",
+      "property": "COLUMN_TYPE",
+      "old": "int(10) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "inspection_assignment",
+      "column": "supplier_id",
+      "property": "COLUMN_TYPE",
+      "old": "int(10) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "inventory_count_session",
+      "column": "created_by_user_id",
+      "property": "COLUMN_DEFAULT",
+      "old": "0",
+      "current": null
+    },
+    {
+      "table": "inventory_count_session",
+      "column": "parent_inventory_session_id",
+      "property": "COLUMN_TYPE",
+      "old": "bigint(20) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "inventory_helper_invitation",
+      "column": "created_by_user_id",
+      "property": "COLUMN_TYPE",
+      "old": "int(10) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "inventory_helper_invitation",
+      "column": "expires_at",
+      "property": "EXTRA",
+      "old": "on update current_timestamp()",
+      "current": ""
+    },
+    {
+      "table": "inventory_helper_invitation",
+      "column": "inventory_count_session_id",
+      "property": "COLUMN_TYPE",
+      "old": "int(10) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "inventory_helper_invitation",
+      "column": "inventory_session_helper_id",
+      "property": "COLUMN_TYPE",
+      "old": "int(10) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "inventory_helper_invitation",
+      "column": "office_id",
+      "property": "COLUMN_TYPE",
+      "old": "int(10) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "inventory_helper_scope_member",
+      "column": "inventory_session_helper_id",
+      "property": "COLUMN_TYPE",
+      "old": "int(10) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "inventory_helper_session_scope",
+      "column": "scope_session_id",
+      "property": "COLUMN_TYPE",
+      "old": "int(10) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "inventory_physical_verification",
+      "column": "recorded_at",
+      "property": "EXTRA",
+      "old": "on update current_timestamp()",
+      "current": ""
+    },
+    {
+      "table": "inventory_report_snapshots",
+      "column": "created_at",
+      "property": "EXTRA",
+      "old": "on update current_timestamp()",
+      "current": ""
+    },
+    {
+      "table": "inventory_user_session_join",
+      "column": "inventory_count_session_id",
+      "property": "COLUMN_TYPE",
+      "old": "int(10) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "inventory_user_session_join",
+      "column": "user_id",
+      "property": "COLUMN_TYPE",
+      "old": "int(10) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "inventory_year_count",
+      "column": "inventory_count_session_id",
+      "property": "COLUMN_TYPE",
+      "old": "int(10) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "issuance_form_snapshots",
+      "column": "accountability_document_id",
+      "property": "COLUMN_TYPE",
+      "old": "bigint(20) unsigned",
+      "current": "int(11)"
+    },
+    {
+      "table": "issuance_form_snapshots",
+      "column": "created_at",
+      "property": "EXTRA",
+      "old": "on update current_timestamp()",
+      "current": ""
+    },
+    {
+      "table": "unserviceable_reports",
+      "column": "created_at",
+      "property": "EXTRA",
+      "old": "on update current_timestamp()",
+      "current": ""
+    },
+    {
+      "table": "unserviceable_reports",
+      "column": "created_by",
+      "property": "COLUMN_TYPE",
+      "old": "bigint(20) unsigned",
+      "current": "int(11)"
+    }
+  ],
+  "existing_edge_cardinality_corrections": [],
+  "png_entities": [
+    "accountability_document",
+    "article",
+    "asset",
+    "asset_batch",
+    "asset_transfer_logs",
+    "audit_trail",
+    "chat_message",
+    "classification",
+    "condition_rate",
+    "delivery",
+    "department",
+    "inventory_count",
+    "inventory_count_session",
+    "inventory_user_session_join",
+    "issuance",
+    "location",
+    "maintenance_log",
+    "notification",
+    "office",
+    "status",
+    "supplier",
+    "transaction_type",
+    "unit_of_measure",
+    "user",
+    "user_type"
+  ],
+  "png_current_additions": [
+    "asset_component",
+    "asset_disposal_plan",
+    "asset_lifecycle_review",
+    "asset_return",
+    "asset_transfer_request",
+    "disposal",
+    "disposal_case",
+    "disposal_type",
+    "fund_source",
+    "inspection_assignment",
+    "inspection_record",
+    "inventory_helper_invitation",
+    "inventory_helper_scope_member",
+    "inventory_helper_session_scope",
+    "inventory_physical_verification",
+    "inventory_report_snapshots",
+    "inventory_rescan",
+    "inventory_session_clerk",
+    "inventory_session_helper",
+    "inventory_year_count",
+    "issuance_form_snapshots",
+    "lifecycle_notification",
+    "lifecycle_rule_version",
+    "replacement_rule_latest",
+    "report_inspection_assignment",
+    "return_receipt_sequences",
+    "return_receipts",
+    "scanner_api_token",
+    "shared_unserviceable_report_versions",
+    "shared_unserviceable_reports",
+    "system_settings",
+    "unserviceable_reports",
+    "user_feature_permission",
+    "user_type_feature_permission"
+  ]
+}

@@ -63,7 +63,7 @@ const readableDate = value => {
 };
 const fundLabel = value => ({ GF: 'General Fund (GF)', STF: 'Special Trust Fund (STF)' }[value] || value || 'Not recorded');
 
-export default function InventoryAssetFindings({ sessionId, isActive, visible, refreshKey, initialView, initialViewKey, onSummary, onChanged }) {
+export default function InventoryAssetFindings({ sessionId, isActive, visible, refreshKey, initialView, initialViewKey, onSummary, onChanged, onRescan }) {
   const [data, setData] = useState({ records: [], conditions: [] });
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -179,6 +179,7 @@ export default function InventoryAssetFindings({ sessionId, isActive, visible, r
           <td><InventoryStatusBadge label={Number(row.scan_count) > 0 ? 'Scanned' : 'Not yet scanned'} tone={Number(row.scan_count) > 0 ? 'blue' : 'gray'} /></td>
           <td><InventoryStatusBadge label={labels[row.verification?.result || 'pending']} tone={tones[row.verification?.result || 'pending']} /></td>
           <td><div className="action-buttons"><button type="button" className="btn-icon btn-view" title="View asset details and decision history" aria-label={`View asset details and decision history for ${row.property_number}`} onClick={() => { setActionError(''); setDetailsId(row.asset_id); }}><i className="fas fa-eye" aria-hidden="true" /></button>
+            {onRescan && Number(row.scan_count) > 0 && <button type="button" className="btn-reset-light" onClick={() => onRescan(row)}><i className="fas fa-qrcode" aria-hidden="true" /> Rescan</button>}
             <button type="button" className="btn-reset-light" disabled={saving || !editable} title={editable ? undefined : completed ? 'Reopen the completed inventory to change findings' : 'The inventory must be ongoing or paused to record findings'} onClick={() => openFinding(row)}>{isFinal(row.verification?.result) ? 'Reopen for recheck' : 'Record finding'}</button></div></td>
         </tr>) : <tr><td colSpan="6">No assets match the selected filters.</td></tr>}</tbody>
       </PaginatedTable></div>

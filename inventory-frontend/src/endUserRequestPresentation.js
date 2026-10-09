@@ -40,6 +40,7 @@ export function maintenanceRequestView(log) {
   return {
     ...log, request_key: String(log.maintenance_log_id), request_number: `REQ-${log.maintenance_log_id}`,
     request_type: requestType, request_label: REQUEST_TYPE_META[requestType].label,
+    request_title: REQUEST_TYPE_META[requestType].requestTitle || `${REQUEST_TYPE_META[requestType].label} Request`,
     icon: REQUEST_TYPE_META[requestType].icon, status, status_label: meta.label, status_tone: meta.tone,
     asset_label: log.asset_name || `Asset #${log.asset_id}`, property_number: log.property_number || '-',
     created_sort: log.created_at || log.maintenance_date || ''
@@ -80,7 +81,7 @@ export function requestNextAction(request) {
     awaiting_receipt: 'Arrange handover of the asset and accessories with the Property Custodian. Accountability remains active until physical receipt.',
     returned: request.return_received_at ? 'Physical receipt recorded. This asset is no longer under your accountability for this issuance.' : 'The issuance record confirms this asset was returned. Accountability for that issuance has ended.',
     resolved: 'Repair completed. Review the recorded work and resulting condition.',
-    beyond_repair: 'The technician found the asset beyond repair. Request a return or disposal assessment.',
+    beyond_repair: 'The technician found the asset beyond repair. Request a return or report it as unserviceable for inspection and review.',
     declined: 'Review the decline reason before submitting a revised request.', cancelled: 'This request was cancelled.'
   })[request.status] || 'Await a staff update.';
 }

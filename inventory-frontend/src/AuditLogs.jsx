@@ -1,4 +1,5 @@
-﻿import { useEffect, useRef, useState } from 'react';
+import PageTitleCard from './PageTitleCard';
+import { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS } from './api';
 import TablePagination from './TablePagination';
@@ -26,7 +27,7 @@ export default function AuditLogs() {
   const [result, setResult] = useState({ data: [], total: 0, last_page: 1 });
   const [page, setPage] = useState(1), [pageSize, setPageSize] = useState(25);
   const [draft, setDraft] = useState(emptyFilters), [filters, setFilters] = useState(emptyFilters);
-  const [refresh, setRefresh] = useState(0), [selected, setSelected] = useState(null);
+  const [selected, setSelected] = useState(null);
   const [loading, setLoading] = useState(false), [error, setError] = useState('');
   useEffect(() => {
     const controller = new AbortController();
@@ -38,8 +39,8 @@ export default function AuditLogs() {
     };
     fetchLogs();
     return () => controller.abort();
-  }, [page, pageSize, filters, refresh]);
-  return <div className="app-container admin-audit-page"><div className="page-header-row"><h2 className="page-title">Audit Trail</h2><button type="button" className="btn btn-gray" disabled={loading} onClick={() => setRefresh(value => value + 1)}>Refresh</button></div>
+  }, [page, pageSize, filters]);
+  return <div className="app-container admin-audit-page"><PageTitleCard className="page-header-row"><h2 className="page-title">Audit Trail</h2></PageTitleCard>
     <form className="admin-filter-toolbar" onSubmit={event => { event.preventDefault(); setPage(1); setFilters({ ...draft }); }}>
       <label>Search<input value={draft.search} placeholder="User or action" onChange={e => setDraft({ ...draft, search: e.target.value })} /></label>
       <label>Action contains<input value={draft.action} placeholder="e.g. return, password" onChange={e => setDraft({ ...draft, action: e.target.value })} /></label>
@@ -49,7 +50,7 @@ export default function AuditLogs() {
     </form>
     {error && <p role="alert">{error}</p>}
     <div className="table-wrapper"><div className="admin-audit-scroll" tabIndex={0} role="region" aria-label="Audit records"><table className="custom-table"><thead><tr><th>User</th><th>Action</th><th>Date &amp; time</th><th>Details</th></tr></thead><tbody>
-      {loading ? <tr><td colSpan={4}>Loading audit trail...</td></tr> : error ? <tr><td colSpan={4}>Audit trail could not be loaded. Try Refresh.</td></tr> : result.data.length ? result.data.map(item => <tr key={item.audit_trail_id}><td>{item.username || `User #${item.user_id}`}</td><td>{item.action}</td><td>{item.timestamp ? new Date(item.timestamp).toLocaleString() : 'Not recorded'}</td><td>{item.details ? <button type="button" className="btn btn-primary" onClick={() => setSelected(item)}>View details</button> : <span className="admin-muted">No additional details</span>}</td></tr>) : <tr><td colSpan={4}>No audit records match these filters.</td></tr>}
+      {loading ? <tr><td colSpan={4}>Loading audit trail...</td></tr> : error ? <tr><td colSpan={4}>Audit trail could not be loaded. Select Apply filters to try again.</td></tr> : result.data.length ? result.data.map(item => <tr key={item.audit_trail_id}><td>{item.username || `User #${item.user_id}`}</td><td>{item.action}</td><td>{item.timestamp ? new Date(item.timestamp).toLocaleString() : 'Not recorded'}</td><td>{item.details ? <button type="button" className="btn btn-primary" onClick={() => setSelected(item)}>View details</button> : <span className="admin-muted">No additional details</span>}</td></tr>) : <tr><td colSpan={4}>No audit records match these filters.</td></tr>}
     </tbody></table></div><TablePagination total={result.total} page={page} pages={result.last_page} start={(page - 1) * pageSize} end={Math.min(page * pageSize, result.total)} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={value => { setPageSize(value); setPage(1); }} loading={loading} /></div>
     {selected && <AuditDetails record={selected} onClose={() => setSelected(null)} />}
   </div>;

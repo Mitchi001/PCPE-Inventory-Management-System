@@ -1,3 +1,4 @@
+import PageTitleCard from './PageTitleCard';
 import { useEffect, useMemo, useState } from 'react';
 import { LARAVEL_API_URLS, getCachedApi } from './api';
 
@@ -586,12 +587,12 @@ const PropertyTags = ({ targetAssetId = '', targetKey = 0 }) => {
 
   return (
     <div className="property-tags-page">
-      <div className="page-header-row property-tags-page-header">
+      <PageTitleCard className="page-header-row property-tags-page-header">
         <div>
           <h2 className="page-title"><i className="fas fa-tags"></i> Property Tag Generator</h2>
           <p className="report-subtitle">Generate and print QR-coded property sticker labels.</p>
         </div>
-      </div>
+      </PageTitleCard>
 
       <div className="property-tags-toolbar">
         <div className="property-tags-selection-summary">

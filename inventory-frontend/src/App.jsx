@@ -1,7 +1,9 @@
+import { PageAccountContext } from './pageAccountContext';
+import AccountPage from './AccountPage';
+import './AccountShell.css';
 import { requestNotification } from './endUserRequestPresentation';
 import { transferNotification } from './transferRequests';
 import PageErrorBoundary from './PageErrorBoundary';
-import { sortNotifications } from './notificationOrder';
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import Login from './Login';
@@ -81,13 +83,6 @@ const safeDate = (value) => {
   return date.toISOString();
 };
 
-const formatNotificationDate = (value) => {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleDateString('en-CA');
-};
-
 const getEndUserRequestType = (maintenanceType = '') => {
   const normalized = String(maintenanceType || '').trim().toLowerCase();
   if (normalized.includes('check') || normalized.includes('inspect')) return 'Checkup';
@@ -134,7 +129,8 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [visitedPages, setVisitedPages] = useState(() => new Set(['dashboard']));
   const endUserDashboardRef = useRef(null);
-  const notificationWrapRef = useRef(null);
+  const staffNavigationRef = useRef(null);
+  const staffMenuButtonRef = useRef(null);
   const [userInfo, setUserInfo] = useState({
     first_name: 'User',
     last_name: '',
@@ -143,7 +139,6 @@ function App() {
     disabled_pages: [],
     profile_picture: null
   });
-  const [notificationOpen, setNotificationOpen] = useState(false);
   const [notificationLoading, setNotificationLoading] = useState(false);
   const [notificationRefresh, setNotificationRefresh] = useState(0);
   const [notificationItems, setNotificationItems] = useState([]);
@@ -185,8 +180,6 @@ function App() {
   const fullName = `${userInfo.first_name || ''} ${userInfo.last_name || ''}`.trim() || userInfo.username || 'User';
   const roleLabel = userInfo.user_type || 'User';
   const notificationStorageKey = userInfo?.user_id ? getNotificationSeenStorageKey(userInfo.user_id) : '';
-  const unreadNotificationCount = notificationItems.filter((item) => !seenNotificationIds.includes(item.id)).length;
-  const notificationPreviewItems = sortNotifications(notificationItems, seenNotificationIds).slice(0, 5);
   const currentMaintenanceTab = MAINTENANCE_TAB_BY_PAGE[currentPage] || '';
   const isNavItemActive = (item) => item.page === currentPage || (Array.isArray(item.children) && item.children.some((child) => isNavItemActive(child)));
   const handleNavSelection = (page) => {
@@ -258,7 +251,6 @@ function App() {
       setAuthenticated(false);
       setCurrentPage('dashboard');
       setVisitedPages(new Set(['dashboard']));
-      setNotificationOpen(false);
       setNotificationItems([]);
       setUserInfo({
         first_name: 'User',
@@ -311,28 +303,24 @@ function App() {
   }, [isMobileViewport, mobileSidebarOpen]);
 
   useEffect(() => {
-    if (!notificationOpen) return undefined;
-
-    const handlePointerDown = (event) => {
-      if (notificationWrapRef.current && !notificationWrapRef.current.contains(event.target)) {
-        setNotificationOpen(false);
-      }
+    if (!isMobileViewport || !mobileSidebarOpen) return;
+    const nav = staffNavigationRef.current;
+    const trigger = staffMenuButtonRef.current;
+    if (!nav) return;
+    const frame = requestAnimationFrame(() => nav.querySelector('button')?.focus());
+    const keydown = event => {
+      if (event.key === 'Escape') { event.preventDefault(); setMobileSidebarOpen(false); }
+      if (event.key !== 'Tab') return;
+      const buttons = [...nav.querySelectorAll('button:not(:disabled)')].filter(button => button.getClientRects().length);
+      const first = buttons[0]; const last = buttons[buttons.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     };
+    nav.addEventListener('keydown', keydown);
+    return () => { cancelAnimationFrame(frame); nav.removeEventListener('keydown', keydown); trigger?.focus(); };
+  }, [isMobileViewport, mobileSidebarOpen]);
 
-    const handleEscape = (event) => {
-      if (event.key === 'Escape') {
-        setNotificationOpen(false);
-      }
-    };
 
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleEscape);
-
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [notificationOpen]);
 
   useEffect(() => {
     if (!authenticated || !notificationStorageKey) {
@@ -750,7 +738,6 @@ function App() {
       markNotificationsSeen([notificationId]);
     }
 
-    setNotificationOpen(false);
     if (target?.type === 'endUserRequests') {
       endUserDashboardRef.current?.openRequestsTab(target.requestId);
       return;
@@ -772,10 +759,6 @@ function App() {
       return;
     }
     setCurrentPage('alerts');
-  };
-
-  const toggleNotifications = () => {
-    setNotificationOpen((prev) => !prev);
   };
 
   const handleLoginSuccess = (userData) => {
@@ -854,100 +837,8 @@ function App() {
 
   // Show End User Dashboard for faculty/end users (user_type_id = 3)
   if (userInfo.user_type === 'End User') {
-    const showEndUserNotifications = !disabledPages.includes('notifications');
-    const showEndUserProfile = !disabledPages.includes('profile');
-
     return (
-      <div className="app-wrapper">
-        {/* TOP HEADER */}
-        <header className="top-header end-user-header">
-          <div className="header-spacer"></div>
-          <div className="branding-section">
-            <img src="/logo.png" alt="BISU Logo" className="bisu-logo" />
-            <div className="school-name">
-              <h1>BOHOL ISLAND STATE UNIVERSITY - CANDIJAY CAMPUS</h1>
-              <p>Physical Count of Property & Equipment Inventory Management System</p>
-            </div>
-          </div>
-          <div className="header-user-controls">
-            <div className="user-profile-actions">
-              {showEndUserNotifications && (
-                <div className="notification-popover-wrap" ref={notificationWrapRef}>
-                <button
-                  type="button"
-                  className={`header-icon-button ${notificationOpen ? 'active' : ''}`}
-                  title="Notifications"
-                  aria-label="Open notifications"
-                  aria-expanded={notificationOpen}
-                  onClick={toggleNotifications}
-                >
-                  <i className="fas fa-bell"></i>
-                  {unreadNotificationCount > 0 && <span className="header-icon-badge">{unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}</span>}
-                </button>
-                {notificationOpen && (
-                  <div className="notification-popover" role="dialog" aria-label="Notifications">
-                    <div className="notification-popover-header">
-                      <h3>Notifications</h3>
-                    </div>
-                    <div className="notification-popover-list">
-                      {notificationLoading ? (
-                        <div className="notification-popover-empty">Loading notifications...</div>
-                      ) : notificationItems.length > 0 ? (
-                        notificationPreviewItems.map((item) => (
-                          (() => {
-                            const isUnread = !seenNotificationIds.includes(item.id);
-                            return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            className={`notification-popover-item ${isUnread ? 'unread' : ''}`}
-                            onClick={() => openNotificationTarget(item, true)}
-                          >
-                            <span className="notification-popover-copy">
-                              <strong>
-                                {item.title}
-                                {isUnread && <span className="notification-item-unread-dot" role="img" aria-label="Unread"></span>}
-                              </strong>
-                              <span>{item.body}</span>
-                              <small>{formatNotificationDate(item.date)}</small>
-                            </span>
-                          </button>
-                            );
-                          })()
-                        ))
-                      ) : (
-                        <div className="notification-popover-empty">No notifications yet.</div>
-                      )}
-                    </div>
-                    <button type="button" className="notification-popover-footer" onClick={() => openNotificationTarget()}>
-                      View all notifications
-                    </button>
-                  </div>
-                )}
-                </div>
-              )}
-            </div>
-            <div className="user-profile">
-              <div className="text-right">
-                <span className="user-name">{userInfo.first_name} {userInfo.last_name}</span>
-                <span className="user-role">{userInfo.user_type}</span>
-              </div>
-              <button
-                className="avatar-circle"
-                title={showEndUserProfile ? 'User Profile' : 'Profile'}
-                onClick={showEndUserProfile ? () => endUserDashboardRef.current?.openProfileTab() : undefined}
-                style={{
-                  backgroundImage: userInfo.profile_picture ? `url('${userInfo.profile_picture}')` : 'none',
-                  backgroundSize: 'cover',
-                  backgroundPosition: 'center'
-                }}
-              >
-                {!userInfo.profile_picture && <i className="fas fa-user"></i>}
-              </button>
-            </div>
-          </div>
-        </header>
-
+      <div className="app-wrapper enduser-app-shell">
         {/* END USER DASHBOARD */}
           <div className="main-layout">
           <DeferredPage minHeight="480px">
@@ -958,107 +849,18 @@ function App() {
     );
   }
 
-  // Show Staff/Admin Dashboard (Property Custodian)
+  // Shared title-card controls for every staff page.
+  const accountContext = {
+    page: currentPage, userInfo, items: notificationItems, seenIds: seenNotificationIds, loading: notificationLoading,
+    notificationsEnabled: showStaffCommunication && !disabledPages.includes('notifications'),
+    profileEnabled: canAccessStaffPage(userInfo.user_type, 'settings', disabledPages),
+    onProfile: () => setCurrentPage('settings'),
+    onOpenNotification: item => openNotificationTarget(item, true),
+    onViewAllNotifications: () => openNotificationTarget(),
+  };
   return (
-    <div className={`app-wrapper ${userInfo?.user_type === 'Inspector' ? 'inspector-shell' : ''} ${isMobileViewport ? 'mobile-shell' : ''}`}>
-      {/* TOP HEADER */}
-      <header className="top-header end-user-header">
-        <button
-          type="button"
-          className={`mobile-nav-toggle ${mobileSidebarOpen ? 'active' : ''}`}
-          onClick={() => setMobileSidebarOpen((prev) => !prev)}
-          aria-label={mobileSidebarOpen ? 'Close navigation menu' : 'Open navigation menu'}
-          aria-expanded={mobileSidebarOpen}
-        >
-          <i className={`fas ${mobileSidebarOpen ? 'fa-times' : 'fa-bars'}`}></i>
-        </button>
-        <div className="header-spacer"></div>
-        <div className="branding-section">
-          <img src="/logo.png" alt="BISU Logo" className="bisu-logo" />
-          <div className="school-name">
-            <h1>BOHOL ISLAND STATE UNIVERSITY - CANDIJAY CAMPUS</h1>
-            <p>Physical Count of Property & Equipment Inventory Management System</p>
-          </div>
-        </div>
-        <div className="header-user-controls">
-          <div className="user-profile-actions">
-            {showStaffCommunication && (
-              <div className="notification-popover-wrap" ref={notificationWrapRef}>
-                <button
-                  type="button"
-                  className={`header-icon-button ${notificationOpen ? 'active' : ''}`}
-                  title="Notifications"
-                  aria-label="Open notifications"
-                  aria-expanded={notificationOpen}
-                  onClick={toggleNotifications}
-                >
-                  <i className="fas fa-bell"></i>
-                  {unreadNotificationCount > 0 && <span className="header-icon-badge">{unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}</span>}
-                </button>
-                {notificationOpen && (
-                  <div className="notification-popover" role="dialog" aria-label="Notifications">
-                    <div className="notification-popover-header">
-                      <h3>Notifications</h3>
-                    </div>
-                    <div className="notification-popover-list">
-                      {notificationLoading ? (
-                        <div className="notification-popover-empty">Loading notifications...</div>
-                      ) : notificationItems.length > 0 ? (
-                        notificationPreviewItems.map((item) => (
-                          (() => {
-                            const isUnread = !seenNotificationIds.includes(item.id);
-                            return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            className={`notification-popover-item ${isUnread ? 'unread' : ''}`}
-                            onClick={() => openNotificationTarget(item, true)}
-                          >
-                            <span className="notification-popover-copy">
-                              <strong>
-                                {item.title}
-                                {isUnread && <span className="notification-item-unread-dot" role="img" aria-label="Unread"></span>}
-                              </strong>
-                              <span>{item.body}</span>
-                              <small>{formatNotificationDate(item.date)}</small>
-                            </span>
-                          </button>
-                            );
-                          })()
-                        ))
-                      ) : (
-                        <div className="notification-popover-empty">No notifications yet.</div>
-                      )}
-                    </div>
-                    <button type="button" className="notification-popover-footer" onClick={() => openNotificationTarget()}>
-                      View all notifications
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-          <div className="user-profile">
-            <div className="text-right">
-              <span className="user-name">{userInfo.first_name} {userInfo.last_name}</span>
-              <span className="user-role">{userInfo.user_type}</span>
-            </div>
-            <button
-              className="avatar-circle"
-              onClick={showSettingsInSidebar ? () => setCurrentPage('settings') : undefined}
-              title={showSettingsInSidebar ? 'Click to view profile' : 'Profile'}
-              style={{
-                backgroundImage: userInfo.profile_picture ? `url('${userInfo.profile_picture}')` : 'none',
-                backgroundSize: 'cover',
-                backgroundPosition: 'center'
-              }}
-            >
-              {!userInfo.profile_picture && <i className="fas fa-user"></i>}
-            </button>
-          </div>
-        </div>
-      </header>
-
+    <PageAccountContext.Provider value={accountContext}>
+    <div className={`app-wrapper account-app-shell ${userInfo?.user_type === 'Inspector' ? 'inspector-shell' : ''} ${isMobileViewport ? 'mobile-shell' : ''}`}>
       <div
         className={`mobile-sidebar-backdrop ${isMobileViewport && mobileSidebarOpen ? 'visible' : ''}`}
         onClick={() => setMobileSidebarOpen(false)}
@@ -1067,17 +869,18 @@ function App() {
 
       <div className="main-layout">
         {/* SIDEBAR */}
-        <div className={`sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${isMobileViewport && mobileSidebarOpen ? 'mobile-open' : ''}`}>
+        <div id="staff-navigation" ref={staffNavigationRef} inert={isMobileViewport && !mobileSidebarOpen} className={`sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${isMobileViewport && mobileSidebarOpen ? 'mobile-open' : ''}`}>
           <button
             type="button"
             className="sidebar-toggle-btn"
-            onClick={() => setSidebarCollapsed((prev) => !prev)}
-            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            onClick={() => isMobileViewport ? setMobileSidebarOpen(false) : setSidebarCollapsed((prev) => !prev)}
+            title={isMobileViewport ? 'Close menu' : sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={isMobileViewport ? 'Close menu' : sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
-            <i className={`fas ${sidebarCollapsed ? 'fa-chevron-right' : 'fa-chevron-left'}`}></i>
+            <span aria-hidden="true">{isMobileViewport ? '\u00d7' : sidebarCollapsed ? '\u203a' : '\u2039'}</span>
           </button>
 
+          <div className="sidebar-brand account-school-brand"><img src="/logo.png" alt="BISU logo" /><div className="brand-text"><h3>Bohol Island State University</h3><p>Candijay Campus</p></div></div>
           {!sidebarCollapsed && (
             <div className="signed-in-card">
               <span className="signed-in-label">SIGNED IN AS</span>
@@ -1144,9 +947,10 @@ function App() {
         </div>
 
         {/* CONTENT AREA */}
-        <div className="content-area">
+        <div className="content-area" inert={isMobileViewport && mobileSidebarOpen}>
+          <div className="account-mobile-menu-bar"><button ref={staffMenuButtonRef} type="button" aria-label="Open menu" aria-expanded={mobileSidebarOpen} aria-controls="staff-navigation" onClick={() => setMobileSidebarOpen(true)}><span aria-hidden="true">&#9776;</span> Menu</button></div>
           {visitedPages.has('dashboard') && (
-            <div style={{ display: currentPage === 'dashboard' ? 'block' : 'none' }}>
+            <AccountPage active={currentPage === 'dashboard'}>
               <DeferredPage minHeight="420px">
                 {isClerkInventory ? (
                   <ClerkDashboard onNavigate={handleDashboardNavigate} userInfo={userInfo} isActive={currentPage === 'dashboard'} />
@@ -1156,114 +960,115 @@ function App() {
                   <Dashboard userType={userInfo.user_type} onNavigate={handleDashboardNavigate} />
                 )}
               </DeferredPage>
-            </div>
+            </AccountPage>
           )}
           {visitedPages.has('technicianDashboard') && isTechnicianLikeRole(userInfo.user_type) && (
-            <div style={{ display: currentPage === 'technicianDashboard' ? 'block' : 'none' }}>
+            <AccountPage active={currentPage === 'technicianDashboard'}>
               <DeferredPage minHeight="420px">
                 <TechnicianDashboard onNavigate={handleDashboardNavigate} userInfo={userInfo} />
               </DeferredPage>
-            </div>
+            </AccountPage>
           )}
           {visitedPages.has('issuance') && (
-            <div style={{ display: currentPage === 'issuance' ? 'block' : 'none' }}>
+            <AccountPage active={currentPage === 'issuance'}>
               <DeferredPage><Issuance initialTab={issuanceTabTarget.tab} initialTabKey={issuanceTabTarget.key} initialOverdue={issuanceTabTarget.overdue} /></DeferredPage>
-            </div>
+            </AccountPage>
           )}
           {visitedPages.has('assets') && (
-            <div style={{ display: currentPage === 'assets' ? 'block' : 'none' }}>
+            <AccountPage active={currentPage === 'assets'}>
               <DeferredPage><Assets onOpenPropertyTag={handleOpenPropertyTag} initialAction={assetActionTarget.action} initialActionKey={assetActionTarget.key} /></DeferredPage>
-            </div>
+            </AccountPage>
           )}
           {visitedPages.has('endusers') && (
-            <div style={{ display: currentPage === 'endusers' ? 'block' : 'none' }}>
+            <AccountPage active={currentPage === 'endusers'}>
               <DeferredPage><EndUsers /></DeferredPage>
-            </div>
+            </AccountPage>
           )}
           {visitedPages.has('datamanagement') && canManageData && (
-            <div style={{ display: currentPage === 'datamanagement' ? 'block' : 'none' }}>
+            <AccountPage active={currentPage === 'datamanagement'}>
               <DeferredPage><DataManagement isActive={currentPage === 'datamanagement'} /></DeferredPage>
-            </div>
+            </AccountPage>
           )}
           {visitedPages.has('users') && canManageUserRecords && (
-            <div style={{ display: currentPage === 'users' ? 'block' : 'none' }}>
+            <AccountPage active={currentPage === 'users'}>
               <DeferredPage><Admin /></DeferredPage>
-            </div>
+            </AccountPage>
           )}
           {(visitedPages.has('inventorySessions') || visitedPages.has('clerkInventorySessions')) && canUseInventoryRoutes && (
-            <div style={{ display: ['inventorySessions', 'clerkInventorySessions'].includes(currentPage) ? 'block' : 'none' }}>
+            <AccountPage active={['inventorySessions', 'clerkInventorySessions'].includes(currentPage)}>
               <DeferredPage><InventorySessions sessionTarget={helperSessionTarget} userInfo={userInfo} onNavigate={handleDashboardNavigate} isActive={['inventorySessions', 'clerkInventorySessions'].includes(currentPage)} /></DeferredPage>
-            </div>
+            </AccountPage>
           )}
           {visitedPages.has('physicalCount') && (
-            <div style={{ display: currentPage === 'physicalCount' ? 'block' : 'none' }}>
+            <AccountPage active={currentPage === 'physicalCount'}>
               <DeferredPage><PhysicalCount userInfo={userInfo} isActive={currentPage === 'physicalCount'} /></DeferredPage>
-            </div>
+            </AccountPage>
           )}
           {visitedPages.has('scannedAssets') && (
-            <div style={{ display: currentPage === 'scannedAssets' ? 'block' : 'none' }}>
+            <AccountPage active={currentPage === 'scannedAssets'}>
               <DeferredPage><ScannedAssets onNavigate={handleDashboardNavigate} userInfo={userInfo} isActive={currentPage === 'scannedAssets'} initialYear={scannedAssetsTarget.year} initialView={scannedAssetsTarget.view} initialViewKey={scannedAssetsTarget.key} /></DeferredPage>
-            </div>
+            </AccountPage>
           )}
           {visitedPages.has('discrepancyPreview') && (
-            <div style={{ display: currentPage === 'discrepancyPreview' ? 'block' : 'none' }}>
+            <AccountPage active={currentPage === 'discrepancyPreview'}>
               <DeferredPage><DiscrepancyPreview userInfo={userInfo} isActive={currentPage === 'discrepancyPreview'} initialSessionId={discrepancyPreviewTarget.sessionId} initialIssue={discrepancyPreviewTarget.issue} initialIssueKey={discrepancyPreviewTarget.key} /></DeferredPage>
-            </div>
+            </AccountPage>
           )}
           {(visitedPages.has('physicalCountReview') || visitedPages.has('discrepancyValidation') || visitedPages.has('conditionVerification')) && (
-            <div style={{ display: ['physicalCountReview', 'discrepancyValidation', 'conditionVerification'].includes(currentPage) ? 'block' : 'none' }}>
+            <AccountPage active={['physicalCountReview', 'discrepancyValidation', 'conditionVerification'].includes(currentPage)}>
               <DeferredPage><DiscrepancyValidation initialTab={currentPage === 'physicalCountReview' ? 'sessions' : undefined} onNavigate={setCurrentPage} userInfo={userInfo} isActive={['physicalCountReview', 'discrepancyValidation', 'conditionVerification'].includes(currentPage)} /></DeferredPage>
-            </div>
+            </AccountPage>
           )}
           {visitedPages.has('disposalVerification') && (
-            <div style={{ display: currentPage === 'disposalVerification' ? 'block' : 'none' }}>
+            <AccountPage active={currentPage === 'disposalVerification'}>
               <DeferredPage><DisposalVerification key={inspectorReportsKey} summaryNavigationKey={disposalSummaryKey} userInfo={userInfo} onNavigate={handleDashboardNavigate} isActive={currentPage === 'disposalVerification'} /></DeferredPage>
-            </div>
+            </AccountPage>
           )}
           {Object.prototype.hasOwnProperty.call(MAINTENANCE_TAB_BY_PAGE, currentPage) && (
             <DeferredPage><Maintenance userType={userInfo.user_type} initialTab={currentMaintenanceTab} initialWorkTarget={maintenanceTarget} onWorkTargetHandled={() => setMaintenanceTarget(current => ({ ...current, maintenanceLogId: null }))} onTabChange={tab => setCurrentPage(tab === 'history' ? 'maintenanceHistory' : 'maintenanceWork')} /></DeferredPage>
           )}
           {visitedPages.has('inspectorAssigned') && (
-            <div style={{ display: currentPage === 'inspectorAssigned' ? 'block' : 'none' }}>
+            <AccountPage active={currentPage === 'inspectorAssigned'}>
               <DeferredPage><InspectorModule key={inspectorTarget.key} initialStatus={inspectorTarget.status} onNavigate={handleDashboardNavigate} userInfo={userInfo} mode="assigned" isActive={currentPage === 'inspectorAssigned'} /></DeferredPage>
-            </div>
+            </AccountPage>
           )}
           {visitedPages.has('inspectorHistory') && (
-            <div style={{ display: currentPage === 'inspectorHistory' ? 'block' : 'none' }}>
+            <AccountPage active={currentPage === 'inspectorHistory'}>
               <DeferredPage><InspectorModule onNavigate={handleDashboardNavigate} userInfo={userInfo} mode="history" isActive={currentPage === 'inspectorHistory'} /></DeferredPage>
-            </div>
+            </AccountPage>
           )}
           {visitedPages.has('reports') && canGenerateInventoryReports && (
-            <div style={{ display: currentPage === 'reports' ? 'block' : 'none' }}>
+            <AccountPage active={currentPage === 'reports'}>
               <DeferredPage>
                 <Reports userType={userInfo.user_type} userInfo={userInfo} isActive={currentPage === 'reports'} navigationTarget={reportNavigationTarget} onNavigate={handleDashboardNavigate} />
               </DeferredPage>
-            </div>
+            </AccountPage>
           )}
           {visitedPages.has('auditlogs') && canOpenAuditLogs && (
-            <div style={{ display: currentPage === 'auditlogs' ? 'block' : 'none' }}>
+            <AccountPage active={currentPage === 'auditlogs'}>
               <DeferredPage><AuditLogs /></DeferredPage>
-            </div>
+            </AccountPage>
           )}
           {visitedPages.has('notifications') && (
-            <div style={{ display: currentPage === 'notifications' ? 'block' : 'none' }}>
+            <AccountPage active={currentPage === 'notifications'}>
               <DeferredPage><InventoryRoleNotifications role="clerk" userInfo={userInfo} isActive={currentPage === 'notifications'} seenIds={seenNotificationIds} onMarkRead={markNotificationsSeen} onOpen={item => openNotificationTarget(item, true)} /></DeferredPage>
-            </div>
+            </AccountPage>
           )}
           {currentPage === 'alerts' && <DeferredPage><Alerts userType={userInfo.user_type} /></DeferredPage>}
           {visitedPages.has('propertytags') && (
-            <div style={{ display: currentPage === 'propertytags' ? 'block' : 'none' }}>
+            <AccountPage active={currentPage === 'propertytags'}>
               <DeferredPage><PropertyTags targetAssetId={propertyTagTarget.assetId} targetKey={propertyTagTarget.key} /></DeferredPage>
-            </div>
+            </AccountPage>
           )}
           {visitedPages.has('settings') && (
-            <div style={{ display: currentPage === 'settings' ? 'block' : 'none' }}>
+            <AccountPage active={currentPage === 'settings'}>
               <DeferredPage><Settings onProfileUpdate={handleProfileUpdate} userInfo={userInfo} /></DeferredPage>
-            </div>
+            </AccountPage>
           )}
         </div>
       </div>
     </div>
+    </PageAccountContext.Provider>
   );
 }
 

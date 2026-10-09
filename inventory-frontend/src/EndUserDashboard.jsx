@@ -1,7 +1,12 @@
+import PageTitleCard from './PageTitleCard';
+import EndUserProfileDetails from './EndUserProfileDetails';
+import { PageAccountContext } from './pageAccountContext';
+import AccountPage from './AccountPage';
 import { buildEndUserRequests, requestCategory, openRequestsByAsset, formatRequestDate, dashboardAction } from './endUserRequestPresentation';
 import './EndUserWorkspace.css';
 import PaginatedTable from './PaginatedTable';
 import EndUserAssetOverview from './EndUserAssetOverview';
+import EndUserLifecycleOverview from './EndUserLifecycleOverview';
 import { useState, useEffect, useImperativeHandle, forwardRef, useMemo, useCallback, useRef } from 'react';
 import axios from 'axios';
 import AssetRequestModal from './AssetRequestModal';
@@ -26,8 +31,36 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
   const assetRequestsByAssetId = openRequestsByAsset(requests);
   const [recipientOptions, setRecipientOptions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [assetWorkspaceError, setAssetWorkspaceError] = useState('');
   const [activeTab, setActiveTab] = useState('overview');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [isMobileNavigation, setIsMobileNavigation] = useState(() => window.matchMedia('(max-width: 720px)').matches);
+  const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
+  const navigationRef = useRef(null);
+  const menuButtonRef = useRef(null);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 720px)');
+    const update = () => { setIsMobileNavigation(media.matches); setMobileNavigationOpen(false); };
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  useEffect(() => {
+    if (!isMobileNavigation || !mobileNavigationOpen) return;
+    const sidebar = navigationRef.current;
+    const menuButton = menuButtonRef.current;
+    const focusFrame = requestAnimationFrame(() => sidebar.querySelector('button')?.focus());
+    const handleKey = event => {
+      if (event.key === 'Escape') { event.preventDefault(); setMobileNavigationOpen(false); }
+      if (event.key !== 'Tab') return;
+      const buttons = [...sidebar.querySelectorAll('button:not(:disabled)')];
+      const first = buttons[0];
+      const last = buttons[buttons.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    };
+    sidebar.addEventListener('keydown', handleKey);
+    return () => { cancelAnimationFrame(focusFrame); sidebar.removeEventListener('keydown', handleKey); menuButton?.focus(); };
+  }, [isMobileNavigation, mobileNavigationOpen]);
   const [profileTab, setProfileTab] = useState('profile');
   const [formData, setFormData] = useState({
     first_name: '',
@@ -45,7 +78,8 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
     confirm_password: ''
   });
   const [profilePicture, setProfilePicture] = useState(null);
-  const [previewUrl, setPreviewUrl] = useState('/default-avatar.png');
+  const [previewUrl, setPreviewUrl] = useState(userInfo?.profile_picture || null);
+  const [savedProfilePicture, setSavedProfilePicture] = useState(userInfo?.profile_picture || null);
   const [message, setMessage] = useState('');
   const [messageType, setMessageType] = useState('');
   const [profileLoading, setProfileLoading] = useState(false);
@@ -90,6 +124,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
   const openTab = useCallback((page) => {
     if (canOpenTab(page)) {
       setActiveTab(page);
+      setMobileNavigationOpen(false);
     }
   }, [canOpenTab]);
   const toConditionId = (value) => Number(value || 0);
@@ -138,6 +173,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
   const fetchAssetWorkspace = useCallback(async () => {
     try {
       setLoading(true);
+      setAssetWorkspaceError('');
       const endUserId = userInfo?.end_user_id || userInfo?.user_id;
       if (!endUserId) {
         setIssuedAssets([]);
@@ -157,9 +193,8 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
         axios.get(LARAVEL_API_URLS.transferRequests, { withCredentials: true })
       ]);
 
-      if (issuanceResponse.data && Array.isArray(issuanceResponse.data)) {
-        setIssuedAssets(issuanceResponse.data);
-      }
+      if (!Array.isArray(issuanceResponse.data)) throw new Error('Invalid issued-assets response');
+      setIssuedAssets(issuanceResponse.data);
 
       const maintenanceLogs = Array.isArray(maintenanceResponse.data?.maintenance_logs) ? maintenanceResponse.data.maintenance_logs : [];
       const currentUserId = Number(userInfo?.user_id || 0);
@@ -169,6 +204,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
       setRecipientOptions(endUsers.filter((user) => Number(user.user_id) !== currentUserId));
     } catch (error) {
       console.error('Error fetching issued assets:', error);
+      setAssetWorkspaceError('Asset lifecycle information could not be loaded. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -195,20 +231,35 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
       });
       if (userInfo.profile_picture) {
         setPreviewUrl(userInfo.profile_picture);
+        setSavedProfilePicture(userInfo.profile_picture);
       }
     }
   }, [userInfo]);
 
   const handleProfilePictureChange = (e) => {
     const file = e.target.files[0];
-    if (file) {
-      setProfilePicture(file);
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setPreviewUrl(reader.result);
-      };
-      reader.readAsDataURL(file);
+    e.target.value = '';
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/gif'].includes(file.type) || file.size > 2 * 1024 * 1024) {
+      setMessageType('error');
+      setMessage('Choose a JPG, PNG, or GIF image no larger than 2 MB.');
+      return;
     }
+    setProfilePicture(file);
+    setMessage('');
+  };
+
+  useEffect(() => {
+    if (!profilePicture) return;
+    const url = URL.createObjectURL(profilePicture);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [profilePicture]);
+
+  const cancelProfilePicture = () => {
+    setProfilePicture(null);
+    setPreviewUrl(savedProfilePicture);
+    setMessage('');
   };
 
   const handleProfileSubmit = async (e) => {
@@ -236,6 +287,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
 
       if (response.data.profile_picture) {
         setPreviewUrl(response.data.profile_picture);
+        setSavedProfilePicture(response.data.profile_picture);
       }
       setProfilePicture(null);
       
@@ -345,9 +397,11 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
     return () => {
       dialog.close();
       document.body.style.overflow = previousOverflow;
-      assetViewButtonRef.current?.focus({ preventScroll: true });
+      const trigger = assetViewButtonRef.current?.isConnected ? assetViewButtonRef.current
+        : document.querySelector(`[data-asset-view-id="${selectedAssetId}"]`);
+      trigger?.focus({ preventScroll: true });
     };
-  }, [assetDetailsOpen]);
+  }, [assetDetailsOpen, selectedAssetId]);
   const openRequests = requests.filter(request => requestCategory(request) === 'open');
   const pendingRequestCount = openRequests.length;
   const userActions = openRequests.filter(request => dashboardAction(request).group === 'user');
@@ -361,6 +415,14 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
     setAssetListTab(tab);
     openTab('assets');
   };
+  const openDashboardAsset = (asset, trigger) => {
+    assetViewButtonRef.current = trigger;
+    setAssetSearch('');
+    setAssetListTab('active');
+    setAssetDetailsTab('details');
+    setSelectedAssetId(asset.issuance_id || asset.asset_id);
+    openTab('assets');
+  };
 
   useEffect(() => {
     const existsInList = filteredIssuedAssets.some((asset) => Number(asset.issuance_id || asset.asset_id) === Number(selectedAssetId));
@@ -368,10 +430,6 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
       setSelectedAssetId(null);
     }
   }, [filteredIssuedAssets, selectedAssetId]);
-
-  useEffect(() => {
-    setSelectedAssetId(null);
-  }, [assetListTab]);
 
   const formatDate = formatRequestDate;
   const selectedAssetRequest = selectedAsset ? assetRequestsByAssetId[selectedAsset.asset_id] : null;
@@ -465,80 +523,6 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
     return `PHP ${amount.toLocaleString()}`;
   };
 
-  const getEffectiveLastCountDate = (asset) =>
-    asset?.effective_last_count_date || asset?.last_physical_count_date || asset?.date_added || asset?.date_acquired || '';
-
-  const getLifeMetrics = (asset) => {
-    const usefulLifeYears = Math.max(1, Number(asset?.useful_life_years || 5));
-    if (!asset?.date_acquired) {
-      return {
-        usefulLifeYears,
-        ageYears: 0,
-        usedPercent: 0,
-        remainingYearsText: `${usefulLifeYears.toFixed(1)} yrs remaining`
-      };
-    }
-
-    const acquired = new Date(asset.date_acquired);
-    if (Number.isNaN(acquired.getTime())) {
-      return {
-        usefulLifeYears,
-        ageYears: 0,
-        usedPercent: 0,
-        remainingYearsText: `${usefulLifeYears.toFixed(1)} yrs remaining`
-      };
-    }
-
-    const today = new Date();
-    const ageMs = Math.max(0, today.getTime() - acquired.getTime());
-    const ageYears = ageMs / (1000 * 60 * 60 * 24 * 365.25);
-    const usedPercentRaw = (ageYears / usefulLifeYears) * 100;
-    const usedPercent = Math.max(0, Math.min(100, Math.round(usedPercentRaw)));
-    const remainingYears = Math.max(0, usefulLifeYears - ageYears);
-
-    return {
-      usefulLifeYears,
-      ageYears,
-      usedPercent,
-      remainingYearsText: `${remainingYears.toFixed(1)} yrs remaining`
-    };
-  };
-
-  const getRiskAdjustmentRate = (riskLevel) => {
-    const normalized = String(riskLevel || '').trim().toLowerCase();
-    if (normalized === 'replacement_due') return 0.4;
-    if (normalized === 'critical_condition') return 0.25;
-    if (normalized === 'near_eol') return 0.1;
-    return 0;
-  };
-
-  const getRiskAdjustedLifeMetrics = (asset) => {
-    const base = getLifeMetrics(asset);
-    const adjustmentRate = getRiskAdjustmentRate(asset?.risk_level);
-    const adjustedUsefulLifeYears = Math.max(1, base.usefulLifeYears * (1 - adjustmentRate));
-    const adjustedUsedPercent = Math.max(0, Math.min(160, Math.round((base.ageYears / adjustedUsefulLifeYears) * 100)));
-    const adjustedRemainingYears = Math.max(0, adjustedUsefulLifeYears - base.ageYears);
-
-    return {
-      adjustedUsedPercent,
-      adjustedRemainingYearsText: `${adjustedRemainingYears.toFixed(1)} yrs remaining`,
-      adjustedUsefulLifeYears,
-      deductedYears: Math.max(0, base.usefulLifeYears - adjustedUsefulLifeYears),
-      adjustmentRate
-    };
-  };
-  const selectedAssetLifeMetrics = selectedAsset
-    ? getLifeMetrics(selectedAsset)
-    : { usefulLifeYears: 5, ageYears: 0, usedPercent: 0, remainingYearsText: '0.0 yrs remaining' };
-  const selectedAssetRiskAdjustedMetrics = selectedAsset
-    ? getRiskAdjustedLifeMetrics(selectedAsset)
-    : {
-        adjustedUsedPercent: 0,
-        adjustedRemainingYearsText: '0.0 yrs remaining',
-        adjustedUsefulLifeYears: 5,
-        deductedYears: 0,
-        adjustmentRate: 0
-      };
   const fullName = `${userInfo?.first_name || ''} ${userInfo?.last_name || ''}`.trim() || userInfo?.username || 'User';
   const firstName = userInfo?.first_name || fullName;
   const roleLabel = userInfo?.user_type || 'End User';
@@ -703,19 +687,29 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
     URL.revokeObjectURL(link.href);
   };
   return (
-    <div className="dashboard-layout">
+    <PageAccountContext.Provider value={{ page: activeTab, userInfo, items: notificationItems, seenIds: seenNotificationIds,
+      notificationsEnabled: canOpenTab('notifications'), profileEnabled: canOpenTab('profile'),
+      onProfile: () => openTab('profile'), onNotifications: () => openTab('notifications') }}>
+    <div className={`dashboard-layout enduser-dashboard-layout${mobileNavigationOpen ? ' navigation-open' : ''}`}>
       {/* SIDEBAR */}
-      <div className={`enduser-sidebar ${sidebarCollapsed ? 'collapsed' : ''}`}>
+      {isMobileNavigation && mobileNavigationOpen && <button type="button" className="enduser-navigation-backdrop" aria-label="Close navigation" onClick={() => setMobileNavigationOpen(false)} />}
+      <nav id="enduser-navigation" ref={navigationRef} aria-label="Main navigation" inert={isMobileNavigation && !mobileNavigationOpen}
+        className={`enduser-sidebar ${!isMobileNavigation && sidebarCollapsed ? 'collapsed' : ''} ${mobileNavigationOpen ? 'mobile-open' : ''}`}>
         <button
           type="button"
           className="enduser-sidebar-toggle-btn"
-          onClick={() => setSidebarCollapsed((prev) => !prev)}
-          title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          onClick={() => isMobileNavigation ? setMobileNavigationOpen(false) : setSidebarCollapsed((prev) => !prev)}
+          title={isMobileNavigation ? 'Close menu' : sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={isMobileNavigation ? 'Close menu' : sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-expanded={isMobileNavigation ? mobileNavigationOpen : !sidebarCollapsed}
         >
-          <i className={`fas ${sidebarCollapsed ? 'fa-chevron-right' : 'fa-chevron-left'}`}></i>
+          <span aria-hidden="true">{isMobileNavigation ? '\u00d7' : sidebarCollapsed ? '\u203a' : '\u2039'}</span>
         </button>
 
+        <div className="enduser-sidebar-brand">
+          <img src="/logo.png" alt="BISU logo" className="enduser-school-logo" />
+          <div className="enduser-brand-text"><h3>Bohol Island State University</h3><p>Candijay Campus</p></div>
+        </div>
         <div className="enduser-signed-in-card">
           <span className="enduser-signed-label">SIGNED IN AS</span>
           <h4>{fullName}</h4>
@@ -729,6 +723,8 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
                 className={activeTab === item.page ? 'active' : ''}
                 onClick={() => openTab(item.page)}
                 title={item.label}
+                aria-label={item.page === 'notifications' ? `Notifications (${notificationItems.filter(item => !seenNotificationIds.includes(item.id)).length} unread)` : item.label}
+                aria-current={activeTab === item.page ? 'page' : undefined}
               >
                 <i className={item.icon}></i> <span className="enduser-nav-text">{item.label}{item.page === 'notifications' && notificationItems.some(item => !seenNotificationIds.includes(item.id)) ? ` (${notificationItems.filter(item => !seenNotificationIds.includes(item.id)).length})` : ''}</span>
               </button>
@@ -742,25 +738,30 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
               className={activeTab === profileNavItem.page ? 'active' : ''}
               onClick={() => openTab(profileNavItem.page)}
               title={profileNavItem.label}
+              aria-label={profileNavItem.label}
             >
               <i className={profileNavItem.icon}></i> <span className="enduser-nav-text">{profileNavItem.label}</span>
             </button>
           )}
-          <button className="logout-btn" onClick={onLogout} title="Logout">
+          <button className="logout-btn" onClick={onLogout} title="Logout" aria-label="Logout">
             <i className="fas fa-sign-out-alt"></i> <span className="enduser-nav-text">Logout</span>
           </button>
         </div>
-      </div>
+      </nav>
 
       {/* CONTENT AREA */}
-      <div className="content-area">
+      <div className="content-area" inert={isMobileNavigation && mobileNavigationOpen}>
+        <div className="enduser-mobile-menu-bar"><button type="button" ref={menuButtonRef} aria-label="Open menu" aria-expanded={mobileNavigationOpen} aria-controls="enduser-navigation" onClick={() => setMobileNavigationOpen(true)}><span aria-hidden="true">&#9776;</span> Menu</button></div>
         {/* End User Overview */}
         {activeTab === 'overview' && (
           <div className="dashboard-container enduser-overview-dashboard">
-            <div className="enduser-overview-heading">
+            <PageTitleCard className="enduser-overview-heading">
+              <div>
               <h2>Dashboard</h2>
               <p>Your assigned assets, requests, and next actions</p>
-            </div>
+              </div>
+
+            </PageTitleCard>
 
             <div className="enduser-overview-welcome">
               <div>
@@ -792,20 +793,26 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
               ))}
             </div>
             <div className="enduser-dashboard-panels">
+              <div className="enduser-dashboard-main-column">
+              {canOpenTab('assets') && <EndUserLifecycleOverview assets={activeIssuedAssets} loading={loading} error={assetWorkspaceError}
+                conditionLabel={getCurrentConditionLabel} onViewAsset={openDashboardAsset} onViewAll={() => openAssetList('active')} onRetry={fetchAssetWorkspace} />}
               <section className="enduser-overview-assets-panel">
                 <div className="enduser-overview-assets-header"><h3>Requests to follow up</h3></div>
-                {loading ? <p className="enduser-dashboard-empty">Loading requests...</p> : [
-                  { title: 'Your action', items: userActions, empty: 'Nothing needs your action right now.' },
-                  { title: 'Waiting for staff', items: staffActions, empty: 'No requests are waiting for staff.' }
-                ].map(group => <section className="enduser-action-group" key={group.title} aria-label={group.title}>
+                {loading ? <p className="enduser-dashboard-empty">Loading requests...</p>
+                  : assetWorkspaceError ? <p className="enduser-dashboard-empty" role="status">Requests could not be loaded. Please try again.</p>
+                  : openRequests.length === 0 ? <div className="enduser-dashboard-empty enduser-followup-empty" role="status"><strong>No requests to follow up</strong><p>You have no open requests at the moment.</p></div> : [
+                  { title: 'Your action', items: userActions },
+                  { title: 'Waiting for staff', items: staffActions }
+                ].filter(group => group.items.length > 0).map(group => <section className="enduser-action-group" key={group.title} aria-label={group.title}>
                   <h4>{group.title} <span>{group.items.length}</span></h4>
-                  {group.items.length ? group.items.slice(0, 3).map(request => <article className="enduser-dashboard-action" key={request.request_key}>
+                  {group.items.slice(0, 3).map(request => <article className="enduser-dashboard-action" key={request.request_key}>
                     <div><strong>{request.asset_label} · {request.request_label}</strong><small>{request.property_number}</small><p>{dashboardAction(request).summary}</p></div>
                     <div className="enduser-dashboard-action-controls"><span className={`enduser-request-status ${request.status_tone}`}>{request.status_label}</span><button type="button" disabled={!canOpenTab('requests')} onClick={() => viewRequest(request)}>View request</button></div>
-                  </article>) : <p className="enduser-dashboard-empty">{group.empty}</p>}
+                  </article>)}
                 </section>)}
-                {canOpenTab('requests') && <button type="button" className="enduser-dashboard-link" onClick={() => openRequestList('open')}>View all open requests</button>}
+                {!loading && canOpenTab('requests') && <button type="button" className="enduser-dashboard-link" onClick={() => openRequestList(!assetWorkspaceError && openRequests.length > 0 ? 'open' : '')}>{!assetWorkspaceError && openRequests.length > 0 ? 'View all open requests' : 'View request history'}</button>}
               </section>
+              </div>
               <section className="enduser-overview-assets-panel">
                 <div className="enduser-overview-assets-header"><h3>Recent activity</h3></div>
                 {notificationLoading ? <p className="enduser-dashboard-empty">Loading activity...</p> : notificationItems.length ? [...notificationItems].sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).slice(0, 4).map(item => <button type="button" className="enduser-dashboard-request" key={item.id} onClick={() => onOpenNotification(item)}><span><strong>{item.title}</strong><span className="enduser-dashboard-activity-summary">{item.asset_summary || item.body}</span><small>{formatDate(item.date)}</small></span><i className="fas fa-chevron-right" aria-hidden="true" /></button>) : <p className="enduser-dashboard-empty">No recent activity.</p>}
@@ -817,10 +824,10 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
       {/* My Assets Tab */}
       {activeTab === 'assets' && (
         <div className="enduser-assets-page">
-          <div className="enduser-overview-heading">
+          <PageTitleCard className="enduser-overview-heading"><div>
             <h2><i className="fas fa-boxes"></i> My Assets</h2>
             <p>View and manage assets assigned to you</p>
-          </div>
+          </div></PageTitleCard>
 
           <div className="enduser-assets-summary">
             <div className="enduser-assets-summary-card">
@@ -929,6 +936,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
                           <td className="enduser-asset-actions-cell">
                             <div className="enduser-asset-row-actions">
                             <button type="button" className="btn btn-primary enduser-asset-view-button"
+                              data-asset-view-id={assetId}
                               aria-label={`View details for ${asset.asset_name || 'asset'} (${asset.property_number || assetId})`}
                               aria-expanded={isSelected}
                               aria-haspopup="dialog"
@@ -982,7 +990,6 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
                     <p>{selectedAsset.property_number || '-'}</p>
                     <div className="asset-overview-badges">
                       <span className="enduser-status-pill">{getAssetStatusLabel(selectedAsset)}</span>
-                      <span className={`enduser-condition-pill ${toConditionId(selectedAsset.current_condition_id) <= 2 ? 'good' : toConditionId(selectedAsset.current_condition_id) === 3 ? 'fair' : 'poor'}`}>{getCurrentConditionLabel(selectedAsset)}</span>
                     </div>
                     </div>
                   </div>
@@ -1005,10 +1012,8 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
                 </div>
 
                   <EndUserAssetOverview asset={selectedAsset} formatDate={formatDate} formatMoney={formatMoney}
-                    lifeMetrics={selectedAssetLifeMetrics} riskMetrics={selectedAssetRiskAdjustedMetrics}
                     conditionLabel={getCurrentConditionLabel(selectedAsset)}
                     conditionTone={toConditionId(selectedAsset.current_condition_id) <= 2 ? 'good' : toConditionId(selectedAsset.current_condition_id) === 3 ? 'fair' : 'poor'}
-                    lastCountDate={getEffectiveLastCountDate(selectedAsset)}
                     activeTab={assetDetailsTab}
                     tabs={<>
                 <div className="asset-detail-tabs" role="tablist" aria-label="Asset details sections">
@@ -1087,10 +1092,10 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
 
       {activeTab === 'documents' && (
         <div className="enduser-assets-page enduser-documents-page">
-          <div className="enduser-overview-heading">
+          <PageTitleCard className="enduser-overview-heading"><div>
             <h2><i className="fas fa-folder-open"></i> My Documents</h2>
             <p>Access and review your accountability documents</p>
-          </div>
+          </div></PageTitleCard>
 
           <div className="enduser-assets-summary">
             <div className="enduser-assets-summary-card">
@@ -1313,19 +1318,19 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
       {activeTab === 'notifications' && <EndUserNotifications onRefresh={onRefreshNotifications} items={notificationItems} loading={notificationLoading} seenIds={seenNotificationIds} onMarkRead={onMarkNotificationsRead} onOpen={onOpenNotification} />}
 
       {mountedTabs.has('requests') && (
-        <div style={{ display: activeTab === 'requests' ? 'block' : 'none' }}>
+        <AccountPage active={activeTab === 'requests'}>
           <EndUserRequests isActive={activeTab === 'requests'} userInfo={userInfo} requestTarget={requestTarget} />
-        </div>
+        </AccountPage>
       )}
 
       {/* Profile Tab */}
       {activeTab === 'profile' && (
-        <div className="app-container settings-layout-container">
-          <div className="page-header-row" style={{ marginBottom: '10px' }}>
-            <h2 className="page-title"><i className="fas fa-user-circle"></i> My Profile</h2>
-          </div>
+        <div className="app-container settings-layout-container enduser-profile-page">
+          <PageTitleCard className="page-header-row" style={{ marginBottom: '10px' }}>
+            <h2 className="page-title"><i className="fas fa-user-circle"></i> Profile &amp; Settings</h2>
+          </PageTitleCard>
           <div className="settings-wrapper">
-            <div className="settings-tabs" role="tablist" aria-label="My Profile Sections">
+            <div className="settings-tabs" role="tablist" aria-label="Profile and settings sections">
               <button 
                 type="button"
                 role="tab"
@@ -1342,7 +1347,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
                 className={`settings-tab ${profileTab === 'password' ? 'active' : ''}`}
                 onClick={() => setProfileTab('password')}
               >
-                <i className="fas fa-lock"></i> Change Password
+                <i className="fas fa-lock" aria-hidden="true"></i> Security
               </button>
             </div>
 
@@ -1350,7 +1355,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
             <div className="settings-content">
               
               {message && (
-                <div className={`alert-message ${messageType}`}>
+                <div className={`alert-message ${messageType}`} role={messageType === 'error' ? 'alert' : 'status'}>
                   {messageType === 'success' ? <i className="fas fa-check-circle"></i> : <i className="fas fa-exclamation-circle"></i>}
                   <span>{message}</span>
                 </div>
@@ -1358,156 +1363,31 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
 
               {/* --- PROFILE SETTINGS PANEL --- */}
               {profileTab === 'profile' && (
-                <div className="settings-panel fade-in">
-                  <div className="panel-header">
-                    <h3>Profile Information</h3>
-                    <p>View your personal details and profile picture.</p>
-                  </div>
-
-                  <form onSubmit={handleProfileSubmit}>
-                    {/* Profile Picture Section */}
-                    <div className="profile-picture-section">
-                      <div className="profile-pic-wrapper">
-                        {previewUrl ? (
-                          <img src={previewUrl} alt="Profile" className="profile-pic-large" />
-                        ) : (
-                          <div className="profile-pic-placeholder">
-                            <i className="fas fa-user"></i>
-                          </div>
-                        )}
-                        <label htmlFor="profile-pic-input" className="pic-upload-overlay">
-                          <i className="fas fa-camera"></i>
-                          <span>Change Photo</span>
-                        </label>
-                        <input
-                          id="profile-pic-input"
-                          type="file"
-                          accept="image/*"
-                          onChange={handleProfilePictureChange}
-                          style={{ display: 'none' }}
-                        />
-                      </div>
-                      <p className="pic-hint">JPG, PNG, or GIF. Max 2MB.</p>
-
-                      {/* Save Button - Only Shows When Picture Is Selected */}
-                      {profilePicture && (
-                        <div className="pic-save-section">
-                          <button 
-                            type="button"
-                            className="btn btn-blue btn-save-picture"
-                            disabled={profileLoading}
-                            onClick={handleProfileSubmit}
-                          >
-                            {profileLoading ? <><i className="fas fa-spinner fa-spin"></i> Saving...</> : <>Save Profile Picture</>}
-                          </button>
-                          <p className="save-hint">Click to save your new profile picture</p>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Name Information - READ ONLY */}
-                    <div className="info-section">
-                      <h4>Personal Information</h4>
-                      <div className="form-row-split">
-                        <div className="form-group">
-                          <label>First Name</label>
-                          <input 
-                            type="text"
-                            className="form-control" 
-                            value={formData.first_name}
-                            disabled
-                          />
-                        </div>
-                        <div className="form-group">
-                          <label>Middle Name</label>
-                          <input 
-                            type="text"
-                            className="form-control" 
-                            value={formData.middle_name || ''}
-                            disabled
-                          />
-                        </div>
-                      </div>
-
-                      <div className="form-row-split">
-                        <div className="form-group">
-                          <label>Last Name</label>
-                          <input 
-                            type="text"
-                            className="form-control" 
-                            value={formData.last_name}
-                            disabled
-                          />
-                        </div>
-                        <div className="form-group">
-                          <label>Username</label>
-                          <input 
-                            type="text"
-                            className="form-control" 
-                            value={formData.username}
-                            disabled
-                          />
-                        </div>
-                      </div>
-
-                      <div className="form-row-split">
-                        <div className="form-group">
-                          <label>Position</label>
-                          <input 
-                            type="text"
-                            className="form-control" 
-                            value={formData.position || 'N/A'}
-                            disabled
-                          />
-                        </div>
-                        <div className="form-group">
-                          <label>Designated Role</label>
-                          <input 
-                            type="text"
-                            className="form-control" 
-                            value={formData.user_type || ''}
-                            disabled
-                          />
-                        </div>
-                      </div>
-
-                      <div className="form-row-split">
-                        <div className="form-group">
-                          <label>Contact Number</label>
-                          <input 
-                            type="tel"
-                            className="form-control" 
-                            value={formData.contact_number || 'N/A'}
-                            disabled
-                          />
-                        </div>
-                        <div className="form-group">
-                          <label>Email</label>
-                          <input 
-                            type="email"
-                            className="form-control" 
-                            value={formData.email || 'N/A'}
-                            disabled
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </form>
-                </div>
+                <EndUserProfileDetails
+                  user={formData}
+                  previewUrl={previewUrl}
+                  picture={profilePicture}
+                  loading={profileLoading}
+                  onPictureChange={handleProfilePictureChange}
+                  onSave={handleProfileSubmit}
+                  onCancel={cancelProfilePicture}
+                />
               )}
 
               {/* --- SECURITY PANEL --- */}
               {profileTab === 'password' && (
-                <div className="settings-panel fade-in">
+                <div className="settings-panel fade-in enduser-profile-security">
                   <div className="panel-header">
                     <h3>Change Password</h3>
                     <p>Update your password to keep your account secure.</p>
                   </div>
 
                   <form onSubmit={handlePasswordSubmit}>
-                    <div className="form-group" style={{ maxWidth: '50%' }}>
-                      <label>Current Password</label>
-                      <input 
+                    <div className="form-group">
+                      <label htmlFor="enduser-current-password">Current Password</label>
+                      <input
+                        id="enduser-current-password"
+                        autoComplete="current-password"
                         type="password"
                         className="form-control" 
                         placeholder="Enter your current password"
@@ -1517,9 +1397,11 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
                       />
                     </div>
 
-                    <div className="form-group" style={{ maxWidth: '50%' }}>
-                      <label>New Password</label>
-                      <input 
+                    <div className="form-group">
+                      <label htmlFor="enduser-new-password">New Password</label>
+                      <input
+                        id="enduser-new-password"
+                        autoComplete="new-password"
                         type="password"
                         className="form-control" 
                         placeholder="Enter new password"
@@ -1529,9 +1411,11 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
                       />
                     </div>
 
-                    <div className="form-group" style={{ maxWidth: '50%' }}>
-                      <label>Confirm New Password</label>
-                      <input 
+                    <div className="form-group">
+                      <label htmlFor="enduser-confirm-password">Confirm New Password</label>
+                      <input
+                        id="enduser-confirm-password"
+                        autoComplete="new-password"
                         type="password"
                         className="form-control" 
                         placeholder="Confirm new password"
@@ -1555,6 +1439,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
       )}
       </div>
     </div>
+    </PageAccountContext.Provider>
   );
 });
 

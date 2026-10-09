@@ -1,0 +1,75 @@
+{
+  "phase": "1B-7",
+  "verification_mode": "Direct SELECT/SHOW with session-only read-only transactions; no HTTP/application requests",
+  "started_at": "2026-10-08T10:43:32+08:00",
+  "finished_at": "2026-10-08T10:56:42+08:00",
+  "endpoint": "127.0.0.1:33318",
+  "database": "pcpe_phase1b2_clean_production_20261007",
+  "baseline": "pcpe-phase1a-v1",
+  "service": {
+    "name": "PCPEMariaDBClean",
+    "state": "Running",
+    "startup": "Automatic"
+  },
+  "counts": {
+    "tables": 58,
+    "columns": 542,
+    "primary_keys": 58,
+    "unique_indexes": 30,
+    "ordinary_indexes": 144,
+    "foreign_keys": 148,
+    "check_constraints": 4
+  },
+  "exact_metadata_and_show_create_match": true,
+  "all_58_row_fingerprints_and_counts_unchanged": true,
+  "all_58_sequences_unchanged": true,
+  "registry": "adopted",
+  "registry_marker": [
+    {
+      "id": 1,
+      "migration": "2026_10_01_000000_pcpe_phase1a_v1",
+      "batch": 1
+    }
+  ],
+  "runtime_privileges": [
+    "SELECT",
+    "INSERT",
+    "UPDATE",
+    "DELETE"
+  ],
+  "runtime_grants_unchanged": true,
+  "saved_snapshots_unchanged": true,
+  "legacy_no_snapshot_exception_ids": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18
+  ],
+  "additional_objects_admin_metadata": {
+    "views": 0,
+    "triggers": 0,
+    "routines": 0,
+    "events": 0
+  },
+  "protected_source_files": 588,
+  "protected_source_files_unchanged": true,
+  "no_schema_data_privilege_or_application_changes": true,
+  "no_migrations_seeders_or_legacy_endpoints_executed": true,
+  "old_port_3306_not_accessed": true,
+  "no_phase2_or_phase3_started": true,
+  "documentation_validation": "erd/documentation-validation.json",
+  "private_evidence_location": "C:/Users/datah/PCPE-Database-Backups/phase1b7-documentation-20261008"
+}

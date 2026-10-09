@@ -1,0 +1,66 @@
+erDiagram
+    asset {
+        int asset_id PK "NOT NULL"
+    }
+    asset_disposal_plan {
+        bigint id PK "NOT NULL"
+        varchar source_type UK "NOT NULL; unique-key member, see catalog"
+        int source_id UK "NOT NULL; unique-key member, see catalog"
+        int asset_id FK "NOT NULL"
+        int recorded_by FK "NOT NULL"
+    }
+    disposal {
+        int disposal_id PK "NOT NULL"
+        int asset_id FK "NULL allowed"
+        int disposal_type_id FK "NULL allowed"
+        int inventory_count_id FK "NULL allowed"
+        int finalized_by_user_id FK "NULL allowed"
+    }
+    disposal_case {
+        int disposal_case_id PK "NOT NULL"
+        int asset_id FK "NOT NULL"
+        int recommended_by_user_id FK "NULL allowed"
+        int reviewed_by_user_id FK "NULL allowed"
+        int finalized_by_user_id FK "NULL allowed"
+        int disposal_id FK "NULL allowed"
+    }
+    disposal_type {
+        int disposal_type_id PK "NOT NULL"
+    }
+    inventory_count {
+        int inventory_count_id PK "NOT NULL"
+    }
+    shared_unserviceable_report_versions {
+        bigint id PK "NOT NULL"
+        bigint report_id FK,UK "NOT NULL; unique-key member, see catalog"
+        int version UK "NOT NULL; unique-key member, see catalog"
+        int actor_id FK "NOT NULL"
+    }
+    shared_unserviceable_reports {
+        bigint id PK "NOT NULL"
+        varchar report_number UK "NOT NULL; unique-key member, see catalog"
+        int created_by FK "NOT NULL"
+    }
+    unserviceable_reports {
+        bigint id PK "NOT NULL"
+        varchar report_number UK "NOT NULL; unique-key member, see catalog"
+        int created_by FK "NOT NULL"
+    }
+    user {
+        int user_id PK "NOT NULL"
+    }
+    asset ||..o{ asset_disposal_plan : "fk_final_60350e50043090f263da"
+    user ||..o{ asset_disposal_plan : "fk_final_a5f2a77d2a917d409d91"
+    asset |o..o{ disposal : "fk_final_371d60cbf8a932c27c37"
+    inventory_count |o..o{ disposal : "fk_final_5c88197a25896bc3d973"
+    disposal_type |o..o{ disposal : "fk_final_6f24934a5978eb611c25"
+    user |o..o{ disposal : "fk_final_eae5070540fee2deee7a"
+    user |o..o{ disposal_case : "fk_final_1d0f2610985e3ad56727"
+    user |o..o{ disposal_case : "fk_final_3518bcafa26865080869"
+    disposal |o..o{ disposal_case : "fk_final_4ee9cfd92487df2c7ae1"
+    asset ||..o{ disposal_case : "fk_final_67a7dd5b86ba502128fb"
+    user |o..o{ disposal_case : "fk_final_cf13d068ba103a45e605"
+    user ||..o{ shared_unserviceable_reports : "fk_final_e381b1070affc50428e4"
+    shared_unserviceable_reports ||..o{ shared_unserviceable_report_versions : "fk_final_b508870e10fe373a4637"
+    user ||..o{ shared_unserviceable_report_versions : "fk_final_eb90eecf1ee0ccc8fbe2"
+    user ||..o{ unserviceable_reports : "fk_final_dfcedde82004649490bb"

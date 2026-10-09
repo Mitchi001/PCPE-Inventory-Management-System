@@ -1,0 +1,131 @@
+erDiagram
+    asset {
+        int asset_id PK "NOT NULL"
+    }
+    condition_rate {
+        int condition_rate_id PK "NOT NULL"
+    }
+    inventory_count {
+        int inventory_count_id PK "NOT NULL"
+        int inventory_count_session_id FK,UK "NOT NULL; unique-key member, see catalog"
+        int asset_id FK,UK "NULL allowed; unique-key member, see catalog"
+        int scanned_location_id FK "NULL allowed"
+        int observed_condition_rate_id FK "NULL allowed"
+        int scanned_by_user_id FK "NULL allowed"
+        int inventory_session_helper_id FK "NULL allowed"
+        int discrepancy_verified_by_user_id FK "NULL allowed"
+        int condition_verified_by_user_id FK "NULL allowed"
+        int disposal_verified_by_user_id FK "NULL allowed"
+    }
+    inventory_count_session {
+        int inventory_count_session_id PK "NOT NULL"
+        int status_id FK "NULL allowed"
+        int started_by_user_id FK "NULL allowed"
+        int created_by_user_id FK "NOT NULL"
+        int assigned_clerk_user_id FK "NULL allowed"
+        int assigned_inspector_user_id FK "NULL allowed"
+        int parent_inventory_session_id FK "NULL allowed"
+    }
+    inventory_helper_invitation {
+        bigint id PK "NOT NULL"
+        int inventory_count_session_id FK "NOT NULL"
+        int office_id FK "NOT NULL"
+        varchar token_hash UK "NOT NULL; unique-key member, see catalog"
+        int created_by_user_id FK "NOT NULL"
+        int inventory_session_helper_id FK,UK "NULL allowed; unique-key member, see catalog"
+    }
+    inventory_helper_scope_member {
+        int inventory_session_helper_id PK,FK "NOT NULL"
+        bigint invitation_id FK "NOT NULL"
+    }
+    inventory_helper_session_scope {
+        bigint invitation_id PK,FK "NOT NULL"
+        int scope_session_id FK "NOT NULL"
+    }
+    inventory_physical_verification {
+        bigint verification_id PK "NOT NULL"
+        int inventory_count_session_id FK "NOT NULL"
+        int asset_id FK "NOT NULL"
+        int observed_condition_rate_id FK "NULL allowed"
+        int recorded_by_user_id FK "NOT NULL"
+    }
+    inventory_report_snapshots {
+        bigint id PK "NOT NULL"
+        int inventory_count_session_id FK "NOT NULL"
+        int created_by_user_id FK "NOT NULL"
+    }
+    inventory_rescan {
+        bigint rescan_id PK "NOT NULL"
+        int inventory_count_id FK "NOT NULL"
+        int open_inventory_count_id FK,UK "NULL allowed; unique-key member, see catalog"
+        int submitted_by_user_id FK "NOT NULL"
+        int reviewed_by_user_id FK "NULL allowed"
+    }
+    inventory_session_clerk {
+        int inventory_count_session_id PK,FK "NOT NULL"
+        int user_id PK,FK "NOT NULL"
+    }
+    inventory_session_helper {
+        int inventory_session_helper_id PK "NOT NULL"
+        int inventory_count_session_id FK,UK "NOT NULL; unique-key member, see catalog"
+        varchar device_id UK "NOT NULL; unique-key member, see catalog"
+    }
+    inventory_user_session_join {
+        int user_id PK,FK "NOT NULL"
+        int inventory_count_session_id FK "NOT NULL"
+    }
+    inventory_year_count {
+        int inventory_year PK "NOT NULL"
+        int inventory_count_session_id FK,UK "NULL allowed; unique-key member, see catalog"
+    }
+    location {
+        int location_id PK "NOT NULL"
+    }
+    office {
+        int office_id PK "NOT NULL"
+    }
+    status {
+        int status_id PK "NOT NULL"
+    }
+    user {
+        int user_id PK "NOT NULL"
+    }
+    asset |o..o{ inventory_count : "fk_final_260f425ed10146160484"
+    inventory_count_session ||..o{ inventory_count : "fk_final_2c960a4bf542f4519947"
+    user |o..o{ inventory_count : "fk_final_a35eb2f94038eb6f3f3b"
+    inventory_session_helper |o..o{ inventory_count : "fk_final_c42c16d239589d4949f6"
+    user |o..o{ inventory_count : "fk_final_d47d05b4c2da47fb5317"
+    user |o..o{ inventory_count : "fk_final_e9f77980b554700d3b46"
+    condition_rate |o..o{ inventory_count : "fk_ic_condition"
+    location |o..o{ inventory_count : "fk_ic_location"
+    user |o..o{ inventory_count : "fk_ic_user"
+    user |o..o{ inventory_count_session : "fk_final_08928bf484935ad99b8e"
+    user |o..o{ inventory_count_session : "fk_final_5e75ef144d53bd7f3d86"
+    user |o..o{ inventory_count_session : "fk_final_819b091e87cb7d03fcda"
+    status |o..o{ inventory_count_session : "fk_final_d671954ef9b9a600788e"
+    inventory_count_session |o..o{ inventory_count_session : "fk_final_d89d3071305ecdbb8dec"
+    user ||..o{ inventory_count_session : "fk_final_e15ab7b5abcfc239361f"
+    inventory_count_session ||..o{ inventory_helper_invitation : "fk_final_2b953881d3240a90b59a"
+    user ||..o{ inventory_helper_invitation : "fk_final_4a99c8b6b4b4106d7188"
+    office ||..o{ inventory_helper_invitation : "fk_final_961ed854f5234263afad"
+    inventory_session_helper |o..o| inventory_helper_invitation : "fk_final_c7d50385e716f012000c"
+    inventory_session_helper ||--o| inventory_helper_scope_member : "fk_final_444aacd2fc7e647f6587"
+    inventory_helper_invitation ||..o{ inventory_helper_scope_member : "fk_final_801fefc9aa06d4d0c251"
+    inventory_helper_invitation ||--o| inventory_helper_session_scope : "fk_final_334d22c1a21c1df42d33"
+    inventory_count_session ||..o{ inventory_helper_session_scope : "fk_final_8bac09b9a57b5a1f6ff0"
+    user ||..o{ inventory_physical_verification : "fk_final_6e3c7269d202176a34bf"
+    condition_rate |o..o{ inventory_physical_verification : "fk_final_72317657c7d9b97927fb"
+    inventory_count_session ||..o{ inventory_physical_verification : "fk_final_7b2195187c9efb968da3"
+    asset ||..o{ inventory_physical_verification : "fk_final_ed76338fd8a1bfc5c06f"
+    inventory_count_session ||..o{ inventory_report_snapshots : "fk_final_4feab55199e7745ea55b"
+    user ||..o{ inventory_report_snapshots : "fk_final_bdc3f47cebed4271efaa"
+    inventory_count ||..o{ inventory_rescan : "inventory_rescan_inventory_count_id_foreign"
+    inventory_count |o..o| inventory_rescan : "inventory_rescan_open_inventory_count_id_foreign"
+    user |o..o{ inventory_rescan : "inventory_rescan_reviewed_by_user_id_foreign"
+    user ||..o{ inventory_rescan : "inventory_rescan_submitted_by_user_id_foreign"
+    inventory_count_session ||--o{ inventory_session_clerk : "fk_final_2a3cae88f90c3a6c4ae6"
+    user ||--o{ inventory_session_clerk : "fk_final_53714beb66c93c8ba092"
+    inventory_count_session ||..o{ inventory_session_helper : "fk_final_9eaa784b630aad9c4060"
+    user ||--o| inventory_user_session_join : "fk_final_4b051714fc170545303d"
+    inventory_count_session ||..o{ inventory_user_session_join : "fk_final_ab7fbd2138e5912921bf"
+    inventory_count_session |o..o| inventory_year_count : "fk_final_778ef62158af44b1cc0e"

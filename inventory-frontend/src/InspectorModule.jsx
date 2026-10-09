@@ -1,3 +1,4 @@
+import PageTitleCard from './PageTitleCard';
 import InspectorWorkQueues from './InspectorWorkQueues';
 import InspectionDetailDialog from './InspectionDetailDialog';
 import { inspectionAction, inspectionType } from './inspectorPresentation';
@@ -490,13 +491,13 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
 
   return (
     <div className="app-container inspection-page">
-      <div className="page-header-row">
+      <PageTitleCard className="page-header-row">
         <div>
         <h2 className="page-title"><i className="fas fa-user-check"></i> {canManage ? 'Inspections' : mode === 'assigned' ? 'My Inspections' : mode === 'history' ? 'Inspection History' : 'Inspector Dashboard'}</h2>
         <p className="inspector-page-description">{mode === 'history' ? 'Search completed inspection records and review findings.' : mode === 'assigned' ? 'Prioritize active assignments and continue inspections.' : 'Review your outstanding assignments and latest inspection activity.'}</p>
         </div>
-        <button type="button" className="btn btn-gray" disabled={loading || saving} onClick={refreshPage}><i className="fas fa-sync-alt" aria-hidden="true" /> Refresh</button>
-      </div>
+        {canManage && mode !== 'dashboard' && <button type="button" className="btn btn-gray" disabled={loading || saving} onClick={refreshPage}><i className="fas fa-sync-alt" aria-hidden="true" /> Refresh</button>}
+      </PageTitleCard>
 
       {!canManage && ['assigned', 'history'].includes(mode) && <p className="inspector-report-link">Appendix 74 and Annex A.10 are available in <button type="button" className="inspector-text-link" onClick={() => onNavigate?.('disposalVerification', { tab: 'reports' })}>Unserviceable Property → Reports</button>.</p>}
       {(loadErrors[mode] || (mode === 'manage' && (loadErrors.assigned || loadErrors.history))) && <div className="inventory-table-state" role="alert">

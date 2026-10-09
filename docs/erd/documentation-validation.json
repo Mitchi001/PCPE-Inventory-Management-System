@@ -1,0 +1,90 @@
+{
+  "result": "PASS",
+  "counts": {
+    "tables": 58,
+    "columns": 540,
+    "primary_keys": 58,
+    "unique_indexes": 30,
+    "ordinary_indexes": 144,
+    "foreign_keys": 148,
+    "check_constraints": 4
+  },
+  "module_owned_tables_exact": true,
+  "fk_endpoints_actions_cardinalities_exact": true,
+  "key_labels_exact": true,
+  "all_columns_exported_to_md_html_docx": true,
+  "schema_only_sql_matches": true,
+  "rendered_diagrams": [
+    {
+      "name": "overview",
+      "entities_including_context": 15,
+      "relationships": 39,
+      "source_sha256": "abc5f40692c42f69062b69792510b3b18df20bb599befba1162305b59edfa6d0",
+      "svg_sha256": "19e71cf0dfec03d50f27db8c77af6b0814a73840c2edc6fade31e09854206605"
+    },
+    {
+      "name": "a-organization",
+      "entities_including_context": 8,
+      "relationships": 10,
+      "source_sha256": "2db18cae947da0bef9cc50b8bc97227d20509a67eacb578095e66ec39057a77d",
+      "svg_sha256": "9e6b406054e1615f96770749967b08c0b6adaac9282430527dd5c19d6807492b"
+    },
+    {
+      "name": "b-assets",
+      "entities_including_context": 15,
+      "relationships": 20,
+      "source_sha256": "f858812ef62046c0357532e25f807ebca7472533d4c9acfab38bf2787a66cb35",
+      "svg_sha256": "da41065d511e8618a54543ffc4c620e4b73ea68932e40f9b7d89249e01363010"
+    },
+    {
+      "name": "c-accountability",
+      "entities_including_context": 15,
+      "relationships": 33,
+      "source_sha256": "65769cc69011ac1cd5e08baa4b319e3201aa9e03aa4e95dd22e17caed9b7cf59",
+      "svg_sha256": "9ab476c558765405bee4585236799eeb46feab450e5a1f9c72035bc13fe5e5cf"
+    },
+    {
+      "name": "d-inventory",
+      "entities_including_context": 18,
+      "relationships": 39,
+      "source_sha256": "beaf1d6edb1a0429f52cb6a86469fbc285e5492ba846ee5e48cebe4f1b3eef01",
+      "svg_sha256": "f581cb51069c6035479af3e6a416a5df709ec7bf2328351b3dfdcb52e2e94636"
+    },
+    {
+      "name": "e-inspection",
+      "entities_including_context": 11,
+      "relationships": 18,
+      "source_sha256": "74417b436463f2d5f6092f1d3dfe65bb09c87a9475249b8a601722359b51139a",
+      "svg_sha256": "c7e77aedb90ded85128431e9dec22d009439799bb47161315e7e57f5afa72f02"
+    },
+    {
+      "name": "f-disposal",
+      "entities_including_context": 10,
+      "relationships": 15,
+      "source_sha256": "510f5b04f5e6ec830c96e1bf9efee938eb0f87c7dc78277f7ac811a5423cb3c7",
+      "svg_sha256": "679f7b35be988acf26b87a198ae01206377a71c26d98516a3be5ef3ccbed66eb"
+    },
+    {
+      "name": "g-lifecycle",
+      "entities_including_context": 11,
+      "relationships": 11,
+      "source_sha256": "3027a06c381a9d1677c5ae9bff107be641b0566eaf421eb77cc0368b7256ea60",
+      "svg_sha256": "96ede86a3d90a3de1d422ea5fa8c557eb18f1afb296c65fc486061320ee7f437"
+    },
+    {
+      "name": "h-system",
+      "entities_including_context": 5,
+      "relationships": 2,
+      "source_sha256": "430145237d6948946354dc265bb1f0c610c0df17b8c94e385812baf63ce87d55",
+      "svg_sha256": "449cea32142ead54588ab6393fc012b2ba8650f871377b5ea887361615763468"
+    },
+    {
+      "name": "complete",
+      "entities_including_context": 58,
+      "relationships": 148,
+      "source_sha256": "d4c3094a7e825a66ac00ddc4079d156cff1b4935f43988df27854d34a10e4fee",
+      "svg_sha256": "a8f93bc8440c91dbb6731e3f299b90b2956ed15a87e80b3ab6d44254757b1ee7"
+    }
+  ],
+  "old_metadata_delta_validated": true
+}

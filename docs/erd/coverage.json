@@ -1,0 +1,276 @@
+{
+  "baseline": "pcpe-phase1a-v1",
+  "counts": {
+    "tables": 58,
+    "columns": 540,
+    "primary_keys": 58,
+    "unique_indexes": 30,
+    "ordinary_indexes": 144,
+    "foreign_keys": 148,
+    "check_constraints": 4
+  },
+  "modules": {
+    "a-organization": {
+      "title": "Organization / Users",
+      "owned_tables": [
+        "user",
+        "user_type",
+        "department",
+        "office",
+        "location",
+        "user_feature_permission",
+        "user_type_feature_permission"
+      ],
+      "foreign_keys": [
+        "fk_dept_head",
+        "fk_location_office",
+        "fk_office_department",
+        "fk_office_head",
+        "fk_user_department",
+        "fk_user_status",
+        "user_ibfk_1",
+        "user_ibfk_2",
+        "fk_final_f89f52f91fb7f6d93b9f",
+        "fk_final_e1e8051b6b8d4b5f6085"
+      ]
+    },
+    "b-assets": {
+      "title": "Asset Master Data",
+      "owned_tables": [
+        "asset",
+        "asset_batch",
+        "asset_component",
+        "classification",
+        "article",
+        "unit_of_measure",
+        "condition_rate",
+        "fund_source",
+        "supplier",
+        "status",
+        "delivery"
+      ],
+      "foreign_keys": [
+        "fk_article_classification",
+        "asset_ibfk_2",
+        "asset_ibfk_3",
+        "asset_ibfk_4",
+        "asset_ibfk_6",
+        "asset_ibfk_7",
+        "fk_asset_article",
+        "fk_asset_batch",
+        "fk_asset_classification_direct",
+        "fk_final_34290ffef64e3ff3077d",
+        "fk_final_3eb8366409e3eb107044",
+        "fk_final_875cafd7987d2b2a905a",
+        "fk_final_964c209a193b4eda800b",
+        "fk_asset_batch_article",
+        "fk_asset_batch_classification_direct",
+        "fk_asset_batch_delivery",
+        "fk_final_7953f47cd948ddc05f0b",
+        "fk_final_b9aa84aef2258c2c33f9",
+        "fk_asset_component_asset",
+        "fk_delivery_supplier"
+      ]
+    },
+    "c-accountability": {
+      "title": "Accountability / Issuance / Transfer / Return",
+      "owned_tables": [
+        "accountability_document",
+        "issuance",
+        "issuance_form_snapshots",
+        "asset_transfer_request",
+        "asset_transfer_logs",
+        "asset_return",
+        "return_receipts",
+        "return_receipt_sequences"
+      ],
+      "foreign_keys": [
+        "fk_acc_doc_issued_by_user",
+        "fk_acc_doc_issued_to_user",
+        "fk_final_218c56d754b30c2f5e57",
+        "fk_final_aef7e65b4e0e81ff5d75",
+        "fk_final_c5d0e474e35e0a06819a",
+        "fk_final_c66ec08a89ed0d31b25c",
+        "fk_final_dbb24df4b0679c9735f1",
+        "fk_final_e5b426ea4ea223eda3ce",
+        "fk_final_eaf14730dcb8c50c260a",
+        "asset_transfer_logs_ibfk_1",
+        "fk_final_0d85ea9fdb3e21790789",
+        "fk_final_5193e42782e4425fe6fc",
+        "fk_final_5a13f59edc7fff3e77f3",
+        "fk_final_6be7ba90536b07f56193",
+        "fk_final_7a1b696ee2f7d3f485bb",
+        "fk_final_7c2c0d7318306bd51127",
+        "fk_final_b0a23e0b4ecdb7d85f7b",
+        "fk_final_b253421084f0a25660ce",
+        "fk_final_b292d72bb64460bb3495",
+        "fk_final_c687fca27f9c5983b739",
+        "fk_final_ccffbcc2601a7e22f5c3",
+        "fk_final_ec3f34e5de2ecb9139d3",
+        "fk_final_175a82f8937bdcad1d33",
+        "fk_final_2d9c0022d6250b7f5d46",
+        "fk_issuance_acc_doc",
+        "fk_issuance_issued_condition",
+        "fk_issuance_returned_condition",
+        "fk_issuance_status",
+        "fk_trans_type",
+        "issuance_ibfk_2",
+        "fk_final_5daa9d9e2e5088c14c06",
+        "fk_final_7ee501301a30c03ffee4",
+        "fk_final_8dc78abde09ee8de1f10"
+      ]
+    },
+    "d-inventory": {
+      "title": "Inventory",
+      "owned_tables": [
+        "inventory_count_session",
+        "inventory_count",
+        "inventory_rescan",
+        "inventory_session_clerk",
+        "inventory_session_helper",
+        "inventory_user_session_join",
+        "inventory_helper_invitation",
+        "inventory_helper_scope_member",
+        "inventory_helper_session_scope",
+        "inventory_physical_verification",
+        "inventory_report_snapshots",
+        "inventory_year_count"
+      ],
+      "foreign_keys": [
+        "fk_final_260f425ed10146160484",
+        "fk_final_2c960a4bf542f4519947",
+        "fk_final_a35eb2f94038eb6f3f3b",
+        "fk_final_c42c16d239589d4949f6",
+        "fk_final_d47d05b4c2da47fb5317",
+        "fk_final_e9f77980b554700d3b46",
+        "fk_ic_condition",
+        "fk_ic_location",
+        "fk_ic_user",
+        "fk_final_08928bf484935ad99b8e",
+        "fk_final_5e75ef144d53bd7f3d86",
+        "fk_final_819b091e87cb7d03fcda",
+        "fk_final_d671954ef9b9a600788e",
+        "fk_final_d89d3071305ecdbb8dec",
+        "fk_final_e15ab7b5abcfc239361f",
+        "fk_final_2b953881d3240a90b59a",
+        "fk_final_4a99c8b6b4b4106d7188",
+        "fk_final_961ed854f5234263afad",
+        "fk_final_c7d50385e716f012000c",
+        "fk_final_444aacd2fc7e647f6587",
+        "fk_final_801fefc9aa06d4d0c251",
+        "fk_final_334d22c1a21c1df42d33",
+        "fk_final_8bac09b9a57b5a1f6ff0",
+        "fk_final_6e3c7269d202176a34bf",
+        "fk_final_72317657c7d9b97927fb",
+        "fk_final_7b2195187c9efb968da3",
+        "fk_final_ed76338fd8a1bfc5c06f",
+        "fk_final_4feab55199e7745ea55b",
+        "fk_final_bdc3f47cebed4271efaa",
+        "inventory_rescan_inventory_count_id_foreign",
+        "inventory_rescan_open_inventory_count_id_foreign",
+        "inventory_rescan_reviewed_by_user_id_foreign",
+        "inventory_rescan_submitted_by_user_id_foreign",
+        "fk_final_2a3cae88f90c3a6c4ae6",
+        "fk_final_53714beb66c93c8ba092",
+        "fk_final_9eaa784b630aad9c4060",
+        "fk_final_4b051714fc170545303d",
+        "fk_final_ab7fbd2138e5912921bf",
+        "fk_final_778ef62158af44b1cc0e"
+      ]
+    },
+    "e-inspection": {
+      "title": "Inspection / Maintenance",
+      "owned_tables": [
+        "inspection_assignment",
+        "inspection_record",
+        "report_inspection_assignment",
+        "asset_maintenance_log"
+      ],
+      "foreign_keys": [
+        "fk_aml_requested_by_user",
+        "fk_asset_maintenance_log_technician_user",
+        "fk_final_1b1a85ae78074fada909",
+        "fk_final_3228d51bb9e06c8d4b6a",
+        "fk_final_878dc413c658d4b39a06",
+        "fk_final_0720cbf89f97ad97d050",
+        "fk_final_44420747c6eabde528ba",
+        "fk_final_5455712d6b02069a1659",
+        "fk_final_56c7bf1b69ac53a93d85",
+        "fk_final_57ef47bd1d766dd36e2b",
+        "fk_final_cc245de99144d0f098b1",
+        "fk_final_f8ebc6c5d70351e66312",
+        "fk_final_14ffc56e245a806adddf",
+        "fk_final_6bdd4d3c84466d6789fe",
+        "fk_final_c8d7247960f91a5df8d8",
+        "fk_final_fd798de344948f3a2fc0",
+        "fk_final_dbe0d93f63d8c52ab5f8",
+        "fk_final_ea0c65df0bd1f71570f3"
+      ]
+    },
+    "f-disposal": {
+      "title": "Disposal / Unserviceable",
+      "owned_tables": [
+        "disposal",
+        "disposal_case",
+        "disposal_type",
+        "asset_disposal_plan",
+        "unserviceable_reports",
+        "shared_unserviceable_reports",
+        "shared_unserviceable_report_versions"
+      ],
+      "foreign_keys": [
+        "fk_final_60350e50043090f263da",
+        "fk_final_a5f2a77d2a917d409d91",
+        "fk_final_371d60cbf8a932c27c37",
+        "fk_final_5c88197a25896bc3d973",
+        "fk_final_6f24934a5978eb611c25",
+        "fk_final_eae5070540fee2deee7a",
+        "fk_final_1d0f2610985e3ad56727",
+        "fk_final_3518bcafa26865080869",
+        "fk_final_4ee9cfd92487df2c7ae1",
+        "fk_final_67a7dd5b86ba502128fb",
+        "fk_final_cf13d068ba103a45e605",
+        "fk_final_e381b1070affc50428e4",
+        "fk_final_b508870e10fe373a4637",
+        "fk_final_eb90eecf1ee0ccc8fbe2",
+        "fk_final_dfcedde82004649490bb"
+      ]
+    },
+    "g-lifecycle": {
+      "title": "Lifecycle / Notifications",
+      "owned_tables": [
+        "lifecycle_rule_version",
+        "replacement_rule_latest",
+        "asset_lifecycle_review",
+        "lifecycle_notification",
+        "notification"
+      ],
+      "foreign_keys": [
+        "fk_final_a16a46d011ffde68d312",
+        "fk_final_cf94ed1ac34fa92d84a3",
+        "fk_final_d587db41df406e4bbc7f",
+        "fk_final_d755e44a11675048d85e",
+        "fk_final_24c3580bf2af2a05da5e",
+        "fk_final_cfed99666c8c8a6ed08f",
+        "fk_final_61feaf19ae51741cf084",
+        "fk_notif_user",
+        "fk_final_3dfde4e8f684e97c1b17",
+        "fk_final_4e62a88072d71e54a7d5",
+        "fk_rrl_asset"
+      ]
+    },
+    "h-system": {
+      "title": "System / Audit",
+      "owned_tables": [
+        "audit_trail",
+        "scanner_api_token",
+        "system_settings",
+        "transaction_type"
+      ],
+      "foreign_keys": [
+        "audit_trail_ibfk_1",
+        "fk_final_5f6d3f175375d1478836"
+      ]
+    }
+  }
+}

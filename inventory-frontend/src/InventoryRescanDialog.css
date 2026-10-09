@@ -1,0 +1,24 @@
+.inventory-rescan-dialog { width: min(720px, calc(100vw - 32px)); max-height: 90dvh; padding: 0; border: 0; border-radius: 16px; color: #172b43; background: #fff; box-shadow: 0 24px 70px #0f172a44; }
+.inventory-rescan-dialog::backdrop { background: #0f172a99; }
+.inventory-rescan-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 22px; border-bottom: 1px solid #dae3ed; }
+.inventory-rescan-dialog h2 { margin: 0; font-size: 1.25rem; }
+.rescan-body { padding: 20px 22px; overflow-wrap: anywhere; }
+.rescan-body section { margin-block: 20px; }
+.rescan-body fieldset { border: 1px solid #dae3ed; border-radius: 10px; margin: 18px 0; padding: 14px; min-width: 0; }
+.rescan-body label { display: grid; gap: 6px; margin: 12px 0; font-weight: 600; }
+.rescan-body input, .rescan-body select, .rescan-body textarea { width: 100%; box-sizing: border-box; border: 1px solid #9cabbc; border-radius: 6px; padding: 10px; font: inherit; color: inherit; background: #fff; }
+.rescan-body textarea { min-height: 80px; resize: vertical; }
+.rescan-body button:focus-visible, .rescan-body input:focus-visible, .rescan-body select:focus-visible, .rescan-body textarea:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+.rescan-observation { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px; background: #f3f6fa; border-radius: 10px; }
+.rescan-observation dt { font-size: .85rem; color: #4b6078; }
+.rescan-observation dd { margin: 4px 0 0; white-space: pre-wrap; }
+.rescan-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.rescan-error { color: #9f1c24; background: #fff1f2; border: 1px solid #fecdd3; padding: 12px; border-radius: 8px; }
+.rescan-notice { padding: 12px; background: #fff8de; border-radius: 8px; }
+.rescan-camera { max-width: 340px; margin: 16px auto; }
+.rescan-history { padding-left: 22px; }
+.rescan-history li { border-bottom: 1px solid #dae3ed; padding-bottom: 12px; margin-bottom: 16px; }
+.rescan-history summary { cursor: pointer; font-weight: 600; }
+.rescan-review-queue { margin-block: 16px; padding: 18px; }
+.rescan-review-queue li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 12px; border-bottom: 1px solid #dae3ed; }
+@media (max-width: 540px) { .rescan-observation { grid-template-columns: 1fr; } .rescan-body { padding: 14px; } .rescan-review-queue li { align-items: start; flex-direction: column; } }

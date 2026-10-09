@@ -1,0 +1,26 @@
+.account-app-shell { height: 100dvh; }
+.account-app-shell .main-layout { min-height: 0; }
+.account-app-shell .sidebar { height: 100dvh; min-height: 0; transition: none; }
+.account-app-shell .content-area { min-width: 0; }
+.account-app-shell .account-school-brand { display: flex; align-items: center; flex-shrink: 0; padding: 24px 20px; gap: 12px; }
+.account-school-brand img { width: 48px; height: 48px; object-fit: contain; flex-shrink: 0; }
+.account-app-shell .account-school-brand .brand-text { min-width: 0; flex: 1; white-space: normal; }
+.account-app-shell .account-school-brand h3 { margin: 0; color: #fff; font-size: 15px; line-height: 1.4; font-weight: 700; white-space: normal; overflow-wrap: anywhere; }
+.account-app-shell .account-school-brand p { margin: 5px 0 0; color: #c8d7ea; font-size: 13px; }
+.account-app-shell .sidebar.collapsed .account-school-brand { justify-content: center; padding: 24px 0; }
+.account-app-shell .sidebar.collapsed .account-school-brand .brand-text { display: none; }
+.account-app-shell .sidebar-toggle-btn { top: 28px; width: 34px; min-width: 34px; padding: 0; font-size: 26px; line-height: 1; }
+.account-app-shell .signed-in-card, .account-app-shell .sidebar-footer-menu { flex-shrink: 0; }
+.account-app-shell .nav-menu { min-height: 0; }
+.account-mobile-menu-bar { display: none; }
+@media (max-width: 900px) {
+  .account-app-shell .sidebar, .account-app-shell .sidebar.collapsed { top: 0; height: 100dvh; visibility: hidden; transition: transform .22s ease; }
+  .account-app-shell .sidebar.mobile-open { visibility: visible; }
+  .account-app-shell .mobile-sidebar-backdrop { inset: 0; }
+  .account-app-shell .sidebar-toggle-btn { display: flex; right: 8px; top: 10px; transform: none; box-shadow: none; }
+  .account-app-shell .account-school-brand { padding-right: 40px; }
+  .account-mobile-menu-bar { display: flex; position: sticky; top: 0; z-index: 80; padding: 10px 16px; background: #ece8f8; }
+  .account-mobile-menu-bar button { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 12px; border: 1px solid #dbe2ea; border-radius: 8px; background: #fff; color: #17345b; font: inherit; font-weight: 600; cursor: pointer; }
+  .account-mobile-menu-bar button:focus-visible { outline: 2px solid #392581; outline-offset: 2px; }
+  .account-app-shell .content-area[inert] { overflow: hidden; }
+}

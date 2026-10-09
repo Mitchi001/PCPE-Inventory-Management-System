@@ -1,6 +1,7 @@
 .clerk-dashboard-focused .inventory-role-grid { align-items: start; }
+.clerk-dashboard-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
 .clerk-dashboard-year { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-.clerk-dashboard-year select { min-width: 110px; }
+.clerk-dashboard-year select { min-width: 110px; height: 44px; box-sizing: border-box; }
 .clerk-dashboard-focused .inventory-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .clerk-dashboard-focused .inventory-dashboard-current-panel { display: flex; }
 .clerk-dashboard-focused .inventory-dashboard-current-main { flex: 1 1 220px; }

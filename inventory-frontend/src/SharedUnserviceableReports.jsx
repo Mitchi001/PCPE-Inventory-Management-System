@@ -21,7 +21,7 @@ const finalHeader = { entity: 'Entity', station: 'Station', designation: 'Accoun
 const signatories = { approved_by: 'Authorized approving official', approver_designation: 'Official designation', inspector: 'Inspection officer', witness: 'Witness' };
 const condition = id => Number(id) >= 5 ? 'Unserviceable' : Number(id) === 4 ? 'Poor / Needs repair' : id ? 'Serviceable' : 'Pending inspection';
 
-export default function SharedUnserviceableReports({ role, unified = false, onNavigate }) {
+export default function SharedUnserviceableReports({ role, unified = false, onNavigate, isActive = true }) {
   const clerk = role === 'Clerk Inventory';
   const inspector = role === 'Inspector';
   const custodian = role === 'Property Custodian';
@@ -69,6 +69,21 @@ export default function SharedUnserviceableReports({ role, unified = false, onNa
     if (failure) throw failure.reason;
   }, [clerk, custodian, unified]);
   useEffect(() => { load().catch(err => setError(err.response?.data?.message || 'Unable to load reports.')); }, [load]);
+  useEffect(() => {
+    if (!inspector || !isActive || report || busy || loading) return undefined;
+    const controller = new AbortController();
+    const update = async () => {
+      try {
+        const { data } = await axios.get(url, { withCredentials: true, signal: controller.signal });
+        if (!controller.signal.aborted) { setReports(data.reports || []); setError(''); }
+      } catch (err) {
+        if (!controller.signal.aborted) setError(err.response?.data?.message || 'Unable to load reports.');
+      }
+    };
+    void update();
+    const timer = window.setInterval(update, 20000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [inspector, isActive, report, busy, loading]);
   const open = async (id, version, mode = 'edit') => {
     setBusy(true); setError(''); setPreview(false);
     try {
@@ -137,7 +152,7 @@ export default function SharedUnserviceableReports({ role, unified = false, onNa
     {(!report || unified) && <><h3>{clerk ? (unified ? 'Unserviceable Property Reports' : 'Unserviceable Property - Inventory Section') : inspector ? 'Unserviceable Property - Inspection and Disposal Section' : 'Unserviceable Property Reports'}</h3>
     <p>{clerk ? (unified ? 'Prepare, track, view, and print your reports in one place.' : 'Prepare inventory details and track submitted reports.') : inspector ? 'Complete assigned inspections in My Inspections. Verified findings automatically fill these reports.' : 'Review submitted reports and open the complete inventory and inspection form.'}</p></>}
     {inspector && onNavigate && <button type="button" className="btn-mini" onClick={() => onNavigate('inspectorAssigned', { status: 'active' })}>Open My Inspections</button>}
-    {error && (!unified || !report) && <p role="alert" className="disposal-error">{error}</p>}
+    {error && (!unified || !report) && <p role="alert" className="disposal-error">{error}{inspector && !report && <button type="button" className="btn btn-gray" disabled={busy || loading} onClick={() => { setError(''); load().catch(err => setError(err.response?.data?.message || 'Unable to load reports.')); }}>Retry</button>}</p>}
     {(!report || unified) && <>
       {!unified && <nav className="unserviceable-tabs" aria-label="Submitted report forms">{[['ppe', 'Appendix 74 - PPE'], ['semi', 'Annex A.10 - Semi-expendable']].map(([key, label]) => <button type="button" key={key} className={formType === key ? 'active' : ''} aria-current={formType === key ? 'page' : undefined} onClick={() => { setFormType(key); setInventory(''); }}>{label}</button>)}</nav>}
       <div className="shared-report-toolbar">
@@ -146,7 +161,7 @@ export default function SharedUnserviceableReports({ role, unified = false, onNa
         <label className="shared-report-search">Search reports<input type="search" placeholder="Inventory, report number, or accountable officer" value={search} onChange={e => setSearch(e.target.value)} /></label>
         {!unified && <label>Inventory session<select value={inventory} onChange={e => setInventory(e.target.value)}><option value="">All inventories</option>{inventories.map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>}
         <label>Status<select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="">All statuses</option>{Object.entries(statusLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-        <button className="btn btn-gray" disabled={busy || loading} onClick={() => { setError(''); load().catch(err => setError(err.response?.data?.message || 'Unable to refresh.')); }}><i className="fas fa-sync-alt" aria-hidden="true" /> Refresh</button>
+        {!inspector && <button className="btn btn-gray" disabled={busy || loading} onClick={() => { setError(''); load().catch(err => setError(err.response?.data?.message || 'Unable to refresh.')); }}><i className="fas fa-sync-alt" aria-hidden="true" /> Refresh</button>}
         {clerk && <button className="btn btn-blue" disabled={busy || loading || Boolean(error)} onClick={() => document.getElementById('automatic-report-lists')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>View unserviceable lists</button>}
       </div>
       {clerk && <AutomaticReportLists groups={automaticGroups} funds={funds} busy={busy || loading} onReview={prepare} />}

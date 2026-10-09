@@ -61,7 +61,6 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
   const [selectedSessionId, setSelectedSessionId] = useState(0);
   const [selectedRecord, setSelectedRecord] = useState(null);
   const [moreFilters, setMoreFilters] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   const [freshness, setFreshness] = useState(null);
   const { sessions, currentSession, joinedSessionId, joinedSession } = useInventorySessionsData(userInfo, { enabled: isActive });
   const currentStatusId = Number(currentSession?.status_id || 0);
@@ -74,7 +73,7 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
   const defaultSessionId = Number(activeSession?.inventory_count_session_id || joinedSessionId || 0);
   const activeSessionId = Number(selectedSessionId || defaultSessionId || 0);
   const selectedSession = sessions.find((session) => Number(session.inventory_count_session_id) === activeSessionId) || activeSession;
-  const { records, loading, error, refresh } = useInventoryCountRecords({
+  const { records, loading, error } = useInventoryCountRecords({
     sessionId: activeSessionId,
     view: 'discrepancies',
     enabled: Boolean(activeSessionId) && isActive,
@@ -89,10 +88,6 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
       .catch(() => { if (!cancelled) setFreshness(null); });
     return () => { cancelled = true; };
   }, [activeSessionId, isActive, records, loading, error]);
-  const handleRefresh = async () => {
-    setRefreshing(true);
-    try { await refresh(); } finally { setRefreshing(false); }
-  };
   const hasFilters = Boolean(search.trim() || issueFilter !== 'all' || statusFilter !== 'all' || locationFilter !== 'all' || scannerFilter !== 'all' || ownershipFilter !== 'team');
   const chooseIssue = issue => { clearFilters(); setIssueFilter(issue); };
 
@@ -262,7 +257,7 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
         subtitle={selectedSession
           ? `Review discrepancy findings for ${selectedSession.session_name}.`
           : 'Review inventory findings and follow up on Inspector review.'}
-        actions={<div className="discrepancy-refresh"><small>{!error && freshness?.sessionId === activeSessionId ? `Updated ${formatDateTime(freshness.at)}` : 'Waiting for current data'}</small><button className="btn btn-gray" disabled={loading || refreshing || !activeSessionId} onClick={handleRefresh}>{refreshing ? 'Refreshing...' : 'Refresh'}</button></div>}
+        actions={<div className="discrepancy-refresh"><small>{!error && freshness?.sessionId === activeSessionId ? `Updated ${formatDateTime(freshness.at)}` : 'Waiting for current data'}</small></div>}
       />
 
       <InventorySummaryCards cards={cards.map(card => ({ ...card, showProgress: false, value: loading ? '…' : error ? '—' : card.value, active: card.key === 'pending' ? statusFilter === 'pending' : statusFilter === 'all' && card.active }))} />
@@ -401,7 +396,7 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
                     <InventoryEmptyState
                       icon={records.length > 0 ? 'fas fa-filter' : freshness?.sessionId === activeSessionId && freshness.scans > 0 ? 'fas fa-check-circle' : 'fas fa-qrcode'}
                       title={records.length > 0 ? 'No findings match these filters' : freshness?.sessionId !== activeSessionId ? 'No discrepancy records available' : freshness.scans === 0 ? 'No scans yet' : 'No discrepancies detected in recorded scans'}
-                      description={records.length > 0 ? 'Clear or adjust the filters to see other findings.' : freshness?.sessionId !== activeSessionId ? 'Refresh to check the current scan activity.' : freshness.scans === 0 ? 'Start scanning to identify discrepancies.' : 'Continue counting the remaining assets. This does not mean the inventory is complete.'}
+                      description={records.length > 0 ? 'Clear or adjust the filters to see other findings.' : freshness?.sessionId !== activeSessionId ? 'Waiting for current scan activity. Findings update automatically.' : freshness.scans === 0 ? 'Start scanning to identify discrepancies.' : 'Continue counting the remaining assets. This does not mean the inventory is complete.'}
                     />
                   </td>
                 </tr>

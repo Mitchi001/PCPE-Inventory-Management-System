@@ -1,3 +1,4 @@
+import PageTitleCard from './PageTitleCard';
 import { buildEndUserRequests, openRequestsByAsset, requestCategory, requestNextAction as statusMessage, REQUEST_STATUS_META as STATUS_META, formatRequestDate as formatDate } from './endUserRequestPresentation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
@@ -204,7 +205,7 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
           maintenance_type: selectedMeta.maintenanceType,
           fault_type: requestType === 'return'
             ? 'Return requested after technician marked the asset beyond repair.'
-            : 'Disposal evaluation requested for an asset marked beyond repair.',
+            : 'Asset reported as unserviceable after being marked beyond repair; inspection and review requested.',
           maintenance_status: 'requested',
           remarks: `Related maintenance log: #${request.maintenance_log_id}`
         },
@@ -213,11 +214,11 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
 
       invalidateApiCache();
       setMessageType('success');
-      setMessage(`${selectedMeta.label} request submitted.`);
+      setMessage(`${selectedMeta.requestTitle || `${selectedMeta.label} request`} submitted.`);
       await fetchPanelData({ useCache: false });
     } catch (error) {
       setMessageType('error');
-      setMessage(error?.response?.data?.message || `Failed to submit ${selectedMeta.label.toLowerCase()} request.`);
+      setMessage(error?.response?.data?.message || `Failed to submit ${selectedMeta.requestTitle?.toLowerCase() || `${selectedMeta.label.toLowerCase()} request`}.`);
     } finally {
       setSaving(false);
     }
@@ -241,10 +242,10 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
 
   return (
     <div className="enduser-assets-page enduser-requests-page">
-      <div className="enduser-overview-heading">
+      <PageTitleCard className="enduser-overview-heading"><div>
         <h2>My Requests</h2>
         <p>Submit and track requests for your assigned assets</p>
-      </div>
+      </div></PageTitleCard>
 
       {message && (
         <div className={`alert-message ${messageType}`} style={{ marginBottom: '16px' }}>
@@ -304,7 +305,7 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
               >
                 <option value="">All Types</option>
                 <option value="repair">Repair</option>
-                <option value="disposal_evaluation">Disposal Assessment</option>
+                <option value="disposal_evaluation">{REQUEST_TYPE_META.disposal_evaluation.label}</option>
                 <option value="return">Return</option>
                 <option value="transfer">Transfer</option>
               </select>
@@ -345,7 +346,7 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
                         type="button"
                         className="enduser-asset-item enduser-request-summary"
                         aria-haspopup="dialog"
-                        aria-label={`View details for ${request.request_number}: ${request.request_label} request for ${request.asset_label} (${request.property_number})`}
+                        aria-label={`View details for ${request.request_number}: ${request.request_title || `${request.request_label} Request`} for ${request.asset_label} (${request.property_number})`}
                         onClick={() => setSelectedRequestId(request.request_key)}
                       >
                         <span className={`item-icon enduser-request-icon ${request.request_type}`}>
@@ -353,7 +354,7 @@ const EndUserRequests = ({ userInfo, requestTarget, isActive = true }) => {
                         </span>
                         <span className="item-main enduser-request-main">
                         <span className="enduser-request-headline">
-                            <strong className="enduser-card-title">{request.request_label} Request</strong>
+                            <strong className="enduser-card-title">{request.request_title || `${request.request_label} Request`}</strong>
                             <span className={`enduser-request-status ${request.status_tone}`}>{request.status_label}</span>
                           </span>
                           <small className="enduser-request-titleline">{request.asset_label} &middot; {request.property_number}</small>

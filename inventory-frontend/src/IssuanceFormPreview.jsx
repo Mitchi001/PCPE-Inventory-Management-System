@@ -10,8 +10,18 @@ const date = value => value ? String(value).slice(0, 10) : '';
 
 function FormPage({ form, items, page, pages }) {
   const ics = form.reference_type === 'ICS';
-  const signer = (person, label) => <div className="issuance-form-signer"><p>{label}</p><div className="issuance-signature">{person.name}</div><small>Signature over Printed Name</small><div>{person.position || '\u00a0'}</div><small>Position / Office</small><div className="issuance-sign-date">{form.date_issued}</div><small>Date</small></div>;
+  const transient = form.provenance?.kind === 'legacy_current_data_reconstruction';
+  const reconstructed = transient || form.legacy === true;
+  const signer = (person, label) => <div className="issuance-form-signer"><p>{label}</p><div className="issuance-signature">{person.name}</div><small>{reconstructed ? 'Name from available records; original signature unverified' : 'Signature over Printed Name'}</small><div>{person.position || '\u00a0'}</div><small>{reconstructed ? 'Position from available records; original position / office unverified' : 'Position / Office'}</small><div className="issuance-sign-date">{reconstructed ? '\u00a0' : form.date_issued}</div><small>{reconstructed ? 'Original signing / acknowledgement date unknown' : 'Date'}</small></div>;
   return <article className="issuance-form-paper">
+    <div className="issuance-form-provenance" data-provenance={transient ? 'transient' : form.legacy ? 'saved-legacy' : 'saved'}>
+      <strong>{transient ? 'LEGACY CURRENT-DATA RECONSTRUCTION' : form.legacy ? 'SAVED SNAPSHOT — PREVIOUS LEGACY RECONSTRUCTION' : 'SAVED SNAPSHOT'}</strong>
+      {transient && <p>{form.provenance.notice}</p>}
+      {form.legacy && !transient && <p>Previously reconstructed from available records — not an original issuance-time snapshot or proof of signed acknowledgement.</p>}
+      {reconstructed && <p>Values and names come from available records; original asset values, signer positions, offices and signatures are unverified.</p>}
+      <p>Recorded issuance date: {form.date_issued || 'Unknown'}</p>
+      {transient && <p>View generated at: {form.provenance.generated_at}</p>}
+    </div>
     <p className="issuance-appendix">Appendix {ics ? '59' : '71'}</p>
     <h2>{ics ? 'INVENTORY CUSTODIAN SLIP' : 'PROPERTY ACKNOWLEDGEMENT RECEIPT'}</h2>
     <div className="issuance-form-meta"><span>Entity Name: <strong>{form.entity_name}</strong></span><span>{form.reference_type} No.: <strong>{form.reference_number}</strong></span></div>
@@ -66,7 +76,6 @@ export default function IssuanceFormPreview({ documentIds, onClose }) {
     <header><h2 id="issuance-form-title">ICS / PAR Form</h2><div><button className="btn btn-navy" disabled={!forms.length || !!error} onClick={() => window.print()}>Print / Save PDF</button><button className="btn-reset-light" onClick={onClose}>Close</button></div></header>
     <div className="issuance-form-content">{error ? <p role="alert">{error} <button onClick={() => { setError(''); setAttempt(value => value + 1); }}>Retry</button></p> : !forms.length ? <p role="status">Loading issuance form?</p> : <>
       <p className="issuance-form-help">Print for signing. Blank fields can be completed before signing. This preview does not record a signed acknowledgement.</p>
-      {forms.some(form => form.legacy) && <p className="issuance-form-help">This older issuance was reconstructed from available records when its form was first opened.</p>}
       {pages}</>}</div>
   </section></div>, document.body);
 }

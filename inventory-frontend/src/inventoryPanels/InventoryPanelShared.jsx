@@ -1,3 +1,4 @@
+import PageTitleCard from '../PageTitleCard';
 /* eslint-disable react-refresh/only-export-components */
 import { useEffect, useState } from 'react';
 
@@ -82,7 +83,7 @@ export const usePanelToast = () => {
 };
 
 export const InventoryPageHeader = ({ icon, title, subtitle, actions }) => (
-  <div className="dashboard-header-main custodian-page-header inventory-role-header">
+  <PageTitleCard className="dashboard-header-main custodian-page-header inventory-role-header">
     <div>
       <h1 className="dashboard-title">
         {icon ? <i className={icon}></i> : null} {title}
@@ -90,7 +91,7 @@ export const InventoryPageHeader = ({ icon, title, subtitle, actions }) => (
       <p className="dashboard-subtitle">{subtitle}</p>
     </div>
     {actions ? <div className="inventory-header-actions">{actions}</div> : null}
-  </div>
+  </PageTitleCard>
 );
 
 export const InventorySummaryCards = ({ cards }) => (

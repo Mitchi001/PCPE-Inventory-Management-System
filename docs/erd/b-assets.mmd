@@ -1,0 +1,92 @@
+erDiagram
+    article {
+        int article_id PK "NOT NULL"
+        int classification_id FK "NULL allowed"
+    }
+    asset {
+        int asset_id PK "NOT NULL"
+        varchar property_number UK "NOT NULL; unique-key member, see catalog"
+        int unit_of_measure_id FK "NULL allowed"
+        varchar serial_number UK "NULL allowed; unique-key member, see catalog"
+        int location_id FK "NULL allowed"
+        int status_id FK "NULL allowed"
+        int registration_requested_by_user_id FK "NULL allowed"
+        int registration_inspection_assignment_id FK "NULL allowed"
+        int office_id FK "NULL allowed"
+        int classification_id FK "NULL allowed"
+        int article_id FK "NULL allowed"
+        varchar fund_source FK "NULL allowed"
+        int supplier_id FK "NULL allowed"
+        int asset_batch_id FK "NULL allowed"
+        int condition_rate_id FK "NULL allowed"
+    }
+    asset_batch {
+        int asset_batch_id PK "NOT NULL"
+        int delivery_id FK "NOT NULL"
+        varchar batch_code UK "NULL allowed; unique-key member, see catalog"
+        int classification_id FK "NULL allowed"
+        int article_id FK "NULL allowed"
+        varchar fund_source FK "NULL allowed"
+        int unit_of_measure_id FK "NULL allowed"
+    }
+    asset_component {
+        bigint asset_component_id PK "NOT NULL"
+        int asset_id FK "NOT NULL"
+    }
+    classification {
+        int classification_id PK "NOT NULL"
+    }
+    condition_rate {
+        int condition_rate_id PK "NOT NULL"
+    }
+    delivery {
+        int delivery_id PK "NOT NULL"
+        varchar delivery_code UK "NULL allowed; unique-key member, see catalog"
+        int supplier_id FK "NULL allowed"
+    }
+    fund_source {
+        int fund_source_id PK "NOT NULL"
+        varchar fund_code UK "NOT NULL; unique-key member, see catalog"
+    }
+    inspection_assignment {
+        int inspection_assignment_id PK "NOT NULL"
+    }
+    location {
+        int location_id PK "NOT NULL"
+    }
+    office {
+        int office_id PK "NOT NULL"
+    }
+    status {
+        int status_id PK "NOT NULL"
+    }
+    supplier {
+        int supplier_id PK "NOT NULL"
+    }
+    unit_of_measure {
+        int unit_of_measure_id PK "NOT NULL"
+        varchar unit_name UK "NOT NULL; unique-key member, see catalog"
+    }
+    user {
+        int user_id PK "NOT NULL"
+    }
+    classification |o..o{ article : "fk_article_classification"
+    location |o..o{ asset : "asset_ibfk_2"
+    status |o..o{ asset : "asset_ibfk_3"
+    office |o..o{ asset : "asset_ibfk_4"
+    supplier |o..o{ asset : "asset_ibfk_6"
+    condition_rate |o..o{ asset : "asset_ibfk_7"
+    article |o..o{ asset : "fk_asset_article"
+    asset_batch |o..o{ asset : "fk_asset_batch"
+    classification |o..o{ asset : "fk_asset_classification_direct"
+    unit_of_measure |o..o{ asset : "fk_final_34290ffef64e3ff3077d"
+    fund_source |o..o{ asset : "fk_final_3eb8366409e3eb107044"
+    user |o..o{ asset : "fk_final_875cafd7987d2b2a905a"
+    inspection_assignment |o..o{ asset : "fk_final_964c209a193b4eda800b"
+    article |o..o{ asset_batch : "fk_asset_batch_article"
+    classification |o..o{ asset_batch : "fk_asset_batch_classification_direct"
+    delivery ||..o{ asset_batch : "fk_asset_batch_delivery"
+    fund_source |o..o{ asset_batch : "fk_final_7953f47cd948ddc05f0b"
+    unit_of_measure |o..o{ asset_batch : "fk_final_b9aa84aef2258c2c33f9"
+    asset ||..o{ asset_component : "fk_asset_component_asset"
+    supplier |o..o{ delivery : "fk_delivery_supplier"

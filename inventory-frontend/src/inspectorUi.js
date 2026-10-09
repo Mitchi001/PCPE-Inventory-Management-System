@@ -33,7 +33,7 @@ export const selectReviewSession = (id, filter = 'active') => {
   window.dispatchEvent(new Event('inspector-session-change'));
 };
 export const useInspectorSession = (userInfo, isActive, { allSessions = false } = {}) => {
-  const data = useInventorySessionsData(userInfo, { enabled: isActive });
+  const data = useInventorySessionsData(userInfo, { enabled: isActive, refreshMs: 20000 });
   const selectionVersion = useSyncExternalStore(subscribe, readSelectionVersion, () => 0);
   const selection = useSyncExternalStore(subscribe, readSelection, () => 0);
   const activeSessionId = data.sessions.some(session => Number(session.inventory_count_session_id) === selection)

@@ -1,0 +1,114 @@
+erDiagram
+    accountability_document {
+        int accountability_document_id PK "NOT NULL"
+        enum reference_type UK "NOT NULL; unique-key member, see catalog"
+        varchar accountability_reference_number UK "NOT NULL; unique-key member, see catalog"
+        int issued_to_user_id FK "NOT NULL"
+        int issued_by_user_id FK "NULL allowed"
+    }
+    asset {
+        int asset_id PK "NOT NULL"
+    }
+    asset_maintenance_log {
+        int maintenance_log_id PK "NOT NULL"
+    }
+    asset_return {
+        int asset_return_id PK "NOT NULL"
+        int maintenance_log_id FK,UK "NOT NULL; unique-key member, see catalog"
+        int asset_id FK "NOT NULL"
+        int issuance_id FK "NOT NULL"
+        int accountability_document_id FK "NULL allowed"
+        int approved_by_user_id FK "NULL allowed"
+        int received_by_user_id FK "NULL allowed"
+        int inspection_assignment_id FK,UK "NULL allowed; unique-key member, see catalog"
+    }
+    asset_transfer_logs {
+        int asset_transfer_logs_id PK "NOT NULL"
+        int asset_id FK "NULL allowed"
+        int transfer_from FK "NULL allowed"
+        int transfer_to FK "NULL allowed"
+        int approved_by FK "NULL allowed"
+    }
+    asset_transfer_request {
+        bigint transfer_request_id PK "NOT NULL"
+        int asset_id FK "NOT NULL"
+        int requested_by FK "NOT NULL"
+        int current_issuance_id FK "NOT NULL"
+        int proposed_recipient_id FK "NOT NULL"
+        int open_asset_id FK,UK "NULL allowed; unique-key member, see catalog"
+        int reviewed_by FK "NULL allowed"
+        int completed_transfer_id FK,UK "NULL allowed; unique-key member, see catalog"
+        int completed_document_id FK "NULL allowed"
+        int legacy_maintenance_log_id FK,UK "NULL allowed; unique-key member, see catalog"
+    }
+    condition_rate {
+        int condition_rate_id PK "NOT NULL"
+    }
+    inspection_assignment {
+        int inspection_assignment_id PK "NOT NULL"
+    }
+    issuance {
+        int issuance_id PK "NOT NULL"
+        int accountability_document_id FK "NULL allowed"
+        int transaction_type_id FK "NULL allowed"
+        int issued_condition_rate_id FK "NULL allowed"
+        int returned_condition_rate_id FK "NULL allowed"
+        int asset_id FK "NULL allowed"
+        int status_id FK "NOT NULL"
+        int return_requested_by_user_id FK "NULL allowed"
+        int inspected_by_user_id FK "NULL allowed"
+    }
+    issuance_form_snapshots {
+        int accountability_document_id PK,FK "NOT NULL"
+    }
+    return_receipt_sequences {
+        int year PK "NOT NULL"
+    }
+    return_receipts {
+        bigint id PK "NOT NULL"
+        int asset_return_id FK,UK "NOT NULL; unique-key member, see catalog"
+        int maintenance_log_id FK,UK "NOT NULL; unique-key member, see catalog"
+        varchar receipt_number UK "NOT NULL; unique-key member, see catalog"
+    }
+    status {
+        int status_id PK "NOT NULL"
+    }
+    transaction_type {
+        int transaction_type_id PK "NOT NULL"
+    }
+    user {
+        int user_id PK "NOT NULL"
+    }
+    user |o..o{ accountability_document : "fk_acc_doc_issued_by_user"
+    user ||..o{ accountability_document : "fk_acc_doc_issued_to_user"
+    issuance ||..o{ asset_return : "fk_final_218c56d754b30c2f5e57"
+    accountability_document |o..o{ asset_return : "fk_final_aef7e65b4e0e81ff5d75"
+    user |o..o{ asset_return : "fk_final_c5d0e474e35e0a06819a"
+    asset ||..o{ asset_return : "fk_final_c66ec08a89ed0d31b25c"
+    asset_maintenance_log ||..o| asset_return : "fk_final_dbb24df4b0679c9735f1"
+    inspection_assignment |o..o| asset_return : "fk_final_e5b426ea4ea223eda3ce"
+    user |o..o{ asset_return : "fk_final_eaf14730dcb8c50c260a"
+    asset |o..o{ asset_transfer_logs : "asset_transfer_logs_ibfk_1"
+    user |o..o{ asset_transfer_logs : "fk_final_0d85ea9fdb3e21790789"
+    user |o..o{ asset_transfer_logs : "fk_final_5193e42782e4425fe6fc"
+    user |o..o{ asset_transfer_logs : "fk_final_5a13f59edc7fff3e77f3"
+    user ||..o{ asset_transfer_request : "fk_final_6be7ba90536b07f56193"
+    user |o..o{ asset_transfer_request : "fk_final_7a1b696ee2f7d3f485bb"
+    user ||..o{ asset_transfer_request : "fk_final_7c2c0d7318306bd51127"
+    issuance ||..o{ asset_transfer_request : "fk_final_b0a23e0b4ecdb7d85f7b"
+    asset_transfer_logs |o..o| asset_transfer_request : "fk_final_b253421084f0a25660ce"
+    asset ||..o{ asset_transfer_request : "fk_final_b292d72bb64460bb3495"
+    asset |o..o| asset_transfer_request : "fk_final_c687fca27f9c5983b739"
+    accountability_document |o..o{ asset_transfer_request : "fk_final_ccffbcc2601a7e22f5c3"
+    asset_maintenance_log |o..o| asset_transfer_request : "fk_final_ec3f34e5de2ecb9139d3"
+    user |o..o{ issuance : "fk_final_175a82f8937bdcad1d33"
+    user |o..o{ issuance : "fk_final_2d9c0022d6250b7f5d46"
+    accountability_document |o..o{ issuance : "fk_issuance_acc_doc"
+    condition_rate |o..o{ issuance : "fk_issuance_issued_condition"
+    condition_rate |o..o{ issuance : "fk_issuance_returned_condition"
+    status ||..o{ issuance : "fk_issuance_status"
+    transaction_type |o..o{ issuance : "fk_trans_type"
+    asset |o..o{ issuance : "issuance_ibfk_2"
+    accountability_document ||--o| issuance_form_snapshots : "fk_final_5daa9d9e2e5088c14c06"
+    asset_maintenance_log ||..o| return_receipts : "fk_final_7ee501301a30c03ffee4"
+    asset_return ||..o| return_receipts : "fk_final_8dc78abde09ee8de1f10"

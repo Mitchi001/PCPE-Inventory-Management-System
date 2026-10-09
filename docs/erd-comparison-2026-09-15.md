@@ -1,5 +1,7 @@
 # Existing ERD compared with the live database
 
+> Historical phase record. For the current post-Phase-1B-6 schema, runtime boundary and privileges, use [Current database architecture](database-current.md) and the [Phase 1B-7 ERD](manuscript-database-erd.md). Statements below describe their dated phase, not the current deployment.
+
 Date: September 15, 2026.
 
 Compared [Copy of ERD.png](../Copy%20of%20ERD.png) with the configured live database using read-only SHOW CREATE TABLE queries. All 46 live table definitions match the captured manuscript schema, ignoring changing AUTO_INCREMENT counters. The PNG was visually transcribed; labels such as `technician [user_id (FK)]` are interpreted as aliases and called out below.

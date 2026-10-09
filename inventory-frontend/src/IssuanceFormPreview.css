@@ -42,3 +42,7 @@
   .issuance-form-paper:last-child { break-after:auto; }
   .issuance-form-paper tr,.issuance-form-signers { break-inside:avoid; }
 }
+
+.issuance-form-provenance { border:1px solid #333; padding:6px 8px; margin:0 0 10px; font:11px Arial,sans-serif; break-inside:avoid; }
+.issuance-form-provenance p { margin:4px 0; }
+@media print { .issuance-form-provenance { display:block !important; color:#000; background:#fff; } }

@@ -1,3 +1,4 @@
+import PageTitleCard from './PageTitleCard';
 import { conditionOptions, matchesAssetCondition, assetConditionLabel } from './assetConditions';
 import PaginatedTable from './PaginatedTable';
 import './AssetDetailsModal.css';
@@ -1085,14 +1086,14 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
 
   return (
     <div className="app-container assets-page">
-      <div className="page-header-row">
+      <PageTitleCard className="page-header-row">
         <div>
           <h2 className="page-title"><i className="fas fa-home"></i> Manage Assets</h2>
           <p className="report-subtitle">Register, classify, and maintain asset records and inventory details.</p>
         </div>
-        <button type="button" onClick={() => openForm()} className="btn btn-green assets-add-button"><i className="fas fa-plus" aria-hidden="true"></i> Add Assets</button>
-      </div>
+      </PageTitleCard>
 
+      <div className="assets-view-actions">
       <div className="asset-view-tabs" role="tablist" aria-label="Asset registration views">
         <button type="button" className={assetViewMode === 'registered' ? 'active' : ''} onClick={() => { setAssetViewMode('registered'); setStatusFilter(''); setInspectionFilter(''); }}>
           <i className="fas fa-boxes"></i>
@@ -1102,6 +1103,8 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
         <button type="button" className={assetViewMode === 'archive' ? 'active' : ''} onClick={() => { setAssetViewMode('archive'); setStatusFilter(''); setInspectionFilter(''); }}>
           <i className="fas fa-archive" aria-hidden="true"></i><span>Archive</span><strong>{archivedAssets.length}</strong>
         </button>
+      </div>
+        <button type="button" onClick={() => openForm()} className="btn btn-green assets-add-button"><i className="fas fa-plus" aria-hidden="true"></i> Add Assets</button>
       </div>
 
       {assetViewMode === 'archive' && <p className="report-subtitle" role="status">Disposed assets are kept here for reference. Records are read-only; inspection and disposal history remain available in Asset Disposal.</p>}

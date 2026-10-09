@@ -52,7 +52,7 @@ export default function AssetRequestModal({ form, setForm, selectedAsset, assets
               ))}
             </div>
           </fieldset>
-          {form.request_type === 'disposal_evaluation' && <div className="enduser-request-warning" role="status">This request is subject to inspection and approval. Keep the asset until handover is approved. Your accountability remains active until the Property Custodian records physical receipt. Submitting this request does not mark the asset as disposed.</div>}
+          {form.request_type === 'disposal_evaluation' && <div className="enduser-request-warning" role="status">The asset will be inspected to determine the appropriate action. Keep it until handover is approved. Your accountability remains active until the Property Custodian records receipt.</div>}
           {form.request_type === 'transfer' && <div className="form-group">
             <label htmlFor="request-recipient">Transfer To <span className="text-red">*</span></label>
             <select id="request-recipient" className="form-control" required disabled={saving} value={form.target_user_id}

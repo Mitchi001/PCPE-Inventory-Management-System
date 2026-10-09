@@ -1,4 +1,5 @@
-﻿import { useEffect, useMemo, useState } from 'react';
+import PageTitleCard from './PageTitleCard';
+import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { useRef } from 'react';
 import { LARAVEL_API_URLS, getCachedApi } from './api';
@@ -577,7 +578,7 @@ const Alerts = ({ userType }) => {
 
   return (
     <div className="app-container near-eol-page">
-      <div className="near-eol-header">
+      <PageTitleCard className="near-eol-header">
         <div>
           <h1><i className="fas fa-exclamation-triangle" aria-hidden="true"></i> Asset Life Cycle</h1>
           <p>Monitor useful life, understand risk, and prioritize assets for review.</p>
@@ -586,7 +587,7 @@ const Alerts = ({ userType }) => {
           aria-controls="near-eol-rule-logic" onClick={() => setShowLifecycleRules(current => !current)}>
           <i className="fas fa-info-circle" aria-hidden="true"></i> How risk is calculated
         </button>
-      </div>
+      </PageTitleCard>
 
       {message && (
         <div className={`alert-message ${messageType}`} style={{ marginBottom: '12px' }}>

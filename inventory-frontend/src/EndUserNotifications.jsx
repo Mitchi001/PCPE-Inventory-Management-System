@@ -1,3 +1,4 @@
+import PageTitleCard from './PageTitleCard';
 import './EndUserNotifications.css';
 import { sortNotifications } from './notificationOrder';
 import { useState } from 'react';
@@ -9,10 +10,10 @@ const EndUserNotifications = ({ items = [], loading, seenIds = [], onMarkRead, o
   const visible = filter === 'unread' ? unread : items;
   return (
     <div className="enduser-assets-page enduser-notifications-page">
-      <div className="enduser-overview-heading">
+      <PageTitleCard className="enduser-overview-heading"><div>
         <h2>Notifications</h2>
         <p>Updates about your requests and assigned assets</p>
-      </div>
+      </div></PageTitleCard>
       <div className="enduser-requests-shell">
         <div className="enduser-notifications-toolbar">
           <h3>All Notifications</h3>

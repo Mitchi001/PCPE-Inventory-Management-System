@@ -1,0 +1,148 @@
+erDiagram
+    accountability_document {
+        int accountability_document_id PK "NOT NULL"
+        enum reference_type UK "NOT NULL; unique-key member, see catalog"
+        varchar accountability_reference_number UK "NOT NULL; unique-key member, see catalog"
+        int issued_to_user_id FK "NOT NULL"
+        int issued_by_user_id FK "NULL allowed"
+    }
+    article {
+        int article_id PK "NOT NULL"
+        int classification_id FK "NULL allowed"
+    }
+    asset {
+        int asset_id PK "NOT NULL"
+        varchar property_number UK "NOT NULL; unique-key member, see catalog"
+        int unit_of_measure_id FK "NULL allowed"
+        varchar serial_number UK "NULL allowed; unique-key member, see catalog"
+        int location_id FK "NULL allowed"
+        int status_id FK "NULL allowed"
+        int registration_requested_by_user_id FK "NULL allowed"
+        int registration_inspection_assignment_id FK "NULL allowed"
+        int office_id FK "NULL allowed"
+        int classification_id FK "NULL allowed"
+        int article_id FK "NULL allowed"
+        varchar fund_source FK "NULL allowed"
+        int supplier_id FK "NULL allowed"
+        int asset_batch_id FK "NULL allowed"
+        int condition_rate_id FK "NULL allowed"
+    }
+    asset_batch {
+        int asset_batch_id PK "NOT NULL"
+        int delivery_id FK "NOT NULL"
+        varchar batch_code UK "NULL allowed; unique-key member, see catalog"
+        int classification_id FK "NULL allowed"
+        int article_id FK "NULL allowed"
+        varchar fund_source FK "NULL allowed"
+        int unit_of_measure_id FK "NULL allowed"
+    }
+    classification {
+        int classification_id PK "NOT NULL"
+    }
+    department {
+        int department_id PK "NOT NULL"
+        int department_head FK "NULL allowed"
+    }
+    inventory_count {
+        int inventory_count_id PK "NOT NULL"
+        int inventory_count_session_id FK,UK "NOT NULL; unique-key member, see catalog"
+        int asset_id FK,UK "NULL allowed; unique-key member, see catalog"
+        int scanned_location_id FK "NULL allowed"
+        int observed_condition_rate_id FK "NULL allowed"
+        int scanned_by_user_id FK "NULL allowed"
+        int inventory_session_helper_id FK "NULL allowed"
+        int discrepancy_verified_by_user_id FK "NULL allowed"
+        int condition_verified_by_user_id FK "NULL allowed"
+        int disposal_verified_by_user_id FK "NULL allowed"
+    }
+    inventory_count_session {
+        int inventory_count_session_id PK "NOT NULL"
+        int status_id FK "NULL allowed"
+        int started_by_user_id FK "NULL allowed"
+        int created_by_user_id FK "NOT NULL"
+        int assigned_clerk_user_id FK "NULL allowed"
+        int assigned_inspector_user_id FK "NULL allowed"
+        int parent_inventory_session_id FK "NULL allowed"
+    }
+    inventory_rescan {
+        bigint rescan_id PK "NOT NULL"
+        int inventory_count_id FK "NOT NULL"
+        int open_inventory_count_id FK,UK "NULL allowed; unique-key member, see catalog"
+        int submitted_by_user_id FK "NOT NULL"
+        int reviewed_by_user_id FK "NULL allowed"
+    }
+    issuance {
+        int issuance_id PK "NOT NULL"
+        int accountability_document_id FK "NULL allowed"
+        int transaction_type_id FK "NULL allowed"
+        int issued_condition_rate_id FK "NULL allowed"
+        int returned_condition_rate_id FK "NULL allowed"
+        int asset_id FK "NULL allowed"
+        int status_id FK "NOT NULL"
+        int return_requested_by_user_id FK "NULL allowed"
+        int inspected_by_user_id FK "NULL allowed"
+    }
+    issuance_form_snapshots {
+        int accountability_document_id PK,FK "NOT NULL"
+    }
+    location {
+        int location_id PK "NOT NULL"
+        int office_id FK "NULL allowed"
+    }
+    office {
+        int office_id PK "NOT NULL"
+        int head_of_office FK "NULL allowed"
+        int department_id FK "NULL allowed"
+    }
+    replacement_rule_latest {
+        int asset_id PK,FK "NOT NULL"
+        int condition_rate_id FK "NULL allowed"
+        int status_id FK "NULL allowed"
+    }
+    user {
+        int user_id PK "NOT NULL"
+        varchar username UK "NOT NULL; unique-key member, see catalog"
+        int user_type_id FK "NULL allowed"
+        int status_id FK "NULL allowed"
+        int office_id FK "NULL allowed"
+        int department_id FK "NULL allowed"
+    }
+    user |o..o{ accountability_document : "fk_acc_doc_issued_by_user"
+    user ||..o{ accountability_document : "fk_acc_doc_issued_to_user"
+    classification |o..o{ article : "fk_article_classification"
+    location |o..o{ asset : "asset_ibfk_2"
+    office |o..o{ asset : "asset_ibfk_4"
+    article |o..o{ asset : "fk_asset_article"
+    asset_batch |o..o{ asset : "fk_asset_batch"
+    classification |o..o{ asset : "fk_asset_classification_direct"
+    user |o..o{ asset : "fk_final_875cafd7987d2b2a905a"
+    article |o..o{ asset_batch : "fk_asset_batch_article"
+    classification |o..o{ asset_batch : "fk_asset_batch_classification_direct"
+    user |o..o{ department : "fk_dept_head"
+    asset |o..o{ inventory_count : "fk_final_260f425ed10146160484"
+    inventory_count_session ||..o{ inventory_count : "fk_final_2c960a4bf542f4519947"
+    user |o..o{ inventory_count : "fk_final_a35eb2f94038eb6f3f3b"
+    user |o..o{ inventory_count : "fk_final_d47d05b4c2da47fb5317"
+    user |o..o{ inventory_count : "fk_final_e9f77980b554700d3b46"
+    location |o..o{ inventory_count : "fk_ic_location"
+    user |o..o{ inventory_count : "fk_ic_user"
+    user |o..o{ inventory_count_session : "fk_final_08928bf484935ad99b8e"
+    user |o..o{ inventory_count_session : "fk_final_5e75ef144d53bd7f3d86"
+    user |o..o{ inventory_count_session : "fk_final_819b091e87cb7d03fcda"
+    inventory_count_session |o..o{ inventory_count_session : "fk_final_d89d3071305ecdbb8dec"
+    user ||..o{ inventory_count_session : "fk_final_e15ab7b5abcfc239361f"
+    inventory_count ||..o{ inventory_rescan : "inventory_rescan_inventory_count_id_foreign"
+    inventory_count |o..o| inventory_rescan : "inventory_rescan_open_inventory_count_id_foreign"
+    user |o..o{ inventory_rescan : "inventory_rescan_reviewed_by_user_id_foreign"
+    user ||..o{ inventory_rescan : "inventory_rescan_submitted_by_user_id_foreign"
+    user |o..o{ issuance : "fk_final_175a82f8937bdcad1d33"
+    user |o..o{ issuance : "fk_final_2d9c0022d6250b7f5d46"
+    accountability_document |o..o{ issuance : "fk_issuance_acc_doc"
+    asset |o..o{ issuance : "issuance_ibfk_2"
+    accountability_document ||--o| issuance_form_snapshots : "fk_final_5daa9d9e2e5088c14c06"
+    office |o..o{ location : "fk_location_office"
+    department |o..o{ office : "fk_office_department"
+    user |o..o{ office : "fk_office_head"
+    asset ||--o| replacement_rule_latest : "fk_rrl_asset"
+    department |o..o{ user : "fk_user_department"
+    office |o..o{ user : "user_ibfk_2"

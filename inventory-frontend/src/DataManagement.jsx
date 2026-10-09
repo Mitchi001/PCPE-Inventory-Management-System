@@ -1,3 +1,4 @@
+import PageTitleCard from './PageTitleCard';
 import './AdminWorkspace.css';
 import PaginatedTable from './PaginatedTable';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -440,9 +441,9 @@ const DataManagement = ({ isActive = true }) => {
 
   return (
     <div className="app-container admin-reference-page">
-      <div className="page-header-row">
+      <PageTitleCard className="page-header-row">
         <h2 className="page-title"><i className="fas fa-database"></i> Reference Data</h2>
-      </div>
+      </PageTitleCard>
       {feedback.text && (
         <div className={`alert-message ${feedback.type}`} style={{ marginBottom: '12px' }}>
           <span>{feedback.text}</span>
@@ -450,7 +451,13 @@ const DataManagement = ({ isActive = true }) => {
       )}
 
       <div className="admin-category-tabs" role="group" aria-label="Reference categories">{Object.entries(categories).map(([key, label]) => <button type="button" key={key} aria-pressed={referenceTab === key} onClick={() => { setReferenceTab(key); setSearch(''); }}>{label} ({data[key].length})</button>)}</div>
-      <div className="admin-filter-toolbar"><label>Search {categories[referenceTab]}<input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search records..." /></label><button type="button" className="btn btn-gray" onClick={() => setSearch('')}>Clear search</button></div>
+      <div className="admin-filter-toolbar admin-reference-toolbar">
+        <button type="button" className="btn btn-green" onClick={() => openAddModal(referenceTab)}>
+          <i className="fas fa-plus" aria-hidden="true"></i> Add
+        </button>
+        <label>Search {categories[referenceTab]}<input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search records..." /></label>
+        <button type="button" className="btn btn-gray" onClick={() => setSearch('')}>Clear search</button>
+      </div>
       {!data[referenceTab].some(item => Object.values(item).some(value => String(value ?? '').toLowerCase().includes(search.trim().toLowerCase()))) && <p role="status">No records match this category and search.</p>}
       <div className="dm-grid-layout">
         
@@ -458,7 +465,6 @@ const DataManagement = ({ isActive = true }) => {
         <div className="dm-card" hidden={referenceTab !== 'department'}>
             <div className="dm-header">
                 <h3>Departments</h3>
-                <button className="btn-add-mini" onClick={() => openAddModal('department')}>+ Add</button>
             </div>
             <div className="dm-scroll-area">
                 <PaginatedTable className="dm-table">
@@ -483,7 +489,6 @@ const DataManagement = ({ isActive = true }) => {
         <div className="dm-card" hidden={referenceTab !== 'office'}>
             <div className="dm-header">
                 <h3>Offices / Units</h3>
-                <button className="btn-add-mini" onClick={() => openAddModal('office')}>+ Add</button>
             </div>
             <div className="dm-scroll-area">
                 <PaginatedTable className="dm-table">
@@ -509,7 +514,6 @@ const DataManagement = ({ isActive = true }) => {
         <div className="dm-card" hidden={referenceTab !== 'location'}>
             <div className="dm-header">
                 <h3>Locations</h3>
-                <button className="btn-add-mini" onClick={() => openAddModal('location')}>+ Add</button>
             </div>
             <div className="dm-scroll-area">
                 <PaginatedTable className="dm-table">
@@ -535,7 +539,6 @@ const DataManagement = ({ isActive = true }) => {
         <div className="dm-card" hidden={referenceTab !== 'category'}>
             <div className="dm-header">
                 <h3>Asset Classifications</h3>
-                <button className="btn-add-mini" onClick={() => openAddModal('category')}>+ Add</button>
             </div>
             <div className="dm-scroll-area">
                 <PaginatedTable className="dm-table">
@@ -561,7 +564,6 @@ const DataManagement = ({ isActive = true }) => {
         <div className="dm-card" hidden={referenceTab !== 'article'}>
             <div className="dm-header">
                 <h3>Articles</h3>
-                <button className="btn-add-mini" onClick={() => openAddModal('article')}>+ Add</button>
             </div>
             <div className="dm-scroll-area">
                 <PaginatedTable className="dm-table">
@@ -603,7 +605,6 @@ const DataManagement = ({ isActive = true }) => {
         <div className="dm-card" hidden={referenceTab !== 'unit_of_measure'}>
             <div className="dm-header">
                 <h3>Unit of Measure</h3>
-                <button className="btn-add-mini" onClick={() => openAddModal('unit_of_measure')}>+ Add</button>
             </div>
             <div className="dm-scroll-area">
                 <PaginatedTable className="dm-table">
@@ -627,7 +628,6 @@ const DataManagement = ({ isActive = true }) => {
         <div className="dm-card" hidden={referenceTab !== 'fund'}>
             <div className="dm-header">
                 <h3>Funds</h3>
-                <button className="btn-add-mini" onClick={() => openAddModal('fund')}>+ Add</button>
             </div>
             <div className="dm-scroll-area">
                 <PaginatedTable className="dm-table">
@@ -653,7 +653,6 @@ const DataManagement = ({ isActive = true }) => {
         <div className="dm-card" hidden={referenceTab !== 'supplier'}>
             <div className="dm-header">
                 <h3>Registered Suppliers</h3>
-                <button className="btn-add-mini" onClick={() => openAddModal('supplier')}>+ Add</button>
             </div>
             <div className="dm-scroll-area">
                 <PaginatedTable className="dm-table">

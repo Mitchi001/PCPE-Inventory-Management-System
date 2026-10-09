@@ -30,7 +30,7 @@ export default function RequestDetailsModal({ request, statusMessage, saving, me
       }}>
       <div className="modal-header">
         <div>
-          <h3 id="request-details-title">{request.request_label} Request</h3>
+          <h3 id="request-details-title">{request.request_title || `${request.request_label} Request`}</h3>
           <p>{request.asset_label} · {request.property_number}</p>
         </div>
         <button type="button" className="close-btn" aria-label="Close request details" disabled={saving} onClick={onClose} autoFocus>&times;</button>
@@ -82,7 +82,7 @@ export default function RequestDetailsModal({ request, statusMessage, saving, me
         {request.request_type === 'repair' && (request.work_done || request.resulting_condition_label) && <section className="enduser-inspection-summary"><h4>Repair result</h4><p>{request.work_done || 'No work notes recorded.'}</p>{request.resulting_condition_label && <p>Resulting condition: <strong>{request.resulting_condition_label}</strong></p>}</section>}
         {request.request_type === 'repair' && request.status === 'beyond_repair' && (
           <div className="enduser-request-followup-actions">
-            <button type="button" className="btn btn-navy" disabled={saving} onClick={() => onFollowUp(request, 'disposal_evaluation')}>Request Disposal Assessment</button>
+            <button type="button" className="btn btn-navy" disabled={saving} onClick={() => onFollowUp(request, 'disposal_evaluation')}>Report Unserviceable</button>
             <button type="button" className="btn btn-gray" disabled={saving} onClick={() => onFollowUp(request, 'return')}>Request Return</button>
           </div>
         )}

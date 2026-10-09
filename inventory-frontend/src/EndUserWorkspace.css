@@ -1,3 +1,38 @@
+.app-wrapper.enduser-app-shell { height: 100dvh; }
+.enduser-app-shell .main-layout { min-height: 0; }
+.enduser-dashboard-layout { height: 100dvh; min-width: 0; }
+.enduser-dashboard-layout > .enduser-sidebar { height: 100%; min-height: 0; transition: none; }
+.enduser-dashboard-layout > .content-area { min-width: 0; }
+.enduser-dashboard-layout .enduser-sidebar-brand { flex-shrink: 0; padding: 24px 20px; gap: 12px; }
+.enduser-school-logo { width: 48px; height: 48px; flex-shrink: 0; object-fit: contain; }
+.enduser-dashboard-layout .enduser-brand-text { min-width: 0; }
+.enduser-dashboard-layout .enduser-brand-text h3 { color: #fff; font-size: 15px; line-height: 1.4; font-weight: 700; }
+.enduser-dashboard-layout .enduser-brand-text p { margin-top: 5px; color: #c8d7ea; font-size: 13px; }
+.enduser-dashboard-layout .enduser-sidebar.collapsed .enduser-sidebar-brand { padding: 24px 0; }
+.enduser-dashboard-layout .enduser-sidebar-toggle-btn { top: 28px; width: 34px; min-width: 34px; padding: 0; font-size: 26px; line-height: 1; }
+.enduser-dashboard-layout .enduser-signed-in-card,
+.enduser-dashboard-layout .enduser-sidebar-footer { flex-shrink: 0; }
+.enduser-dashboard-layout .enduser-nav-menu { min-height: 0; }
+.enduser-mobile-menu-bar { display: none; }
+@media (max-width: 720px) {
+  .enduser-dashboard-layout > .enduser-sidebar { position: fixed; z-index: 120; top: 0; left: 0; width: min(300px, calc(100vw - 48px)); height: 100dvh; transform: translateX(-110%); visibility: hidden; transition: transform .2s ease; }
+  .enduser-dashboard-layout > .enduser-sidebar.mobile-open { transform: translateX(0); visibility: visible; }
+  .enduser-dashboard-layout .enduser-sidebar .enduser-brand-text,
+  .enduser-dashboard-layout .enduser-sidebar .enduser-nav-text,
+  .enduser-dashboard-layout .enduser-sidebar .enduser-signed-in-card { display: block; }
+  .enduser-dashboard-layout .enduser-sidebar .enduser-sidebar-brand { justify-content: flex-start; padding: 24px 38px 20px 16px; }
+  .enduser-dashboard-layout .enduser-sidebar .enduser-nav-menu li button,
+  .enduser-dashboard-layout .enduser-sidebar .enduser-sidebar-footer button { justify-content: flex-start; padding-left: 16px; }
+  .enduser-dashboard-layout .enduser-sidebar .enduser-nav-menu li button i,
+  .enduser-dashboard-layout .enduser-sidebar .enduser-sidebar-footer button i { width: 24px; }
+  .enduser-dashboard-layout .enduser-sidebar-toggle-btn { display: inline-flex; top: 10px; right: 8px; transform: none; box-shadow: none; }
+  .enduser-navigation-backdrop { position: fixed; inset: 0; z-index: 110; border: 0; border-radius: 0; background: rgba(15,23,42,.5); }
+  .enduser-mobile-menu-bar { display: flex; position: sticky; top: 0; z-index: 5; padding: 10px 16px; background: #ece8f8; }
+  .enduser-mobile-menu-bar button { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 12px; border: 1px solid #dbe2ea; border-radius: 8px; background: #fff; color: #17345b; font: inherit; font-weight: 600; cursor: pointer; }
+  .enduser-mobile-menu-bar button:focus-visible { outline: 2px solid #392581; outline-offset: 2px; }
+  .enduser-dashboard-layout.navigation-open > .content-area { overflow: hidden; }
+}
+
 .dashboard-container.enduser-overview-dashboard {
   width: 100%;
   max-width: none;
@@ -15,6 +50,30 @@
 
 .enduser-dashboard-panels .enduser-overview-assets-header { padding: 16px 18px; }
 .enduser-dashboard-panels .enduser-overview-assets-header h3 { margin: 0; font-size: 17px; }
+.enduser-dashboard-main-column { display: grid; gap: 16px; min-width: 0; }
+.enduser-lifecycle-overview .enduser-overview-assets-header p { margin: 6px 0 0; color: #526581; font-size: 13px; line-height: 1.5; }
+.enduser-lifecycle-item { padding: 16px 18px; border-bottom: 1px solid #e3eaf4; }
+.enduser-lifecycle-item-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.enduser-lifecycle-item-head > div { min-width: 0; overflow-wrap: anywhere; }
+.enduser-lifecycle-item h4 { margin: 0; color: #163354; font-size: 15px; }
+.enduser-lifecycle-item-head p { margin: 4px 0 0; color: #526581; font-size: 12px; }
+.enduser-lifecycle-view { flex-shrink: 0; padding: 8px 10px; border: 1px solid #dbe2ea; border-radius: 6px; color: #392581; background: #fff; font-size: 12px; cursor: pointer; }
+.enduser-lifecycle-view:hover { background: #f2effa; }
+.enduser-lifecycle-view:focus-visible,
+.enduser-lifecycle-overview .enduser-dashboard-link:focus-visible { outline: 2px solid #392581; outline-offset: 2px; }
+.enduser-lifecycle-condition { margin: 10px 0; color: #526581; font-size: 13px; }
+.enduser-lifecycle-condition strong { color: #334155; }
+.enduser-lifecycle-estimate > span { color: #526581; font-size: 12px; }
+.enduser-lifecycle-estimate-summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 4px; color: #334155; font-size: 13px; }
+.enduser-lifecycle-estimate-summary > span { color: #526581; }
+.enduser-lifecycle-track { height: 6px; margin-top: 8px; overflow: hidden; border-radius: 999px; background: #e2e8f0; }
+.enduser-lifecycle-track > span { display: block; height: 100%; border-radius: inherit; background: #64748b; }
+.enduser-lifecycle-missing { font-size: 13px; line-height: 1.5; color: #526581; }
+.enduser-lifecycle-attention { margin: 12px 0 0; padding: 8px 10px; border-radius: 6px; background: #f8fafc; color: #475569; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.enduser-lifecycle-attention strong { display: block; margin-bottom: 2px; }
+.enduser-lifecycle-attention.warning { background: #fffbeb; color: #854d0e; }
+.enduser-lifecycle-attention.critical { background: #fef2f2; color: #991b1b; }
+.enduser-lifecycle-footnote { margin: 0; padding: 12px 18px 0; color: #526581; font-size: 12px; line-height: 1.5; }
 .enduser-action-group h4 { display: flex; align-items: center; gap: 8px; margin: 0; padding: 14px 18px 6px; font-size: 13px; color: #526581; }
 .enduser-action-group h4 span { padding: 2px 7px; border-radius: 10px; background: #eef1f7; }
 .enduser-action-group .enduser-dashboard-empty { margin: 0; padding: 8px 18px 14px; font-size: 13px; }
@@ -58,6 +117,9 @@
 .enduser-dashboard-request:hover { background: #f2f5fb; }
 .enduser-dashboard-request:focus-visible { outline: 2px solid #392581; outline-offset: -3px; }
 .enduser-dashboard-empty { padding: 18px; color: #526581; }
+.enduser-followup-empty { padding-bottom: 0; font-size: 13px; }
+.enduser-followup-empty strong { color: #334155; }
+.enduser-followup-empty p { margin: 6px 0 0; line-height: 1.5; }
 .enduser-dashboard-link { background: #fff; color: #392581; border: 0; padding: 16px 18px; font-weight: 600; cursor: pointer; }
 .enduser-asset-row-actions { flex-wrap: wrap; }
 .enduser-request-next-action { display: block; margin: 6px 0; }

@@ -27,6 +27,7 @@ export const LARAVEL_API_URLS = {
   lifecycleReviews: `${LARAVEL_API_BASE_URL}/lifecycle-reviews`,
   inventorySessions: `${LARAVEL_API_BASE_URL}/inventory-sessions`,
   inventoryCounts: `${LARAVEL_API_BASE_URL}/inventory-counts`,
+  inventoryRescans: `${LARAVEL_API_BASE_URL}/inventory-rescans`,
   physicalVerifications: `${LARAVEL_API_BASE_URL}/physical-verifications`,
   inspections: `${LARAVEL_API_BASE_URL}/inspections`,
 };

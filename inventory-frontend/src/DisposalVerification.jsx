@@ -1,3 +1,4 @@
+import PageTitleCard from './PageTitleCard';
 import SharedUnserviceableReports from './SharedUnserviceableReports';
 import DisposalSummary from './DisposalSummary';
 import { printUnserviceableReport } from './unserviceableReport';
@@ -74,7 +75,7 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
   const [pendingFinalization, setPendingFinalization] = useState(null);
   const [actionRemarks, setActionRemarks] = useState('');
   const [finalizationForm, setFinalizationForm] = useState(emptyFinalizationForm);
-  const { currentSession, joinedSessionId } = useInventorySessionsData(userInfo, { enabled: isActive });
+  const { currentSession, joinedSessionId } = useInventorySessionsData(userInfo, { enabled: isActive, refreshMs: isInspector ? 20000 : 0 });
   const { toast, showToast } = usePanelToast();
   const activeSessionId = joinedSessionId || Number(currentSession?.inventory_count_session_id || 0);
 
@@ -122,6 +123,27 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
     }, 0);
     return () => window.clearTimeout(timer);
   }, [fetchRecords, isActive]);
+
+  useEffect(() => {
+    if (!isActive || !isInspector || detailOnly || workspaceTab !== 'assets' || selectedKey || loading) return undefined;
+    const controller = new AbortController();
+    const update = async () => {
+      const sequence = ++requestSequence.current;
+      try {
+        const params = { view: 'disposal', ...(activeSessionId ? { session_id: activeSessionId } : {}) };
+        const response = await axios.get(LARAVEL_API_URLS.inventoryCounts, { withCredentials: true, signal: controller.signal, params });
+        if (!controller.signal.aborted && sequence === requestSequence.current) {
+          setRecords(Array.isArray(response.data?.records) ? response.data.records : []);
+          setLoadError('');
+        }
+      } catch (error) {
+        if (!controller.signal.aborted && sequence === requestSequence.current) setLoadError(error.response?.data?.message || 'Unable to load disposal records. Please retry.');
+      }
+    };
+    void update();
+    const timer = window.setInterval(update, 20000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [isActive, isInspector, detailOnly, workspaceTab, selectedKey, activeSessionId, loading]);
 
   const submit = async () => {
     if (!pendingAction || savingId) return;
@@ -283,19 +305,19 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
     <div className={detailOnly ? 'disposal-record-preview' : 'app-container disposal-page'}>
       <InventoryToast toast={toast} />
       {!detailOnly && <>
-      <div className="page-header-row">
+      <PageTitleCard className="page-header-row">
         <div>
           <h2 className="page-title"><i className="fas fa-recycle" aria-hidden="true"></i> Unserviceable Property</h2>
           <p className="report-subtitle">{isInspector ? 'View inspection reports, follow custodian decisions, and review asset disposal history.' : 'Review recommendations, complete approved disposals, and access past decisions.'}</p>
         </div>
-        <button hidden={showWorkspace && workspaceTab !== 'assets'} className="btn btn-gray" onClick={fetchRecords} disabled={loading}><i className="fas fa-sync-alt" aria-hidden="true" /> {loading ? 'Loading…' : 'Refresh'}</button>
-      </div>
+        {!isInspector && <button hidden={showWorkspace && workspaceTab !== 'assets'} className="btn btn-gray" onClick={fetchRecords} disabled={loading}><i className="fas fa-sync-alt" aria-hidden="true" /> {loading ? 'Loading…' : 'Refresh'}</button>}
+      </PageTitleCard>
       {showWorkspace && <nav className="unserviceable-tabs" aria-label="Unserviceable property views">
         <button type="button" className={workspaceTab === 'reports' ? 'active' : ''} aria-current={workspaceTab === 'reports' ? 'page' : undefined} onClick={() => setWorkspaceTab('reports')}><i className="fas fa-file-alt" aria-hidden="true" />{isInspector ? 'Reports' : 'Submitted Reports'}</button>
         <button type="button" className={workspaceTab === 'assets' ? 'active' : ''} aria-current={workspaceTab === 'assets' ? 'page' : undefined} onClick={() => setWorkspaceTab('assets')}><i className="fas fa-boxes" aria-hidden="true" />{isInspector ? 'Asset Records' : 'Asset Actions'}</button>
         {canDecide && <button type="button" className={workspaceTab === 'summary' ? 'active' : ''} aria-current={workspaceTab === 'summary' ? 'page' : undefined} onClick={() => setWorkspaceTab('summary')}><i className="fas fa-list" aria-hidden="true" />Disposal Summary</button>}
       </nav>}
-      {showWorkspace && <div hidden={workspaceTab !== 'reports'}><SharedUnserviceableReports role={isInspector ? 'Inspector' : 'Property Custodian'} unified={isInspector} onNavigate={onNavigate} /></div>}
+      {showWorkspace && <div hidden={workspaceTab !== 'reports'}><SharedUnserviceableReports role={isInspector ? 'Inspector' : 'Property Custodian'} unified={isInspector} isActive={isActive && workspaceTab === 'reports'} onNavigate={onNavigate} /></div>}
       {canDecide && workspaceTab === 'summary' && <DisposalSummary onNavigate={onNavigate} />}
       <div hidden={showWorkspace && workspaceTab !== 'assets'}>
       <p className="disposal-note">{isInspector ? <>Complete assigned assessments in <button type="button" className="inspector-text-link" onClick={() => onNavigate?.('inspectorAssigned', { status: 'active' })}>My Inspections</button>. Findings fill the linked reports automatically. The custodian records disposal decisions and actual completion. View Appendix 74 and Annex A.10 in the Reports tab.</> : 'Printable Appendix 74 and Annex A.10 forms are in Reports. Record the approved method here, then record actual completion to move the asset to Assets / Archive. Transfer here means disposal to an external entity; internal transfers stay active.'}</p>

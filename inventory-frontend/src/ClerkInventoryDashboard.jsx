@@ -7,13 +7,13 @@ import DashboardHelperSessions from './DashboardHelperSessions';
 
 const ClerkInventoryDashboard = ({ onNavigate, userInfo, isActive = true }) => {
   const [selectedYear, setSelectedYear] = useState('');
-  const data = useInventorySessionsData(userInfo, { enabled: isActive });
+  const data = useInventorySessionsData(userInfo, { enabled: isActive, refreshMs: 20000 });
   const annual = data.sessions.filter(item => item.scope_type === 'all' && !item.parent_inventory_session_id);
   const years = [...new Set(annual.map(item => Number(item.inventory_year)).filter(Boolean))].sort((a, b) => b - a);
   const session = annual.find(item => String(item.inventory_year) === selectedYear)
     || annual.find(item => Number(item.inventory_year) === Number(data.inventoryYear)) || annual[0];
   return <DashboardContent key={session?.inventory_count_session_id || 'none'} {...{ onNavigate, userInfo, isActive }} selectedSession={session}
-    sessionsLoading={data.loading} sessionsError={data.error} refreshSessions={data.refresh}
+    sessionsLoading={data.loading} sessionsError={data.error}
     historical={Boolean(session && Number(session.inventory_year) !== Number(data.inventoryYear))}
     yearSelector={<label className="clerk-dashboard-year">Year <select className="filter-select" value={session?.inventory_year || ''} disabled={!years.length}
       onChange={event => setSelectedYear(event.target.value)}>
@@ -22,21 +22,11 @@ const ClerkInventoryDashboard = ({ onNavigate, userInfo, isActive = true }) => {
     </select></label>} />;
 };
 
-const DashboardContent = ({ onNavigate, userInfo, isActive, selectedSession, sessionsLoading, sessionsError, refreshSessions, historical, yearSelector }) => {
+const DashboardContent = ({ onNavigate, userInfo, isActive, selectedSession, sessionsLoading, sessionsError, historical, yearSelector }) => {
   const data = useInventoryMonitor({ userInfo, enabled: isActive && Boolean(selectedSession) && canUseInventoryWorkflow(userInfo), refreshMs: 20000, sessionId: selectedSession?.inventory_count_session_id || 0 });
   const { monitor } = data;
   const loading = data.loading || sessionsLoading;
   const error = data.error || sessionsError;
-  const [refreshing, setRefreshing] = useState(false);
-  const refresh = async () => {
-    if (refreshing) return;
-    setRefreshing(true);
-    try {
-      await Promise.all([data.refresh({ silent: true }), refreshSessions({ silent: true })]);
-    } finally {
-      setRefreshing(false);
-    }
-  };
   const session = monitor.selected_session || selectedSession;
   const verification = monitor.verification_summary;
   const verificationPercent = verification?.total ? (verification.completed / verification.total) * 100 : 0;
@@ -71,9 +61,9 @@ const DashboardContent = ({ onNavigate, userInfo, isActive, selectedSession, ses
   ];
 
   return <div className="dashboard-container custodian-dashboard inventory-role-dashboard clerk-inventory-dashboard clerk-dashboard-focused">
-    <InventoryPageHeader icon="fas fa-clipboard-list" title="Clerk Inventory Dashboard" subtitle="Track annual progress, follow up on findings, and coordinate helpers."
-      actions={<>{yearSelector}<button className="btn btn-gray" disabled={loading || refreshing} onClick={refresh}>Refresh</button></>} />
-    {error && <p className="panel" role="alert">{error} Counts are unavailable until refresh succeeds.</p>}
+    <InventoryPageHeader icon="fas fa-clipboard-list" title="Clerk Inventory Dashboard" subtitle="Track annual progress, follow up on findings, and coordinate helpers." />
+    <div className="clerk-dashboard-filters">{yearSelector}</div>
+    {error && <p className="panel" role="alert">{error} Counts are unavailable. The dashboard retries automatically.</p>}
     <section className="panel inventory-dashboard-current-panel" aria-label="Current session">
       <div className="inventory-dashboard-current-main">
         <span className="inventory-eyebrow">{session?.scope_type === 'all' ? 'Main Inventory' : 'Current Session'}</span>
@@ -121,7 +111,7 @@ const DashboardContent = ({ onNavigate, userInfo, isActive, selectedSession, ses
       </section>
       <section className="panel">
         <h3>Items Needing Attention</h3>
-        {loading ? <p>Loading session totals...</p> : error ? <p>Refresh to load the current work queue.</p> : !session ? <p>Select an inventory session to see remaining work.</p> : <div className="clerk-attention-list">
+        {loading ? <p>Loading session totals...</p> : error ? <p>The work queue is unavailable. The dashboard retries automatically.</p> : !session ? <p>Select an inventory session to see remaining work.</p> : <div className="clerk-attention-list">
           {!historical && status === 16 && <button onClick={manageHelpers}><strong>Inventory paused</strong><span>Continue inventory to resume scanning</span></button>}
           {remaining > 0 && <button onClick={() => openScans('missing')}><strong>{remaining} assets left to scan</strong><span>Open the list of unscanned assets</span></button>}
           {verification?.remaining > 0 && <button onClick={() => openScans('findings')}><strong>{verification.remaining} assets await Committee findings</strong><span>{verification.pending} pending | {verification.recheck} need recheck</span></button>}
@@ -130,7 +120,7 @@ const DashboardContent = ({ onNavigate, userInfo, isActive, selectedSession, ses
           {!historical && activeHelpers === 0 && [12, 13, 16].includes(status) && <button onClick={manageHelpers}><strong>No helpers with access</strong><span>Share a session QR so helpers can join</span></button>}
           {summary && verification?.remaining === 0 && (historical || status !== 16) && remaining === 0 && !summary.pending && !summary.recheck && !summary.unknown && (historical || activeHelpers > 0 || ![12, 13, 16].includes(status)) && <p>No outstanding items need attention.</p>}
           {summary?.unknown > 0 && <p role="status">{summary.unknown} findings have an unrecognized review status and need checking.</p>}
-          {!summary && <p>Review totals are unavailable. Refresh after updating the backend.</p>}
+          {!summary && <p>Review totals are currently unavailable.</p>}
         </div>}
       </section>
     </div>
