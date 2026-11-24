@@ -1,0 +1,41 @@
+                                            APPENDIX P
+
+                                Sample Computation of System Usability Scale Results
+                                                                   n=14
+
+                                                Statement                                                    Scale
+                                                                                                                   Adjective
+Respondent       User Role      Q1  Q2  Q3  Q4  Q5      Q6  Q7  Q8                    Q9  Q10          SUS
+                                                                                                      Score     Interpretation
+       A            Admin       5   1   5   5   5       4   5   2                     5   5
+       B      Clerk-Inventory                                                                          70.0           Good
+       C    Property Custodian
+       D                        5   1   5   2   4       2   4   2                     4   4           77.5   Excellent
+       E          End User
+       F          End User      5   1   5   5   5       4   5   2                     5   5           70.0   Good
+       G          End User
+       H          End User      4   1   5   1   5       1   5   1                     5   1           97.5   Best Imaginable
+        I         End User
+       J          End User      4   3   4   2   4       2   5   1                     5   1           82.5   Excellent
+       K          End User
+       L          End User      5   1   5   1   5       1   5   1                     5   1           100.0  Best Imaginable
+       M          End User
+       N          End User      5   1   5   1   5       1   5   1                     5   1           100.0  Best Imaginable
+                  Inspector
+                                4   3   5   4   4       2   4   3                     4   5           60.0   Good
+
+                                5   2   5   3   5       2   5   2                     5   2           85.0   Best Imaginable
+
+                                5   1   5   1   3       1   5   1                     5   1           95.0   Best Imaginable
+
+                                5   2   5   2   5       2   5   2                     5   4           82.5   Excellent
+
+                                5   1   5   1   5       2   5   2                     5   2           92.5   Best Imaginable
+
+                                5   2   5   1   4       2   4   2                     5   2           85.0   Best Imaginable
+
+                                4   1   4   2   4       2   4   2                     4   4           72.5   Good
+
+                                                                                      Mean SUS Score  83.6   Excellent
+
+                                                                                                                                163

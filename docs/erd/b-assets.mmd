@@ -11,7 +11,6 @@ erDiagram
         int location_id FK "NULL allowed"
         int status_id FK "NULL allowed"
         int registration_requested_by_user_id FK "NULL allowed"
-        int registration_inspection_assignment_id FK "NULL allowed"
         int office_id FK "NULL allowed"
         int classification_id FK "NULL allowed"
         int article_id FK "NULL allowed"
@@ -48,9 +47,6 @@ erDiagram
         int fund_source_id PK "NOT NULL"
         varchar fund_code UK "NOT NULL; unique-key member, see catalog"
     }
-    inspection_assignment {
-        int inspection_assignment_id PK "NOT NULL"
-    }
     location {
         int location_id PK "NOT NULL"
     }
@@ -82,7 +78,6 @@ erDiagram
     unit_of_measure |o..o{ asset : "fk_final_34290ffef64e3ff3077d"
     fund_source |o..o{ asset : "fk_final_3eb8366409e3eb107044"
     user |o..o{ asset : "fk_final_875cafd7987d2b2a905a"
-    inspection_assignment |o..o{ asset : "fk_final_964c209a193b4eda800b"
     article |o..o{ asset_batch : "fk_asset_batch_article"
     classification |o..o{ asset_batch : "fk_asset_batch_classification_direct"
     delivery ||..o{ asset_batch : "fk_asset_batch_delivery"

@@ -2,6 +2,7 @@ import PageTitleCard from './PageTitleCard';
 import InspectorWorkQueues from './InspectorWorkQueues';
 import InspectionDetailDialog from './InspectionDetailDialog';
 import { inspectionAction, inspectionType } from './inspectorPresentation';
+import { defaultInspectionLocation, inspectionLocationLabel, registeredInspectionLocations, validInspectionLocation } from './inspectionLocations';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import PaginatedTable from './PaginatedTable';
@@ -60,7 +61,7 @@ const returnOutcomeFromCondition = (conditionId) => {
   };
 };
 
-const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavigate, initialStatus = 'active' }) => {
+const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavigate, initialStatus = 'active', reportTarget = null }) => {
   const API_URL = LARAVEL_API_URLS.inspections;
   const canManage = isManagerRole(userInfo?.user_type);
   const [loading, setLoading] = useState(true);
@@ -69,12 +70,18 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
   const [message, setMessage] = useState({ text: '', type: 'success' });
   const [dashboard, setDashboard] = useState({ stats: {}, assigned_inspections: [], recent_inspections: [] });
   const [assignments, setAssignments] = useState([]);
+  const [reportScope, setReportScope] = useState(reportTarget);
+  const reportId = Number(reportScope?.reportId || 0);
   const [history, setHistory] = useState([]);
   const [inspectors, setInspectors] = useState([]);
   const [assets, setAssets] = useState([]);
   const [conditions, setConditions] = useState([]);
   const [detail, setDetail] = useState(null);
   const detailTrigger = useRef(null);
+  const detailRequest = useRef(0);
+  const detailRetry = useRef(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState('');
   const [assetGroup, setAssetGroup] = useState(null);
   const [groupLoading, setGroupLoading] = useState(false);
   const [groupError, setGroupError] = useState('');
@@ -88,7 +95,7 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
   const [form, setForm] = useState({
     inspection_date: today(),
     appraised_value: '',
-    observed_location: '',
+    observed_location_id: '',
     observed_condition_rate_id: '',
     identity_verified: false,
     location_verified: false,
@@ -133,7 +140,7 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
     try {
       const res = await getCachedApi(API_URL, {
         withCredentials: true,
-        params: { action: 'assignments' }
+        params: { action: 'assignments', ...(reportId ? { report_id: reportId } : {}) }
       }, { ttlMs: 12000 });
       setAssignments(Array.isArray(res.data?.assignments) ? res.data.assignments : []);
       setConditions(Array.isArray(res.data?.conditions) ? res.data.conditions : []);
@@ -144,7 +151,7 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [API_URL, showMessage]);
+  }, [API_URL, reportId, showMessage]);
 
   const fetchHistory = useCallback(async ({ silent = false } = {}) => {
     if (!silent) setLoading(true);
@@ -226,21 +233,33 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
       setGroupLoading(false);
     }
   };
-  const loadDetail = async (assignment, trigger = document.activeElement) => {
+  const loadDetail = async (assignment, trigger = document.activeElement, preserveForm = false) => {
+    const requestId = ++detailRequest.current;
     detailTrigger.current = trigger;
+    detailRetry.current = assignment;
+    setDetailLoading(true);
+    setDetailError('');
     setLoading(true);
     try {
       const res = await axios.get(API_URL, {
         withCredentials: true,
         params: { action: 'detail', inspection_assignment_id: assignment.inspection_assignment_id }
       });
+      if (requestId !== detailRequest.current) return;
       const nextDetail = res.data;
       setDetail(nextDetail);
       setConditions(Array.isArray(nextDetail.conditions) ? nextDetail.conditions : []);
-      setForm({
+      if (!canManage && !['Completed', 'Cancelled'].includes(nextDetail.assignment?.status) && !Array.isArray(nextDetail.locations)) {
+        setDetailError('Location choices could not be loaded. Retry before submitting the inspection.');
+      }
+      if (preserveForm) setForm(previous => {
+        const selected = validInspectionLocation(previous.observed_location_id, nextDetail.locations) ? previous.observed_location_id : '';
+        return { ...previous, observed_location_id: selected, location_verified: selected === previous.observed_location_id && previous.location_verified };
+      });
+      else setForm({
         inspection_date: today(),
-    appraised_value: '',
-        observed_location: nextDetail.asset?.current_location || '',
+        appraised_value: '',
+        observed_location_id: defaultInspectionLocation(nextDetail.asset, nextDetail.locations),
         observed_condition_rate_id: nextDetail.asset?.condition_rate_id ? String(nextDetail.asset.condition_rate_id) : '',
         identity_verified: false,
         location_verified: false,
@@ -250,9 +269,10 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
         remarks: ''
       });
     } catch (error) {
-      showMessage(error.response?.data?.message || 'Unable to load inspection details.', 'error');
+      if (requestId !== detailRequest.current) return;
+      setDetailError(error.response?.data?.message || 'Unable to load inspection details and location choices. Retry to continue.');
     } finally {
-      setLoading(false);
+      if (requestId === detailRequest.current) { setLoading(false); setDetailLoading(false); }
     }
   };
 
@@ -287,6 +307,11 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
   const submitInspection = async (event) => {
     event.preventDefault();
     if (!detail?.assignment || saving) return;
+    if (detailLoading || detailError || !validInspectionLocation(form.observed_location_id, detail.locations)) {
+      showMessage(detailError || 'Select a registered observed location before submitting the inspection.', 'error');
+      document.getElementById('inspection-observed-location')?.focus();
+      return;
+    }
     if (Number(form.observed_condition_rate_id) >= 5 && !form.unserviceable_reason.trim()) {
       const field = document.getElementById('inspection-unserviceable-reason');
       field?.setCustomValidity('Explain why the asset is unserviceable.');
@@ -313,6 +338,7 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
         action: 'submit',
         inspection_assignment_id: detail.assignment.inspection_assignment_id,
         ...form,
+        observed_location_id: Number(form.observed_location_id),
         appraised_value: form.appraised_value === '' ? null : Number(form.appraised_value),
         observed_condition_rate_id: Number(form.observed_condition_rate_id),
         unserviceable_reason: Number(form.observed_condition_rate_id) >= 5 ? form.unserviceable_reason.trim() : null
@@ -404,7 +430,8 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
   const returnInspection = isReturnInspection(detail?.assignment);
   const returnOutcome = returnInspection ? returnOutcomeFromCondition(form.observed_condition_rate_id) : null;
   const observedConditionLabel = returnInspection ? 'Return condition' : 'Observed condition';
-  const observedLocationLabel = 'Observed location';
+  const locations = registeredInspectionLocations(detail?.locations);
+  const observedLocationSelected = validInspectionLocation(form.observed_location_id, locations);
   const totalInspections = Number(dashboard.stats?.total || 0);
   const clearAssignmentFilters = () => { setSearch(''); setStatusFilter('active'); setPriorityFilter(''); setTypeFilter(''); };
   const refreshPage = () => {
@@ -500,10 +527,17 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
       </PageTitleCard>
 
       {!canManage && ['assigned', 'history'].includes(mode) && <p className="inspector-report-link">Appendix 74 and Annex A.10 are available in <button type="button" className="inspector-text-link" onClick={() => onNavigate?.('disposalVerification', { tab: 'reports' })}>Unserviceable Property → Reports</button>.</p>}
+      {reportId > 0 && mode === 'assigned' && <div className="inspector-report-context" role="status">
+        <strong>Inspections for {reportScope.reportNumber || `report #${reportId}`}</strong>
+        <p>Only assignments linked to this report are shown. Status and search filters apply within this report.</p>
+        <button type="button" className="btn btn-gray" onClick={() => onNavigate?.('disposalVerification', { tab: 'reports', reportId, reportNumber: reportScope.reportNumber })}>Back to report</button>{' '}
+        <button type="button" className="btn btn-outline" onClick={() => { setReportScope(null); clearAssignmentFilters(); }}>Show all my inspections</button>
+      </div>}
       {(loadErrors[mode] || (mode === 'manage' && (loadErrors.assigned || loadErrors.history))) && <div className="inventory-table-state" role="alert">
         {loadErrors[mode] || loadErrors.assigned || loadErrors.history}
         <button className="btn-mini" onClick={() => { if (mode === 'dashboard') fetchDashboard(); else if (mode === 'history') fetchHistory(); else { fetchAssignments(); if (mode === 'manage') fetchHistory({ silent: true }); } }}>Retry</button>
       </div>}
+      {detailError && !detail && <div className="inventory-table-state" role="alert">{detailError}<button type="button" className="btn-mini" disabled={detailLoading || saving} onClick={() => detailRetry.current && loadDetail(detailRetry.current, detailTrigger.current)}>Retry inspection</button></div>}
 
       {message.text && (
         <div className={`toast-notification ${message.type === 'error' ? 'toast-error' : 'toast-success'}`}>
@@ -688,7 +722,8 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
 
       {detail && (
         <InspectionDetailDialog detail={detail} busy={saving} canManage={canManage}
-          returnFocus={detailTrigger.current} onClose={() => { if (!saving) setDetail(null); }}
+          submitDisabled={detailLoading || Boolean(detailError) || !observedLocationSelected}
+          returnFocus={detailTrigger.current} onClose={() => { if (!saving) { detailRequest.current++; setDetailLoading(false); setLoading(false); setDetailError(''); setDetail(null); } }}
           onClarify={() => requestClarification(detail.assignment)}>
               {!canManage && detail.assignment?.status !== 'Completed' && detail.assignment?.status !== 'Cancelled' && (
                 <form id="inspector-inspection-form" className="inspection-form" onSubmit={submitInspection}>
@@ -705,7 +740,11 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
                         <small>{returnOutcome.detail}</small>
                       </div>
                     )}
-                    <label className="wide"><span>{observedLocationLabel}</span><input value={form.observed_location} onChange={(e) => setForm((prev) => ({ ...prev, observed_location: e.target.value }))} /></label>
+                    <label className="wide" htmlFor="inspection-observed-location"><span>Observed location *</span><select id="inspection-observed-location" required value={form.observed_location_id} disabled={detailLoading || Boolean(detailError) || !locations.length} aria-describedby="inspection-location-help" onChange={event => setForm(previous => ({ ...previous, observed_location_id: event.target.value, location_verified: false }))}>
+                      <option value="">{detailLoading ? 'Loading locations...' : locations.length ? 'Select where the asset was observed' : 'No registered locations available'}</option>
+                      {locations.map(location => <option key={location.location_id} value={location.location_id}>{inspectionLocationLabel(location)}</option>)}
+                    </select></label>
+                    <div id="inspection-location-help" className="wide inspection-hint">{detailError ? <p role="alert">{detailError}</p> : !locations.length ? <p role="status">No locations are registered. Ask the Property Custodian to add a location, then refresh this list.</p> : <p>Choose where you observed the asset. This records the inspection finding; it does not transfer the asset.</p>}<button type="button" className="btn-mini" disabled={saving || detailLoading} onClick={() => loadDetail(detail.assignment, detailTrigger.current, true)}>{detailLoading ? 'Loading locations...' : detailError ? 'Retry locations' : 'Refresh locations'}</button></div>
                     <label className="inspection-check"><input type="checkbox" checked={form.identity_verified} onChange={(e) => setForm((prev) => ({ ...prev, identity_verified: e.target.checked }))} /> {returnInspection ? 'Asset identity confirmed' : 'Identity verified'}</label>
                     <label className="inspection-check"><input type="checkbox" checked={form.location_verified} onChange={(e) => setForm((prev) => ({ ...prev, location_verified: e.target.checked }))} /> {returnInspection ? 'Current asset location verified' : 'Location verified'}</label>
                     <p className="inspection-hint">Good / Fair conditions remain serviceable. Poor requests a repair assessment. Unserviceable goes to the custodian for a disposal decision; it does not complete disposal.</p>

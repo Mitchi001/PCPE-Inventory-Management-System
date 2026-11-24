@@ -18,7 +18,6 @@ erDiagram
         int location_id FK "NULL allowed"
         int status_id FK "NULL allowed"
         int registration_requested_by_user_id FK "NULL allowed"
-        int registration_inspection_assignment_id FK "NULL allowed"
         int office_id FK "NULL allowed"
         int classification_id FK "NULL allowed"
         int article_id FK "NULL allowed"
@@ -35,6 +34,11 @@ erDiagram
         int article_id FK "NULL allowed"
         varchar fund_source FK "NULL allowed"
         int unit_of_measure_id FK "NULL allowed"
+    }
+    asset_lifecycle_assessment {
+        int asset_id PK,FK "NOT NULL"
+        int condition_rate_id FK "NULL allowed"
+        int status_id FK "NULL allowed"
     }
     classification {
         int classification_id PK "NOT NULL"
@@ -59,6 +63,7 @@ erDiagram
         int inventory_count_session_id PK "NOT NULL"
         int status_id FK "NULL allowed"
         int started_by_user_id FK "NULL allowed"
+        int department_id FK "NULL allowed"
         int created_by_user_id FK "NOT NULL"
         int assigned_clerk_user_id FK "NULL allowed"
         int assigned_inspector_user_id FK "NULL allowed"
@@ -94,11 +99,6 @@ erDiagram
         int head_of_office FK "NULL allowed"
         int department_id FK "NULL allowed"
     }
-    replacement_rule_latest {
-        int asset_id PK,FK "NOT NULL"
-        int condition_rate_id FK "NULL allowed"
-        int status_id FK "NULL allowed"
-    }
     user {
         int user_id PK "NOT NULL"
         varchar username UK "NOT NULL; unique-key member, see catalog"
@@ -118,6 +118,7 @@ erDiagram
     user |o..o{ asset : "fk_final_875cafd7987d2b2a905a"
     article |o..o{ asset_batch : "fk_asset_batch_article"
     classification |o..o{ asset_batch : "fk_asset_batch_classification_direct"
+    asset ||--o| asset_lifecycle_assessment : "fk_rrl_asset"
     user |o..o{ department : "fk_dept_head"
     asset |o..o{ inventory_count : "fk_final_260f425ed10146160484"
     inventory_count_session ||..o{ inventory_count : "fk_final_2c960a4bf542f4519947"
@@ -131,6 +132,7 @@ erDiagram
     user |o..o{ inventory_count_session : "fk_final_819b091e87cb7d03fcda"
     inventory_count_session |o..o{ inventory_count_session : "fk_final_d89d3071305ecdbb8dec"
     user ||..o{ inventory_count_session : "fk_final_e15ab7b5abcfc239361f"
+    department |o..o{ inventory_count_session : "fk_session_scope_department"
     inventory_count ||..o{ inventory_rescan : "inventory_rescan_inventory_count_id_foreign"
     inventory_count |o..o| inventory_rescan : "inventory_rescan_open_inventory_count_id_foreign"
     user |o..o{ inventory_rescan : "inventory_rescan_reviewed_by_user_id_foreign"
@@ -143,6 +145,5 @@ erDiagram
     office |o..o{ location : "fk_location_office"
     department |o..o{ office : "fk_office_department"
     user |o..o{ office : "fk_office_head"
-    asset ||--o| replacement_rule_latest : "fk_rrl_asset"
     department |o..o{ user : "fk_user_department"
     office |o..o{ user : "user_ibfk_2"

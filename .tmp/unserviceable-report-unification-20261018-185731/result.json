@@ -1,0 +1,90 @@
+{
+    "status": "passed",
+    "database": "pcpe_phase1b2_clean_production_20261007",
+    "migration": "2026_10_18_000001_unify_unserviceable_report_workflow",
+    "migration_sha256": "c21ac0b60266d18e45cdd274fe450ac0630fa826648ba1af67e0f1145e6c1342",
+    "operator_sha256": "30cbbe07e2c2ece30d5f0192b6fe790bcb37cdf92b4d0bf8111f7189e5d296a1",
+    "source_business_sha256": "e82178b8142a31f5926a423b86d6b21761f49d491adced3bd67ab28f2823a6f2",
+    "backup_path": "C:\\xampp\\htdocs\\PCPE-Inventory-Management-System/.tmp/unserviceable-report-unification-20261018-185731",
+    "backup_sha256": "38f412bc320e01f53b2797e3b1536604898e505eea1b98eb49304947679f5329",
+    "business_tables_preserved": 57,
+    "reports_preserved": 7,
+    "versions_preserved": 21,
+    "report_inspection_links_preserved": 5,
+    "retained_business_values_preserved": true,
+    "business_auto_increment_preserved": true,
+    "runtime": {
+        "all_business_schema_contracts": 57,
+        "role_reads": {
+            "clerk inventory": {
+                "visible_reports": 6,
+                "details_verified": 6,
+                "eligible_candidate": 6
+            },
+            "property custodian": {
+                "visible_reports": 7,
+                "details_verified": 7,
+                "eligible_candidate": 4,
+                "eligible_disposed": 3
+            },
+            "inspector": {
+                "visible_reports": 4,
+                "details_verified": 4
+            }
+        },
+        "disposal_summary": "passed"
+    },
+    "migration_registry": [
+        {
+            "id": 1,
+            "migration": "2026_10_01_000000_pcpe_phase1a_v1",
+            "batch": 1
+        },
+        {
+            "id": 2,
+            "migration": "2026_10_09_000001_remove_unused_lifecycle_downtime_columns",
+            "batch": 2
+        },
+        {
+            "id": 3,
+            "migration": "2026_10_14_000001_normalize_asset_units_of_measure",
+            "batch": 3
+        },
+        {
+            "id": 4,
+            "migration": "2026_10_15_000001_add_timestamps_to_asset_transfer_logs",
+            "batch": 4
+        },
+        {
+            "id": 5,
+            "migration": "2026_10_15_000002_add_description_to_disposal_type",
+            "batch": 5
+        },
+        {
+            "id": 6,
+            "migration": "2026_10_15_000003_normalize_inventory_session_scope",
+            "batch": 6
+        },
+        {
+            "id": 7,
+            "migration": "2026_10_15_000004_use_single_clerk_per_inventory_session",
+            "batch": 7
+        },
+        {
+            "id": 8,
+            "migration": "2026_10_16_000001_correct_user_status_default_and_inventory_count_index",
+            "batch": 8
+        },
+        {
+            "id": 9,
+            "migration": "2026_10_16_000002_remove_asset_registration_inspection_link",
+            "batch": 9
+        },
+        {
+            "id": 10,
+            "migration": "2026_10_18_000001_unify_unserviceable_report_workflow",
+            "batch": 10
+        }
+    ],
+    "verified_at": "2026-10-18T18:57:32+08:00"
+}

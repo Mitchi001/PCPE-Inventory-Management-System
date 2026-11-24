@@ -147,10 +147,11 @@ function App() {
   const [propertyTagTarget, setPropertyTagTarget] = useState({ assetId: '', key: 0 });
   const [helperSessionTarget, setHelperSessionTarget] = useState({ sessionId: null, key: 0 });
   const [maintenanceTarget, setMaintenanceTarget] = useState({ stage: 'active', maintenanceLogId: null, key: 0 });
+  const [custodianRequestTarget, setCustodianRequestTarget] = useState({ tab: 'returns', requestId: null, key: 0 });
+  const [issuanceRefreshKey, setIssuanceRefreshKey] = useState(0);
   const [inspectorTarget, setInspectorTarget] = useState({ status: 'active', key: 0 });
-  const [inspectorReportsKey, setInspectorReportsKey] = useState(0);
+  const [disposalNavigationTarget, setDisposalNavigationTarget] = useState({ tab: 'reports', key: 0 });
   const [reportNavigationTarget, setReportNavigationTarget] = useState(null);
-  const [disposalSummaryKey, setDisposalSummaryKey] = useState(0);
   const [scannedAssetsTarget, setScannedAssetsTarget] = useState({ view: '', key: 0 });
   const [discrepancyPreviewTarget, setDiscrepancyPreviewTarget] = useState({ issue: '', key: 0 });
   const [assetActionTarget, setAssetActionTarget] = useState({ action: '', key: 0 });
@@ -183,20 +184,30 @@ function App() {
   const currentMaintenanceTab = MAINTENANCE_TAB_BY_PAGE[currentPage] || '';
   const isNavItemActive = (item) => item.page === currentPage || (Array.isArray(item.children) && item.children.some((child) => isNavItemActive(child)));
   const handleNavSelection = (page) => {
+    if (page === 'maintenanceRequests' && canManageAssets) {
+      setCustodianRequestTarget(current => ({ tab: 'returns', requestId: null, key: current.key + 1 }));
+      setMaintenanceTarget(current => ({ ...current, maintenanceLogId: null }));
+    }
     if (page === 'discrepancyValidation') selectReviewSession(0);
+    if (page === 'disposalVerification') setDisposalNavigationTarget(current => ({ tab: 'reports', key: current.key + 1 }));
+    if (page === 'inspectorAssigned') setInspectorTarget(current => ({ status: 'active', key: current.key + 1 }));
     setCurrentPage(page);
   };
   const handleDashboardNavigate = (page, options = {}) => {
+    if (page === 'maintenanceRequests' && canManageAssets) {
+      setCustodianRequestTarget(current => ({ tab: options.tab === 'transfers' ? 'transfers' : 'returns', requestId: options.transferRequestId || null, key: current.key + 1 }));
+    }
     if (page === 'reports' && options.report) {
       setReportNavigationTarget(current => ({ ...options.report, returnTo: options.returnTo, key: (current?.key || 0) + 1 }));
     }
-    if (page === 'disposalVerification' && options.tab === 'summary') setDisposalSummaryKey(key => key + 1);
+    if (page === 'disposalVerification') {
+      setDisposalNavigationTarget(current => ({ ...options, tab: options.tab || 'reports', key: current.key + 1 }));
+    }
     if (['maintenanceWork', 'maintenanceHistory', 'maintenanceAssigned', 'maintenanceRequests'].includes(page)) {
       setMaintenanceTarget(current => ({ stage: options.stage || 'active', maintenanceLogId: options.maintenanceLogId || null, key: current.key + 1 }));
     }
-    if (page === 'disposalVerification' && options.tab === 'reports') setInspectorReportsKey(key => key + 1);
-    if (page === 'inspectorAssigned' && options.status !== undefined) {
-      setInspectorTarget({ status: options.status, key: Date.now() });
+    if (page === 'inspectorAssigned') {
+      setInspectorTarget(current => ({ ...options, status: options.status ?? (options.reportId ? '' : 'active'), key: current.key + 1 }));
     }
     if (page === 'clerkInventorySessions' || page === 'inventorySessions') {
       setHelperSessionTarget({ sessionId: options.sessionId || null, key: Date.now() });
@@ -690,7 +701,7 @@ function App() {
 
         const nextItems = [
           ...(lifecycleResponse.data?.notifications || []),
-          ...(transferResponse.data?.transfer_requests || []).filter(record => ['pending', 'approved'].includes(record.status)).map(record => ({ ...transferNotification(record, userInfo.user_id), target: { page: 'issuance' } })),
+          ...(transferResponse.data?.transfer_requests || []).filter(record => ['pending', 'approved'].includes(record.status)).map(record => ({ ...transferNotification(record, userInfo.user_id), target: { page: 'maintenanceRequests', options: { tab: 'transfers', transferRequestId: record.transfer_request_id } } })),
           ...custodianAssetItems,
           ...clerkInventoryItems,
           ...(isClerkInventory ? [] : pendingRequestItems),
@@ -971,7 +982,7 @@ function App() {
           )}
           {visitedPages.has('issuance') && (
             <AccountPage active={currentPage === 'issuance'}>
-              <DeferredPage><Issuance initialTab={issuanceTabTarget.tab} initialTabKey={issuanceTabTarget.key} initialOverdue={issuanceTabTarget.overdue} /></DeferredPage>
+              <DeferredPage><Issuance initialTab={issuanceTabTarget.tab} initialTabKey={issuanceTabTarget.key} initialOverdue={issuanceTabTarget.overdue} refreshKey={issuanceRefreshKey} onOpenTransferRequest={requestId => handleDashboardNavigate('maintenanceRequests', { tab: 'transfers', transferRequestId: requestId })} /></DeferredPage>
             </AccountPage>
           )}
           {visitedPages.has('assets') && (
@@ -1021,15 +1032,15 @@ function App() {
           )}
           {visitedPages.has('disposalVerification') && (
             <AccountPage active={currentPage === 'disposalVerification'}>
-              <DeferredPage><DisposalVerification key={inspectorReportsKey} summaryNavigationKey={disposalSummaryKey} userInfo={userInfo} onNavigate={handleDashboardNavigate} isActive={currentPage === 'disposalVerification'} /></DeferredPage>
+              <DeferredPage><DisposalVerification navigationTarget={disposalNavigationTarget} userInfo={userInfo} onNavigate={handleDashboardNavigate} isActive={currentPage === 'disposalVerification'} /></DeferredPage>
             </AccountPage>
           )}
           {Object.prototype.hasOwnProperty.call(MAINTENANCE_TAB_BY_PAGE, currentPage) && (
-            <DeferredPage><Maintenance userType={userInfo.user_type} initialTab={currentMaintenanceTab} initialWorkTarget={maintenanceTarget} onWorkTargetHandled={() => setMaintenanceTarget(current => ({ ...current, maintenanceLogId: null }))} onTabChange={tab => setCurrentPage(tab === 'history' ? 'maintenanceHistory' : 'maintenanceWork')} /></DeferredPage>
+            <DeferredPage><Maintenance userType={userInfo.user_type} initialTab={currentMaintenanceTab} initialWorkTarget={maintenanceTarget} initialRequestTarget={custodianRequestTarget} onTransferCompleted={() => setIssuanceRefreshKey(current => current + 1)} onWorkTargetHandled={() => setMaintenanceTarget(current => ({ ...current, maintenanceLogId: null }))} onTabChange={tab => setCurrentPage(tab === 'history' ? 'maintenanceHistory' : 'maintenanceWork')} /></DeferredPage>
           )}
           {visitedPages.has('inspectorAssigned') && (
             <AccountPage active={currentPage === 'inspectorAssigned'}>
-              <DeferredPage><InspectorModule key={inspectorTarget.key} initialStatus={inspectorTarget.status} onNavigate={handleDashboardNavigate} userInfo={userInfo} mode="assigned" isActive={currentPage === 'inspectorAssigned'} /></DeferredPage>
+              <DeferredPage><InspectorModule key={inspectorTarget.key} initialStatus={inspectorTarget.status} reportTarget={inspectorTarget.reportId ? inspectorTarget : null} onNavigate={handleDashboardNavigate} userInfo={userInfo} mode="assigned" isActive={currentPage === 'inspectorAssigned'} /></DeferredPage>
             </AccountPage>
           )}
           {visitedPages.has('inspectorHistory') && (

@@ -1,0 +1,10 @@
+                                                151
+
+Field  Fieldname   Reference  Data Type  Width           Description
+  6    created_at     Table
+                         -    TIMESTAM           Date and time when the
+7      payload                      P              record was created.
+                         -                         Stores the generated
+                              LONGTEX
+                                    T           inventory report data as a
+                                                      saved snapshot.

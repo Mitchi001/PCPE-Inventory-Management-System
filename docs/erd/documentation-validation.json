@@ -1,13 +1,13 @@
 {
   "result": "PASS",
   "counts": {
-    "tables": 58,
-    "columns": 540,
-    "primary_keys": 58,
-    "unique_indexes": 30,
+    "tables": 57,
+    "columns": 526,
+    "primary_keys": 57,
+    "unique_indexes": 28,
     "ordinary_indexes": 144,
     "foreign_keys": 148,
-    "check_constraints": 4
+    "check_constraints": 3
   },
   "module_owned_tables_exact": true,
   "fk_endpoints_actions_cardinalities_exact": true,
@@ -18,9 +18,9 @@
     {
       "name": "overview",
       "entities_including_context": 15,
-      "relationships": 39,
-      "source_sha256": "abc5f40692c42f69062b69792510b3b18df20bb599befba1162305b59edfa6d0",
-      "svg_sha256": "19e71cf0dfec03d50f27db8c77af6b0814a73840c2edc6fade31e09854206605"
+      "relationships": 40,
+      "source_sha256": "f7596d86226c09b69a50ae9b3fe354fcd8a135c3e18cdf01dfdda184bf9a9b0f",
+      "svg_sha256": "501a2724e14e4be4e81db3575ee0262f81ba6304df1dc4535c6d088ad201573d"
     },
     {
       "name": "a-organization",
@@ -31,10 +31,10 @@
     },
     {
       "name": "b-assets",
-      "entities_including_context": 15,
-      "relationships": 20,
-      "source_sha256": "f858812ef62046c0357532e25f807ebca7472533d4c9acfab38bf2787a66cb35",
-      "svg_sha256": "da41065d511e8618a54543ffc4c620e4b73ea68932e40f9b7d89249e01363010"
+      "entities_including_context": 14,
+      "relationships": 19,
+      "source_sha256": "b6319f9b9b006fecee4d9abee9d315ccdff1329c5248d4add704a1113987c84b",
+      "svg_sha256": "38ac69f3b3aad5be596ee744431d2fdd545e29d99eaa5dc9ef923d3143a4499c"
     },
     {
       "name": "c-accountability",
@@ -45,31 +45,31 @@
     },
     {
       "name": "d-inventory",
-      "entities_including_context": 18,
-      "relationships": 39,
-      "source_sha256": "beaf1d6edb1a0429f52cb6a86469fbc285e5492ba846ee5e48cebe4f1b3eef01",
-      "svg_sha256": "f581cb51069c6035479af3e6a416a5df709ec7bf2328351b3dfdcb52e2e94636"
+      "entities_including_context": 19,
+      "relationships": 40,
+      "source_sha256": "36e90ba1736fca601ae56a2013b3f194cd38f98bf5eebc747a91d81ece0644e6",
+      "svg_sha256": "f98058417db48b4813c0884ddae79db16c2a0ec4398acb080a5c3cc42fab270e"
     },
     {
       "name": "e-inspection",
-      "entities_including_context": 11,
-      "relationships": 18,
-      "source_sha256": "74417b436463f2d5f6092f1d3dfe65bb09c87a9475249b8a601722359b51139a",
-      "svg_sha256": "c7e77aedb90ded85128431e9dec22d009439799bb47161315e7e57f5afa72f02"
+      "entities_including_context": 12,
+      "relationships": 19,
+      "source_sha256": "7f7344fbca66975bdf13b9025518ae181e7d173b35e9d5d512fcefe1a92c6a34",
+      "svg_sha256": "30f9baac49557249ac559a5c57c9621183bb3fb4170ebfc204a37e429bdc3165"
     },
     {
       "name": "f-disposal",
-      "entities_including_context": 10,
-      "relationships": 15,
-      "source_sha256": "510f5b04f5e6ec830c96e1bf9efee938eb0f87c7dc78277f7ac811a5423cb3c7",
-      "svg_sha256": "679f7b35be988acf26b87a198ae01206377a71c26d98516a3be5ef3ccbed66eb"
+      "entities_including_context": 9,
+      "relationships": 14,
+      "source_sha256": "d05d03669f488b46cd2c57ba5e708806edbad5f1e10137f78cd8333e7a8e2d40",
+      "svg_sha256": "d94eaf934a76bfa7ba5e767308257ad8adc7125fcfff3538b600fe657d2f1929"
     },
     {
       "name": "g-lifecycle",
       "entities_including_context": 11,
       "relationships": 11,
-      "source_sha256": "3027a06c381a9d1677c5ae9bff107be641b0566eaf421eb77cc0368b7256ea60",
-      "svg_sha256": "96ede86a3d90a3de1d422ea5fa8c557eb18f1afb296c65fc486061320ee7f437"
+      "source_sha256": "38ca49e6aa48f5290baaebf679509de016e757b69440f2a59b993fc10a009472",
+      "svg_sha256": "53fa0d614ce88bc737edda3e9289430c158355176ca0665befa390c3085c908a"
     },
     {
       "name": "h-system",
@@ -80,10 +80,10 @@
     },
     {
       "name": "complete",
-      "entities_including_context": 58,
+      "entities_including_context": 57,
       "relationships": 148,
-      "source_sha256": "d4c3094a7e825a66ac00ddc4079d156cff1b4935f43988df27854d34a10e4fee",
-      "svg_sha256": "a8f93bc8440c91dbb6731e3f299b90b2956ed15a87e80b3ab6d44254757b1ee7"
+      "source_sha256": "6e2b02ee64fe4a1ea84d4fed9029b161fdd2a97bc4b2b57e2812645337334dad",
+      "svg_sha256": "daef62187410ce106f1fe492ea0d23514816788fdf0ba9e8f9ffd06458c40334"
     }
   ],
   "old_metadata_delta_validated": true

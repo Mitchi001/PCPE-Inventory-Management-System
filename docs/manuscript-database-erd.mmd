@@ -18,7 +18,6 @@ erDiagram
         int location_id FK "NULL allowed"
         int status_id FK "NULL allowed"
         int registration_requested_by_user_id FK "NULL allowed"
-        int registration_inspection_assignment_id FK "NULL allowed"
         int office_id FK "NULL allowed"
         int classification_id FK "NULL allowed"
         int article_id FK "NULL allowed"
@@ -46,6 +45,11 @@ erDiagram
         int source_id UK "NOT NULL; unique-key member, see catalog"
         int asset_id FK "NOT NULL"
         int recorded_by FK "NOT NULL"
+    }
+    asset_lifecycle_assessment {
+        int asset_id PK,FK "NOT NULL"
+        int condition_rate_id FK "NULL allowed"
+        int status_id FK "NULL allowed"
     }
     asset_lifecycle_review {
         bigint review_id PK "NOT NULL"
@@ -149,6 +153,7 @@ erDiagram
         int inspector_user_id FK "NOT NULL"
         int inspection_assignment_id FK "NULL allowed"
         int observed_condition_rate_id FK "NULL allowed"
+        int observed_location_id FK "NULL allowed"
     }
     inventory_count {
         int inventory_count_id PK "NOT NULL"
@@ -166,6 +171,7 @@ erDiagram
         int inventory_count_session_id PK "NOT NULL"
         int status_id FK "NULL allowed"
         int started_by_user_id FK "NULL allowed"
+        int department_id FK "NULL allowed"
         int created_by_user_id FK "NOT NULL"
         int assigned_clerk_user_id FK "NULL allowed"
         int assigned_inspector_user_id FK "NULL allowed"
@@ -206,14 +212,14 @@ erDiagram
         int submitted_by_user_id FK "NOT NULL"
         int reviewed_by_user_id FK "NULL allowed"
     }
-    inventory_session_clerk {
-        int inventory_count_session_id PK,FK "NOT NULL"
-        int user_id PK,FK "NOT NULL"
-    }
     inventory_session_helper {
         int inventory_session_helper_id PK "NOT NULL"
         int inventory_count_session_id FK,UK "NOT NULL; unique-key member, see catalog"
         varchar device_id UK "NOT NULL; unique-key member, see catalog"
+    }
+    inventory_session_office {
+        int inventory_count_session_id PK,FK "NOT NULL"
+        int office_id PK,FK "NOT NULL"
     }
     inventory_user_session_join {
         int user_id PK,FK "NOT NULL"
@@ -259,11 +265,6 @@ erDiagram
         int head_of_office FK "NULL allowed"
         int department_id FK "NULL allowed"
     }
-    replacement_rule_latest {
-        int asset_id PK,FK "NOT NULL"
-        int condition_rate_id FK "NULL allowed"
-        int status_id FK "NULL allowed"
-    }
     report_inspection_assignment {
         bigint id PK "NOT NULL"
         bigint report_id FK "NOT NULL"
@@ -282,17 +283,6 @@ erDiagram
         char token_hash PK "NOT NULL"
         int user_id FK "NOT NULL"
     }
-    shared_unserviceable_report_versions {
-        bigint id PK "NOT NULL"
-        bigint report_id FK,UK "NOT NULL; unique-key member, see catalog"
-        int version UK "NOT NULL; unique-key member, see catalog"
-        int actor_id FK "NOT NULL"
-    }
-    shared_unserviceable_reports {
-        bigint id PK "NOT NULL"
-        varchar report_number UK "NOT NULL; unique-key member, see catalog"
-        int created_by FK "NOT NULL"
-    }
     status {
         int status_id PK "NOT NULL"
     }
@@ -308,6 +298,12 @@ erDiagram
     unit_of_measure {
         int unit_of_measure_id PK "NOT NULL"
         varchar unit_name UK "NOT NULL; unique-key member, see catalog"
+    }
+    unserviceable_report_versions {
+        bigint id PK "NOT NULL"
+        bigint report_id FK,UK "NOT NULL; unique-key member, see catalog"
+        int version UK "NOT NULL; unique-key member, see catalog"
+        int actor_id FK "NOT NULL"
     }
     unserviceable_reports {
         bigint id PK "NOT NULL"
@@ -347,7 +343,6 @@ erDiagram
     unit_of_measure |o..o{ asset : "fk_final_34290ffef64e3ff3077d"
     fund_source |o..o{ asset : "fk_final_3eb8366409e3eb107044"
     user |o..o{ asset : "fk_final_875cafd7987d2b2a905a"
-    inspection_assignment |o..o{ asset : "fk_final_964c209a193b4eda800b"
     article |o..o{ asset_batch : "fk_asset_batch_article"
     classification |o..o{ asset_batch : "fk_asset_batch_classification_direct"
     delivery ||..o{ asset_batch : "fk_asset_batch_delivery"
@@ -356,6 +351,9 @@ erDiagram
     asset ||..o{ asset_component : "fk_asset_component_asset"
     asset ||..o{ asset_disposal_plan : "fk_final_60350e50043090f263da"
     user ||..o{ asset_disposal_plan : "fk_final_a5f2a77d2a917d409d91"
+    condition_rate |o..o{ asset_lifecycle_assessment : "fk_final_3dfde4e8f684e97c1b17"
+    status |o..o{ asset_lifecycle_assessment : "fk_final_4e62a88072d71e54a7d5"
+    asset ||--o| asset_lifecycle_assessment : "fk_rrl_asset"
     inspection_assignment |o..o{ asset_lifecycle_review : "fk_final_a16a46d011ffde68d312"
     asset ||..o{ asset_lifecycle_review : "fk_final_cf94ed1ac34fa92d84a3"
     disposal_case |o..o{ asset_lifecycle_review : "fk_final_d587db41df406e4bbc7f"
@@ -408,6 +406,7 @@ erDiagram
     asset ||..o{ inspection_record : "fk_final_6bdd4d3c84466d6789fe"
     inspection_assignment |o..o{ inspection_record : "fk_final_c8d7247960f91a5df8d8"
     condition_rate |o..o{ inspection_record : "fk_final_fd798de344948f3a2fc0"
+    location |o..o{ inspection_record : "fk_inspection_record_observed_location"
     asset |o..o{ inventory_count : "fk_final_260f425ed10146160484"
     inventory_count_session ||..o{ inventory_count : "fk_final_2c960a4bf542f4519947"
     user |o..o{ inventory_count : "fk_final_a35eb2f94038eb6f3f3b"
@@ -423,6 +422,7 @@ erDiagram
     status |o..o{ inventory_count_session : "fk_final_d671954ef9b9a600788e"
     inventory_count_session |o..o{ inventory_count_session : "fk_final_d89d3071305ecdbb8dec"
     user ||..o{ inventory_count_session : "fk_final_e15ab7b5abcfc239361f"
+    department |o..o{ inventory_count_session : "fk_session_scope_department"
     inventory_count_session ||..o{ inventory_helper_invitation : "fk_final_2b953881d3240a90b59a"
     user ||..o{ inventory_helper_invitation : "fk_final_4a99c8b6b4b4106d7188"
     office ||..o{ inventory_helper_invitation : "fk_final_961ed854f5234263afad"
@@ -441,9 +441,9 @@ erDiagram
     inventory_count |o..o| inventory_rescan : "inventory_rescan_open_inventory_count_id_foreign"
     user |o..o{ inventory_rescan : "inventory_rescan_reviewed_by_user_id_foreign"
     user ||..o{ inventory_rescan : "inventory_rescan_submitted_by_user_id_foreign"
-    inventory_count_session ||--o{ inventory_session_clerk : "fk_final_2a3cae88f90c3a6c4ae6"
-    user ||--o{ inventory_session_clerk : "fk_final_53714beb66c93c8ba092"
     inventory_count_session ||..o{ inventory_session_helper : "fk_final_9eaa784b630aad9c4060"
+    office ||--o{ inventory_session_office : "fk_session_office_office"
+    inventory_count_session ||--o{ inventory_session_office : "fk_session_office_session"
     user ||--o| inventory_user_session_join : "fk_final_4b051714fc170545303d"
     inventory_count_session ||..o{ inventory_user_session_join : "fk_final_ab7fbd2138e5912921bf"
     inventory_count_session |o..o| inventory_year_count : "fk_final_778ef62158af44b1cc0e"
@@ -463,18 +463,14 @@ erDiagram
     user ||..o{ notification : "fk_notif_user"
     department |o..o{ office : "fk_office_department"
     user |o..o{ office : "fk_office_head"
-    condition_rate |o..o{ replacement_rule_latest : "fk_final_3dfde4e8f684e97c1b17"
-    status |o..o{ replacement_rule_latest : "fk_final_4e62a88072d71e54a7d5"
-    asset ||--o| replacement_rule_latest : "fk_rrl_asset"
     inspection_assignment ||..o| report_inspection_assignment : "fk_final_dbe0d93f63d8c52ab5f8"
-    shared_unserviceable_reports ||..o{ report_inspection_assignment : "fk_final_ea0c65df0bd1f71570f3"
+    unserviceable_reports ||..o{ report_inspection_assignment : "fk_final_ea0c65df0bd1f71570f3"
     asset_maintenance_log ||..o| return_receipts : "fk_final_7ee501301a30c03ffee4"
     asset_return ||..o| return_receipts : "fk_final_8dc78abde09ee8de1f10"
     user ||..o{ scanner_api_token : "fk_final_5f6d3f175375d1478836"
-    user ||..o{ shared_unserviceable_reports : "fk_final_e381b1070affc50428e4"
-    shared_unserviceable_reports ||..o{ shared_unserviceable_report_versions : "fk_final_b508870e10fe373a4637"
-    user ||..o{ shared_unserviceable_report_versions : "fk_final_eb90eecf1ee0ccc8fbe2"
-    user ||..o{ unserviceable_reports : "fk_final_dfcedde82004649490bb"
+    user ||..o{ unserviceable_reports : "fk_final_e381b1070affc50428e4"
+    unserviceable_reports ||..o{ unserviceable_report_versions : "fk_final_b508870e10fe373a4637"
+    user ||..o{ unserviceable_report_versions : "fk_final_eb90eecf1ee0ccc8fbe2"
     department |o..o{ user : "fk_user_department"
     status |o..o{ user : "fk_user_status"
     user_type |o..o{ user : "user_ibfk_1"

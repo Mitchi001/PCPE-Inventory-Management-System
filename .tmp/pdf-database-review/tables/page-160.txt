@@ -1,0 +1,87 @@
+                                                                                     146
+
+Field  Fieldname       Reference    Data Type  Width    Description
+
+                       Table
+
+8      updated_at      -            TIMESTAMP           Date and time when the
+
+                                                        record was last updated.
+
+Table name: shared_unserviceable_report_versions
+
+Description: Stores the version history of shared unserviceable-property reports.
+
+Field  Fieldname       Reference    Data Type  Width    Description
+
+                       Table
+
+                                                        Unique identifier for each
+
+1      id (PK)         -            BIGINT     20       shared unserviceable report
+
+                                                        versions record.
+
+       report_id       shared_uns                       References the related shared
+
+2      (FK)            erviceable_  BIGINT     20       unserviceable reports record.
+
+                       reports
+
+                                                        Stores the version number of
+
+3      version         -            INT        10       the shared unserviceable-
+
+                                                        property report.
+
+                                                        References the user who
+
+4      actor_id (FK)   user         INT        11       performed the recorded report
+
+                                                        action.
+
+5      action          -            VARCHAR    255      Stores the action that created
+
+                                                        the report version.
+
+6      snapshot        -            LONGTEXT            Stores the saved report data
+
+                                                        for the specific version.
+
+7      created_at      -            TIMESTAMP           Date and time when the record
+
+                                                        was created.
+
+Table name: lifecycle_rule_version
+
+Description: Stores versioned parameter sets   used by  the rule-based asset
+
+lifecycle assessment.
+
+Field  Fieldname       Reference    Data Type  Width    Description
+
+                       Table
+
+1      version (PK)    -            BIGINT     20       Version number of the lifecycle
+
+                                                        rule configuration.
+
+       parameters_j                                     Stores the parameter values
+
+2      son             -            TEXT                used by the lifecycle rule
+
+                                                        version.
+
+3      created_by      user         INT        11       References the user who
+
+       (FK)                                             created the record.
+
+                                                        Stores the reason the lifecycle
+
+4      reason          -            TEXT                rule version was created or
+
+                                                        changed.
+
+5      created_at      -            TIMESTAMP           Date and time when the record
+
+                                                        was created.

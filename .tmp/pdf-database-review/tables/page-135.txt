@@ -1,0 +1,95 @@
+                                                                                                   121
+
+Table name: unit_of_measure
+
+Description: Stores units of measurement used for assets and asset batches.
+
+Field        Fieldname          Reference      Data Type         Width  Description
+
+                                        Table
+
+1        unit_of_measure_id             -           INT            10   Unique identifier for the
+
+             (PK)                                                       unit of measure.
+
+2            unit_name                  -      VARCHAR             50   Name of the unit of
+
+                                                                        measure.
+
+Table name: condition_rate
+
+Description: Stores condition ratings          used to describe the physical state of
+
+assets.
+
+Field    Fieldname           Reference         Data Type  Width         Description
+
+                                Table
+
+1        condition_rate_id           -         INT            11        Unique identifier for the
+
+             (PK)                                                       condition record.
+
+2        condition_label             -         VARCHAR        50       Name of the condition rating
+
+                                                                       (e.g., Good, Fair, Damaged).
+
+3        description                 -         TEXT                     Detailed explanation of the
+
+                                                                        condition rating.
+
+Table name: location
+
+Description: Stores physical locations where assets are placed or assigned within
+
+the campus.
+
+Field    Fieldname          Reference          Data Type  Width         Description
+
+                             Table
+
+1        location_id         -                 INT        11            Unique identifier for the
+
+             (PK)                                                       location.
+
+2        location_name       -                 VARCHAR    100      General name of the location or
+
+                                                                        area.
+
+3        room_name           -                 VARCHAR    100       Specific room name or room
+
+                                                                        number.
+
+4        building            -                 VARCHAR    100       Name of the building where the
+
+                                                                        asset is located.
+
+5        office_id (FK)      office            INT        11        References the office assigned
+
+                                                                        to the location.
+
+Table name: fund_source
+
+Description: Stores fund source codes and names used                   in asset records.
+
+Field    Fieldname           Reference         Data Type  Width         Description
+
+                             Table
+
+1        fund_source_id         -              INT             10       Unique identifier for each
+
+             (PK)                                                       fund source record.
+
+2        fund_code              -              VARCHAR         10       Short code used to identify
+
+                                                                        the fund source.
+
+3        fund_name              -              VARCHAR         100      Name of the fund source.
+
+4        created_at             -              TIMESTAMP                Date and time when the
+
+                                                                        record was created.
+
+5        updated_at             -              TIMESTAMP                Date and time when the
+
+                                                                        record was last updated.

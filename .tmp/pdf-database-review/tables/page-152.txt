@@ -1,0 +1,97 @@
+                                                                                    138
+
+Field  Fieldname         Reference    Data Type  Width  Description
+
+                         Table
+
+8      approved_at           -        DATETIME          Stores the date and time
+
+                                                        associated with approved.
+
+9      received_by_us        user     INT        11     References the user who
+
+       er_id (FK)                                       received the returned asset.
+
+10     received_at           -        DATETIME          Stores the date and time
+
+                                                        associated with received.
+
+       received_locatio                                 Stores the location where the
+
+11     n                     -        VARCHAR    255    returned asset was physically
+
+                                                        received.
+
+                                                        Stores notes recorded during
+
+12     receipt_notes         -        TEXT              physical receipt of the
+
+                                                        returned asset.
+
+13     inspection_assig  inspection_  INT        11     References the related
+
+       nment_id (FK)     assignment                     inspection assignment record.
+
+14     created_at                     TIMESTAM          Date and time when the
+
+                                      P                 record was created.
+
+15     updated_at                     TIMESTAM          Date and time when the
+
+                                      P                 record was last updated.
+
+Table name: return_receipts
+
+Description: Stores generated receipt information for completed asset returns.
+
+Field  Fieldname         Reference    Data Type  Width  Description
+
+                         Table
+
+1      id (PK)               -        BIGINT     20     Unique identifier for each
+
+                                                        return receipts record.
+
+2      asset_return_id   asset_retur  INT        10     References the related asset
+
+       (FK)                  n                          return record.
+
+       maintenance_lo    asset_main                     References the related asset
+
+3      g_id (FK)         tenance_lo   INT        11     maintenance log record.
+
+                             g
+
+                                                        Stores the generated
+
+4      receipt_number        -        VARCHAR    40     reference number of the
+
+                                                        return receipt.
+
+                                                        Stores the related Inventory
+
+5      ics_number            -        VARCHAR    255    Custodian Slip reference
+
+                                                        number, when applicable.
+
+                                                        Stores the name of the end
+
+6      end_user              -        VARCHAR    255    user associated with the
+
+                                                        returned asset.
+
+7      property_numbe        -        VARCHAR    255    Stores the property number
+
+       r                                                of the returned asset.
+
+8      receipt_date          -        DATE              Stores the date of receipt.
+
+                                      LONGTEX           Stores the generated return
+
+9      payload               -        T                 receipt data as a saved
+
+                                                        snapshot.
+
+10     created_at            -        TIMESTAM          Date and time when the
+
+                                      P                 record was created.

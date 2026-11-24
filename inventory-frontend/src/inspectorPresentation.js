@@ -1,7 +1,9 @@
 export function inspectionType(item = {}) {
   const scope = String(item.inspection_scope || '').trim().toLowerCase();
-  if (scope === 'return' || /returned asset/i.test(item.reason_for_inspection || '')) return 'Return';
+  if (scope === 'return') return 'Return';
   if (scope === 'maintenance') return 'Maintenance';
+  if (Number(item.shared_report_id) > 0) return 'Inventory report';
+  if (/returned asset/i.test(item.reason_for_inspection || '')) return 'Return';
   if (Number(item.inventory_count_id) > 0) return 'Inventory report';
   if (scope === 'delivery' || Number(item.group_asset_count) > 1) return 'Delivery';
   return 'Asset';

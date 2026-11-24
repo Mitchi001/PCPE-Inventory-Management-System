@@ -30,16 +30,11 @@ erDiagram
     inventory_count {
         int inventory_count_id PK "NOT NULL"
     }
-    shared_unserviceable_report_versions {
+    unserviceable_report_versions {
         bigint id PK "NOT NULL"
         bigint report_id FK,UK "NOT NULL; unique-key member, see catalog"
         int version UK "NOT NULL; unique-key member, see catalog"
         int actor_id FK "NOT NULL"
-    }
-    shared_unserviceable_reports {
-        bigint id PK "NOT NULL"
-        varchar report_number UK "NOT NULL; unique-key member, see catalog"
-        int created_by FK "NOT NULL"
     }
     unserviceable_reports {
         bigint id PK "NOT NULL"
@@ -60,7 +55,6 @@ erDiagram
     disposal |o..o{ disposal_case : "fk_final_4ee9cfd92487df2c7ae1"
     asset ||..o{ disposal_case : "fk_final_67a7dd5b86ba502128fb"
     user |o..o{ disposal_case : "fk_final_cf13d068ba103a45e605"
-    user ||..o{ shared_unserviceable_reports : "fk_final_e381b1070affc50428e4"
-    shared_unserviceable_reports ||..o{ shared_unserviceable_report_versions : "fk_final_b508870e10fe373a4637"
-    user ||..o{ shared_unserviceable_report_versions : "fk_final_eb90eecf1ee0ccc8fbe2"
-    user ||..o{ unserviceable_reports : "fk_final_dfcedde82004649490bb"
+    user ||..o{ unserviceable_reports : "fk_final_e381b1070affc50428e4"
+    unserviceable_reports ||..o{ unserviceable_report_versions : "fk_final_b508870e10fe373a4637"
+    user ||..o{ unserviceable_report_versions : "fk_final_eb90eecf1ee0ccc8fbe2"

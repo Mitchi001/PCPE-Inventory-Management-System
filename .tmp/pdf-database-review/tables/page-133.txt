@@ -1,0 +1,99 @@
+                                                                                                       119
+
+Table name: user_type_feature_permission
+
+Description: Stores default page or feature permissions assigned to each user
+
+role.
+
+Field     Fieldname        Reference        Data Type    Width       Description
+
+                           Table
+
+1         user_type_id     user_type        INT              11      References the related user
+
+          (PK, FK)                                                   type record.
+
+                                                                     Stores the system page or
+
+2         page (PK)              -          VARCHAR          80      feature identifier controlled by
+
+                                                                     the role permission.
+
+                                                                     Indicates whether the page or
+
+3         enabled                -          TINYINT          1       feature is enabled for the user
+
+                                                                     role.
+
+4         updated_at             -         TIMESTAMP                 Date and time when the record
+
+                                                                     was last updated.
+
+Table name: user_feature_permission
+
+Description: Stores user-specific page or feature access overrides.
+
+Field     Fieldname     Reference          Data Type     Width       Description
+
+                           Table
+
+1      user_id (PK,        user             INT          11          References the related user
+
+          FK)                                                        record.
+
+                                                                     Stores the system page or
+
+2         page (PK)        -           VARCHAR           80      feature identifier controlled by the
+
+                                                                     user-specific permission.
+
+                                                                     Indicates whether the user-
+
+3         enabled          -               TINYINT       1           specific page or feature
+
+                                                                     permission is enabled.
+
+4         updated_at       -           TIMESTAMP                     Date and time when the record
+
+                                                                     was last updated.
+
+Table name: status
+
+Description: Stores reusable status labels and descriptions used by system
+
+records.
+
+Field     Fieldname     Reference          Data Type     Width       Description
+
+                           Table
+
+1         status_id           -             INT          11          Unique identifier for the status
+
+          (PK)                                                       record.
+
+2         status_label        -            VARCHAR       50          The name of the status (e.g.,
+
+                                                                     Active, Pending).
+
+3         description         -             TEXT                 Detailed explanation of what the
+
+                                                                     status implies.
+
+Table name: department
+
+Description: Stores academic and administrative department reference
+
+information.
+
+Field     Fieldname              Reference  Data Type        Width   Description
+
+                                    Table
+
+1      department_id (PK)           -               INT          11  Unique identifier for the
+
+                                                                     department.
+
+2         department_name           -       VARCHAR             100  Official name of the
+
+                                                                     department.

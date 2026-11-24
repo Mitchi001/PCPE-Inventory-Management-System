@@ -1,0 +1,43 @@
+                                                                                                        112
+
+C. Challenges Encountered
+
+   11. What are the main difficulties you encounter with the current manual or
+        spreadsheet-based system?
+
+   12. Do you experience discrepancies between your records and the actual
+        physical count? If yes, what usually causes them?
+
+   13. What challenges do you face regarding the tagging/labeling of assets? (e.g.,
+        stickers falling off, handwriting becoming unreadable)?
+
+   14. How much time does it typically take to consolidate reports from different
+        departments during the inventory period?
+
+   15. Have you encountered issues with "ghost properties" (items recorded but
+        missing) or unlocated assets?
+
+   16. What difficulties do you face in monitoring the condition
+        (serviceable/unserviceable) of the equipment?
+
+   17. How do you currently communicate with Property Custodians regarding
+        missing items or inventory schedules? Do you find the current method
+        efficient?
+
+D. Communication and Engagement
+
+    18. Would the use of QR Code scanning to identify assets speed up your
+         physical count process? Why or why not?
+
+   19. How helpful would a rule-based lifecycle alert feature be in notifying
+        authorized personnel when equipment may require further inspection,
+        maintenance, replacement review, or disposal review?
+
+   20. What specific reports or documents do you need the new system to generate
+        to make your work easier?
+
+   21. What other features or suggestions would you like to see in the proposed
+        Physical Count of Property and Equipment Inventory Management System?
+
+                           ________________________________
+                                      Respondent’s Signature

@@ -1,13 +1,13 @@
 {
   "baseline": "pcpe-phase1a-v1",
   "counts": {
-    "tables": 58,
-    "columns": 540,
-    "primary_keys": 58,
-    "unique_indexes": 30,
+    "tables": 57,
+    "columns": 526,
+    "primary_keys": 57,
+    "unique_indexes": 28,
     "ordinary_indexes": 144,
     "foreign_keys": 148,
-    "check_constraints": 4
+    "check_constraints": 3
   },
   "modules": {
     "a-organization": {
@@ -62,7 +62,6 @@
         "fk_final_34290ffef64e3ff3077d",
         "fk_final_3eb8366409e3eb107044",
         "fk_final_875cafd7987d2b2a905a",
-        "fk_final_964c209a193b4eda800b",
         "fk_asset_batch_article",
         "fk_asset_batch_classification_direct",
         "fk_asset_batch_delivery",
@@ -126,7 +125,7 @@
         "inventory_count_session",
         "inventory_count",
         "inventory_rescan",
-        "inventory_session_clerk",
+        "inventory_session_office",
         "inventory_session_helper",
         "inventory_user_session_join",
         "inventory_helper_invitation",
@@ -152,6 +151,7 @@
         "fk_final_d671954ef9b9a600788e",
         "fk_final_d89d3071305ecdbb8dec",
         "fk_final_e15ab7b5abcfc239361f",
+        "fk_session_scope_department",
         "fk_final_2b953881d3240a90b59a",
         "fk_final_4a99c8b6b4b4106d7188",
         "fk_final_961ed854f5234263afad",
@@ -170,9 +170,9 @@
         "inventory_rescan_open_inventory_count_id_foreign",
         "inventory_rescan_reviewed_by_user_id_foreign",
         "inventory_rescan_submitted_by_user_id_foreign",
-        "fk_final_2a3cae88f90c3a6c4ae6",
-        "fk_final_53714beb66c93c8ba092",
         "fk_final_9eaa784b630aad9c4060",
+        "fk_session_office_office",
+        "fk_session_office_session",
         "fk_final_4b051714fc170545303d",
         "fk_final_ab7fbd2138e5912921bf",
         "fk_final_778ef62158af44b1cc0e"
@@ -203,6 +203,7 @@
         "fk_final_6bdd4d3c84466d6789fe",
         "fk_final_c8d7247960f91a5df8d8",
         "fk_final_fd798de344948f3a2fc0",
+        "fk_inspection_record_observed_location",
         "fk_final_dbe0d93f63d8c52ab5f8",
         "fk_final_ea0c65df0bd1f71570f3"
       ]
@@ -215,8 +216,7 @@
         "disposal_type",
         "asset_disposal_plan",
         "unserviceable_reports",
-        "shared_unserviceable_reports",
-        "shared_unserviceable_report_versions"
+        "unserviceable_report_versions"
       ],
       "foreign_keys": [
         "fk_final_60350e50043090f263da",
@@ -232,20 +232,22 @@
         "fk_final_cf13d068ba103a45e605",
         "fk_final_e381b1070affc50428e4",
         "fk_final_b508870e10fe373a4637",
-        "fk_final_eb90eecf1ee0ccc8fbe2",
-        "fk_final_dfcedde82004649490bb"
+        "fk_final_eb90eecf1ee0ccc8fbe2"
       ]
     },
     "g-lifecycle": {
       "title": "Lifecycle / Notifications",
       "owned_tables": [
         "lifecycle_rule_version",
-        "replacement_rule_latest",
+        "asset_lifecycle_assessment",
         "asset_lifecycle_review",
         "lifecycle_notification",
         "notification"
       ],
       "foreign_keys": [
+        "fk_final_3dfde4e8f684e97c1b17",
+        "fk_final_4e62a88072d71e54a7d5",
+        "fk_rrl_asset",
         "fk_final_a16a46d011ffde68d312",
         "fk_final_cf94ed1ac34fa92d84a3",
         "fk_final_d587db41df406e4bbc7f",
@@ -253,10 +255,7 @@
         "fk_final_24c3580bf2af2a05da5e",
         "fk_final_cfed99666c8c8a6ed08f",
         "fk_final_61feaf19ae51741cf084",
-        "fk_notif_user",
-        "fk_final_3dfde4e8f684e97c1b17",
-        "fk_final_4e62a88072d71e54a7d5",
-        "fk_rrl_asset"
+        "fk_notif_user"
       ]
     },
     "h-system": {

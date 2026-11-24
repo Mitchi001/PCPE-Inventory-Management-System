@@ -1,0 +1,111 @@
+                                                                                      148
+
+Field  Fieldname       Reference      Data Type  Width  Description
+
+                       Table
+
+                                                        Indicates whether the asset
+
+17     missing_in_p    -              TINYINT    1      was identified as missing
+
+       hysical_count                                    during the latest relevant
+
+                                                        physical count.
+
+       location_mis                                     Indicates whether a location
+
+18     match_flag      -              TINYINT    1      mismatch contributes to the
+
+                                                        lifecycle assessment.
+
+       condition_mis                                    Indicates whether a condition
+
+19     match_flag      -              TINYINT    1      mismatch contributes to the
+
+                                                        lifecycle assessment.
+
+                                                        Indicates whether an
+
+20     status_incons   -              TINYINT    1      inconsistent asset status
+
+       istent_flag                                      contributes to the lifecycle
+
+                                                        assessment.
+
+       maintenance                                      Indicates whether overdue
+
+21     _overdue_fla    -              TINYINT    1      maintenance contributes to
+
+       g                                                the lifecycle assessment.
+
+22     triggered_rule  -              TEXT              Stores the lifecycle rules
+
+       s_json                                           triggered for the asset.
+
+23     alert_tags_js   -              TEXT              Stores alert tags generated
+
+       on                                               by the lifecycle assessment.
+
+24     condition_rat   condition_rat  INT        11     References the related
+
+       e_id (FK)       e                                condition rate record.
+
+25     status_id       status         INT        11     References the related status
+
+       (FK)                                             record.
+
+                                                        Stores the risk level produced
+
+26     risk_level      -              VARCHAR    40     by the rule-based lifecycle
+
+                                                        assessment.
+
+                                                        Stores the rule-based
+
+27     recommendat     -              VARCHAR    255    lifecycle recommendation for
+
+       ion                                              authorized personnel to
+
+                                                        review.
+
+       predicted_rep                                    Stores the estimated
+
+28     lacement_ye     -              INT        11     replacement year produced
+
+       ar                                               by the lifecycle rules.
+
+29     updated_at      -              DATETIME          Date and time when the
+
+                                                        record was last updated.
+
+       lifecycle_rule                                   References the lifecycle rule
+
+30     _version        -              INT        11     version used for the latest
+
+                                                        assessment.
+
+       warning_thre                                     Stores the useful-life
+
+31     shold_percen    -              INT        11     percentage threshold used to
+
+       t                                                trigger a warning.
+
+       frequent_rep                                     Stores the repair-count
+
+32     air_threshold   -              INT        11     threshold used to identify
+
+                                                        frequent repairs.
+
+       repair_windo                                     Stores the number of months
+
+33     w_months        -              INT        11     included in the repair-history
+
+                                                        assessment window.
+
+                                                        Stores the repair count
+
+34     repair_count_   -              INT        11     calculated within the
+
+       window                                           configured assessment
+
+                                                        window.

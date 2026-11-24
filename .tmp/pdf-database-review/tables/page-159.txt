@@ -1,0 +1,103 @@
+                                                                                   145
+
+Field  Fieldname     Reference     Data Type  Width   Description
+
+                     Table
+
+10     created_at    -          TIMESTAMP             Date and time when the record
+
+                                                      was created.
+
+11     updated_at    -          TIMESTAMP             Date and time when the record
+
+                                                      was last updated.
+
+Table name: unserviceable_reports
+
+Description: Stores generated unserviceable-property  reports and saved report
+
+snapshots.
+
+Field  Fieldname     Reference     Data Type  Width   Description
+
+                     Table
+
+1           id (PK)  -             BIGINT     20      Unique identifier for each
+
+                                                      unserviceable reports record.
+
+       report_numb                                    Stores the unique reference
+
+2           er       -             VARCHAR    255     number of the unserviceable-
+
+                                                      property report.
+
+                                                      Stores the type of
+
+3      form_type     -             VARCHAR    20      unserviceable-property report
+
+                                                      form.
+
+                                                      Stores the reporting date
+
+4           as_at    -             DATE               represented by the
+
+                                                      unserviceable-property report.
+
+5      created_by    user          INT        11      References the user who
+
+            (FK)                                      created the record.
+
+                                                      Stores the generated
+
+6      snapshot      -             LONGTEXT           unserviceable-property report
+
+                                                      data as a saved snapshot.
+
+7      created_at    -          TIMESTAMP             Date and time when the record
+
+                                                      was created.
+
+Table name: shared_unserviceable_reports
+
+Description: Stores shared unserviceable-property report records and their latest
+
+saved snapshots.
+
+Field  Fieldname     Reference     Data Type  Width   Description
+
+                     Table
+
+                                                      Unique identifier for each
+
+1           id (PK)  -             BIGINT     20      shared unserviceable reports
+
+                                                      record.
+
+       report_numb                                    Stores the unique reference
+
+2           er       -             VARCHAR    255     number of the shared
+
+                                                      unserviceable-property report.
+
+3      created_by    user          INT        11      References the user who
+
+            (FK)                                      created the record.
+
+4           status   -             VARCHAR    255     Stores the current processing
+
+                                                      status of the record.
+
+5           version  -             INT        10      Stores the version number of
+
+                                                      the record.
+
+                                                      Stores the latest saved data
+
+6      snapshot      -             LONGTEXT           of the shared unserviceable-
+
+                                                      property report.
+
+7      created_at    -          TIMESTAMP             Date and time when the
+
+                                                      record was created.

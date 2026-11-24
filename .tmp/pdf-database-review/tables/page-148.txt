@@ -1,0 +1,107 @@
+                                                                                      134
+
+Field  Fieldname          Reference   Data Type  Width    Description
+
+                          Table
+
+       discrepancy_sta                                    Stores the current status of
+
+15     tus                -           VARCHAR        40   the identified inventory
+
+                                                          discrepancy.
+
+       condition_verific                                  Stores the current status of
+
+16     ation_status       -           VARCHAR        40   condition verification for the
+
+                                                          counted asset.
+
+       disposal_verifica                                  Stores the current status of
+
+17     tion_status        -           VARCHAR        40   disposal-related verification
+
+                                                          for the counted asset.
+
+18     created_at         -           DATETIME            Date and time when the
+
+                                                          record was created.
+
+19     updated_at         -           DATETIME            Date and time when the
+
+                                                          record was last updated.
+
+       scanned_locatio                                    Stores the location text
+
+20     n_text             -           VARCHAR        255  entered or captured during
+
+                                                          scanning.
+
+       discrepancy_ver                                    References the user who
+
+21     ified_by_user_id   user        INT            11   verified the discrepancy.
+
+       (FK)
+
+       condition_verifie                                  References the user who
+
+22     d_by_user_id       user        INT            11   verified the condition.
+
+       (FK)
+
+       discrepancy_re                                     Stores remarks recorded
+
+23     marks              -           TEXT                during discrepancy
+
+                                                          verification.
+
+24     condition_verific  -           TEXT                Stores remarks recorded
+
+       ation_remarks                                      during condition verification.
+
+25     disposal_verifica  -           TEXT                Stores remarks recorded
+
+       tion_remarks                                       during disposal verification.
+
+       disposal_verifie                                   References the user who
+
+26     d_by_user_id       user        INT            11   verified disposal status.
+
+       (FK)
+
+Table name: inventory_rescan
+
+Description: Stores rescan and correction requests for previously recorded
+
+physical inventory observations, including the original and corrected observation
+
+data, reason, review status, and responsible users.
+
+Field  Fieldname          Reference   Data Type  Width    Description
+
+                          Table
+
+1      rescan_id (PK)     -           BIGINT         20   Unique identifier for each
+
+                                                          inventory rescan record.
+
+                                                          References the original
+
+2      inventory_count    inventory_  INT            11   inventory count record
+
+       _id (FK)           count                           associated with the rescan or
+
+                                                          correction.
+
+                                                          References the open
+
+3      open_inventory_    inventory_  INT            11   inventory count record
+
+       count_id (FK)      count                           associated with the rescan,
+
+                                                          when applicable.
+
+       submitted_by_u                                     References the user who
+
+4      ser_id (FK)        user        INT            11   submitted the rescan or
+
+                                                          correction request.

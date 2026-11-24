@@ -1,0 +1,11 @@
+.report-custodian-review { margin: 18px 0; background: #f8faff; }
+.report-custodian-review legend { font-weight: 700; }
+.report-custodian-review > p { line-height: 1.6; }
+.report-review-saved { color: #52647c; font-size: 13px; }
+.report-review-table { max-width: 100%; max-height: 360px; overflow: auto; border: 1px solid #dce2ed; border-radius: 8px; }
+.report-review-table table { width: 100%; min-width: 700px; margin: 0; }
+.report-review-table th, .report-review-table td { text-align: left; padding: 12px; vertical-align: top; }
+.report-review-table input { width: 100%; min-width: 130px; }
+.report-custodian-review .unserviceable-actions small { flex: 1 1 260px; line-height: 1.5; }
+.report-custodian-review input[readonly] { background: #f5f7fa; }
+@media (max-width: 640px) { .report-custodian-review .unserviceable-fields { grid-template-columns: minmax(0, 1fr); } }

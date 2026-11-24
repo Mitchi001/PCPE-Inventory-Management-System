@@ -63,7 +63,7 @@ const readableDate = value => {
 };
 const fundLabel = value => ({ GF: 'General Fund (GF)', STF: 'Special Trust Fund (STF)' }[value] || value || 'Not recorded');
 
-export default function InventoryAssetFindings({ sessionId, isActive, visible, refreshKey, initialView, initialViewKey, onSummary, onChanged, onRescan }) {
+export default function InventoryAssetFindings({ sessionId, isActive, visible, refreshKey, initialView, initialViewKey, onSummary, onChanged, onRescan, onNavigate }) {
   const [data, setData] = useState({ records: [], conditions: [] });
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -131,7 +131,8 @@ export default function InventoryAssetFindings({ sessionId, isActive, visible, r
     event.preventDefault(); setSaving(true); setActionError('');
     try {
       await axios.post(LARAVEL_API_URLS.physicalVerifications, { ...form, session_id: sessionId }, { withCredentials: true });
-      setForm(null); setNotice('Committee finding recorded.'); refreshAfterChange();
+      const reportEligible = form.result === 'found' && [4, 5].includes(Number(form.observed_condition_rate_id));
+      setForm(null); setNotice(reportEligible ? 'Committee finding recorded. This Found asset with Poor / Unserviceable condition can appear in your assigned inventory’s report list, even without a QR scan. Review it in Reports; inspection and custodian decisions still follow.' : 'Committee finding recorded.'); refreshAfterChange();
     } catch (error) { setActionError(error.response?.data?.message || 'Unable to save the committee finding.'); }
     finally { setSaving(false); }
   };
@@ -165,6 +166,7 @@ export default function InventoryAssetFindings({ sessionId, isActive, visible, r
       <button className="btn-reset-light" type="button" disabled={saving || loading || !sessionId} onClick={() => setRevision(value => value + 1)}>Refresh</button>
     </div>
     <p className="inventory-findings-help">Scan status shows whether a QR scan was recorded. The assigned clerk records the committee's physical finding separately.</p>
+    <p className="inventory-findings-help">A confirmed committee finding of Found with Poor or Unserviceable condition enters the unserviceable assessment lists in Reports for this inventory’s assigned clerk, even without a QR scan. Pending, Needs Recheck, Not Found, and serviceable findings do not enter those lists. Recording a finding does not approve disposal.</p>
     {notice && <p role="status">{notice}</p>}
     {actionError && !form && !reopenCount && <p role="alert">{actionError}</p>}
     {completed && <div className="inventory-findings-count-notice"><span>Completed inventory: findings are read only.</span><button className="btn-reset-light" type="button" disabled={saving} onClick={() => { setActionError(''); setReopenCount(true); }}>Reopen count for correction</button></div>}
@@ -196,6 +198,10 @@ export default function InventoryAssetFindings({ sessionId, isActive, visible, r
         <section aria-label="Scan status"><span className="inventory-detail-label">Scan status</span><InventoryStatusBadge label={Number(details.scan_count) > 0 ? 'Scanned' : 'Not yet scanned'} tone={Number(details.scan_count) > 0 ? 'blue' : 'gray'} /><p>{Number(details.scan_count) > 0 ? `${details.scan_count} scan${Number(details.scan_count) === 1 ? '' : 's'} recorded` : 'No QR scan recorded for this inventory.'}</p></section>
         <section aria-label="Committee finding"><span className="inventory-detail-label">Committee finding</span><InventoryStatusBadge label={labels[details.verification?.result || 'pending']} tone={tones[details.verification?.result || 'pending']} /><p>{details.verification ? `Recorded ${formatDateTime(details.verification.recorded_at)}` : 'Awaiting the committee?s physical finding.'}</p></section>
       </div>
+      {details.verification?.result === 'found' && [4, 5].includes(Number(details.verification.observed_condition_rate_id)) && <section className="inventory-asset-detail-section" aria-label="Unserviceable assessment report">
+        <h3>Next step: review the report list</h3><p>This confirmed committee finding can enter the assigned inventory’s Poor / Unserviceable assessment list. It qualifies even without a QR scan. If the asset already belongs to an active report, continue that report instead.</p>
+        {onNavigate && <button type="button" className="btn btn-blue" onClick={() => { setDetailsId(null); onNavigate('reports', { report: { action: 'create', inventorySessionId: Number(sessionId), ...(data.session?.inventory_year ? { inventoryYear: Number(data.session.inventory_year) } : {}) } }); }}>Create report</button>}
+      </section>}
       <div className="inventory-asset-detail-sections">
         <section className="inventory-asset-detail-section" aria-labelledby="asset-record-heading">
           <h3 id="asset-record-heading"><i className="fas fa-box" aria-hidden="true" /> Asset record</h3>
@@ -241,6 +247,7 @@ export default function InventoryAssetFindings({ sessionId, isActive, visible, r
           {form.reopening && <p>The previous decision will stay in history. Record the reason for recheck before entering a corrected finding.</p>}
           {form.result === 'found' && <>
             <label>Observed condition<select required className="form-control" value={form.observed_condition_rate_id} onChange={event => update('observed_condition_rate_id', event.target.value)}><option value="">Select condition</option>{data.conditions.map(condition => <option key={condition.condition_rate_id} value={condition.condition_rate_id}>{condition.condition_label}</option>)}</select></label>
+            {[4, 5].includes(Number(form.observed_condition_rate_id)) && <p className="inventory-findings-help">After you confirm and save this finding, the asset can enter the report list for further assessment. A QR scan is optional; inspector confirmation and the custodian’s disposal decision are separate steps.</p>}
             <label>Observed location<input required maxLength={255} className="form-control" value={form.observed_location} onChange={event => update('observed_location', event.target.value)} /></label>
             <label>Accountability findings<textarea required maxLength={2000} className="form-control" placeholder="Accountable person confirmed, or describe the discrepancy" value={form.accountability_findings} onChange={event => update('accountability_findings', event.target.value)} /></label>
           </>}

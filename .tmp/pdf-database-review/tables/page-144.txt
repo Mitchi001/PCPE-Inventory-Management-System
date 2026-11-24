@@ -1,0 +1,99 @@
+                                                                                    130
+
+Fiel       Fieldname        Reference    Data Type  Width  Description
+
+d                           Table
+
+                                                           Date and time when the
+
+18         updated_at       -            DATETIME          session record was last
+
+                                                           updated.
+
+                                                           Stores additional
+
+19         scope_meta       -            TEXT              structured information
+
+                                                           describing the inventory
+
+                                                           scope.
+
+20     scheduled_start_d    -            DATE              Stores the date of
+
+           ate                                             scheduled start.
+
+21     scheduled_end_da     -            DATE              Stores the date of
+
+           te                                              scheduled end.
+
+                                                           References the original
+
+       parent_inventory_s   inventory_c                    inventory session when
+
+22        ession_id (FK)    ount_sessi   INT        11     the current record is a
+
+                            on                             revision or reopened
+
+                                                           session.
+
+                                                           Stores the revision
+
+23        revision_number   -            INT        10     number of the inventory
+
+                                                           session.
+
+                                                           Date and time when the
+
+24         reopened_at      -            TIMESTAMP         inventory session was
+
+                                                           reopened.
+
+Table name: inventory_year_count
+
+Description: Maps an inventory year to its corresponding physical inventory count
+
+session.
+
+Field      Fieldname        Reference    Data Type  Width  Description
+
+                            Table
+
+          inventory_year                                   Inventory year used as the
+
+1          (PK)             -            INT        10     primary key and mapped to
+
+                                                           an inventory count session.
+
+       inventory_count_s    inventory_c                    References the related
+
+2          ession_id (FK)   ount_sessi   INT        11     inventory count session
+
+                            on                             record.
+
+Table name: inventory_session_clerk
+
+Description: Links assigned Clerk-Inventory users to physical inventory count
+
+sessions.
+
+Field      Fieldname        Reference    Data Type  Width  Description
+
+                            Table
+
+       inventory_count_s    inventory_c                    References the related
+
+1          ession_id (PK,   ount_sessi   INT        11     inventory count session
+
+           FK)              on                             record.
+
+2         user_id (PK, FK)  user         INT        11     References the related
+
+                                                           user record.
+
+3          created_at       -            DATETIME          Date and time when the
+
+                                                           record was created.
+
+4          updated_at       -            DATETIME          Date and time when the
+
+                                                           record was last updated.

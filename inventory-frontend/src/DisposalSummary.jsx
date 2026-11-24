@@ -31,7 +31,7 @@ export default function DisposalSummary({ onNavigate }) {
   });
   const amounts = visible.filter(row => row.sale_amount != null && row.sale_amount !== '').map(row => Number(row.sale_amount));
   const open = link => onNavigate('reports', {
-    report: { source: link.kind === 'shared' ? 'workflow' : 'saved', id: link.id, formType: link.form_type, version: link.kind === 'shared' ? link.version : '', reportNumber: link.report_number },
+    report: { id: link.id, formType: link.form_type, version: link.version || '', reportNumber: link.report_number },
     returnTo: 'disposal-summary',
   });
   return <section className="unserviceable-reports shared-report-workspace" aria-label="Consolidated disposal summary">

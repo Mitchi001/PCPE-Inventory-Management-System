@@ -1,0 +1,27 @@
+                                            APPENDIX C
+                                      Gantt Chart Chapter 1
+
+                          Activities  January  February      March  April  May
+
+Planning                              1st 2nd 3rd 4th 1st 2nd 3rd 4th 1st 2nd 3rd 4th 1st 2nd 3rd 4th 1st 2nd 3rd 4th
+Proposed Title
+Transmittal Letter
+Interview
+Chapter 1
+Introduction
+Technical Background
+Literature Review
+Conceptual Framework
+Objectives of the Study
+Significance of the Study
+Scope and Limitation
+Research Methodology
+Definition of Terms
+Design
+Database Design
+Use Case Diagram
+Entity Relationship Diagram
+Coding
+Chapter 1 revision
+
+                                                                                                                       106

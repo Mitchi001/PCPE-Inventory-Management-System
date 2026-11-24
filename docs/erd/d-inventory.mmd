@@ -5,6 +5,9 @@ erDiagram
     condition_rate {
         int condition_rate_id PK "NOT NULL"
     }
+    department {
+        int department_id PK "NOT NULL"
+    }
     inventory_count {
         int inventory_count_id PK "NOT NULL"
         int inventory_count_session_id FK,UK "NOT NULL; unique-key member, see catalog"
@@ -21,6 +24,7 @@ erDiagram
         int inventory_count_session_id PK "NOT NULL"
         int status_id FK "NULL allowed"
         int started_by_user_id FK "NULL allowed"
+        int department_id FK "NULL allowed"
         int created_by_user_id FK "NOT NULL"
         int assigned_clerk_user_id FK "NULL allowed"
         int assigned_inspector_user_id FK "NULL allowed"
@@ -61,14 +65,14 @@ erDiagram
         int submitted_by_user_id FK "NOT NULL"
         int reviewed_by_user_id FK "NULL allowed"
     }
-    inventory_session_clerk {
-        int inventory_count_session_id PK,FK "NOT NULL"
-        int user_id PK,FK "NOT NULL"
-    }
     inventory_session_helper {
         int inventory_session_helper_id PK "NOT NULL"
         int inventory_count_session_id FK,UK "NOT NULL; unique-key member, see catalog"
         varchar device_id UK "NOT NULL; unique-key member, see catalog"
+    }
+    inventory_session_office {
+        int inventory_count_session_id PK,FK "NOT NULL"
+        int office_id PK,FK "NOT NULL"
     }
     inventory_user_session_join {
         int user_id PK,FK "NOT NULL"
@@ -105,6 +109,7 @@ erDiagram
     status |o..o{ inventory_count_session : "fk_final_d671954ef9b9a600788e"
     inventory_count_session |o..o{ inventory_count_session : "fk_final_d89d3071305ecdbb8dec"
     user ||..o{ inventory_count_session : "fk_final_e15ab7b5abcfc239361f"
+    department |o..o{ inventory_count_session : "fk_session_scope_department"
     inventory_count_session ||..o{ inventory_helper_invitation : "fk_final_2b953881d3240a90b59a"
     user ||..o{ inventory_helper_invitation : "fk_final_4a99c8b6b4b4106d7188"
     office ||..o{ inventory_helper_invitation : "fk_final_961ed854f5234263afad"
@@ -123,9 +128,9 @@ erDiagram
     inventory_count |o..o| inventory_rescan : "inventory_rescan_open_inventory_count_id_foreign"
     user |o..o{ inventory_rescan : "inventory_rescan_reviewed_by_user_id_foreign"
     user ||..o{ inventory_rescan : "inventory_rescan_submitted_by_user_id_foreign"
-    inventory_count_session ||--o{ inventory_session_clerk : "fk_final_2a3cae88f90c3a6c4ae6"
-    user ||--o{ inventory_session_clerk : "fk_final_53714beb66c93c8ba092"
     inventory_count_session ||..o{ inventory_session_helper : "fk_final_9eaa784b630aad9c4060"
+    office ||--o{ inventory_session_office : "fk_session_office_office"
+    inventory_count_session ||--o{ inventory_session_office : "fk_session_office_session"
     user ||--o| inventory_user_session_join : "fk_final_4b051714fc170545303d"
     inventory_count_session ||..o{ inventory_user_session_join : "fk_final_ab7fbd2138e5912921bf"
     inventory_count_session |o..o| inventory_year_count : "fk_final_778ef62158af44b1cc0e"

@@ -1,0 +1,21 @@
+{
+    "status": "passed",
+    "source_database": "pcpe_phase1b2_clean_production_20261007",
+    "migration_sha256": "766a3cfa9f4a618a362bfc6d4ce95280b3261fd2e4ad55d3499b9a4b905cffa5",
+    "backup_path": "C:\\xampp\\htdocs\\PCPE-Inventory-Management-System/.tmp/status-index-cleanup-20261016-122023",
+    "backup_sha256": "f14b8727788b9eb068b14256ba9f7ae16e06e109558796cfe2b3db6a4af7cfef",
+    "business_tables_preserved": 58,
+    "checks": [
+        "exact_metadata_delta",
+        "all_existing_rows_preserved",
+        "repeat_up",
+        "down_and_up",
+        "omitted_status_defaults_active",
+        "explicit_disabled_and_null_preserved",
+        "duplicate_pair_rejected",
+        "same_asset_in_another_session_allowed",
+        "multiple_null_assets_allowed",
+        "runtime_user_and_inventory_contracts"
+    ],
+    "verified_at": "2026-10-16T12:20:27+08:00"
+}

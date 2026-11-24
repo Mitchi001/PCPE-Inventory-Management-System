@@ -1,0 +1,80 @@
+                                                                               127
+
+Field   Fieldname            Reference  Data Type  Width            Description
+  7       quantity              Table                10
+  8                                -         INT               Stores the quantity
+  9     created_at                                        represented by the record.
+        updated_at                 -    TIMESTAM
+                                              P            Date and time when the
+                                   -                          record was created.
+                                        TIMESTAM
+                                              P            Date and time when the
+                                                           record was last updated.
+
+Table name: accountability_document
+
+Description: Stores Property Acknowledgment Receipt (PAR) and Inventory
+
+Custodian Slip (ICS) accountability document information for assets issued to
+
+users.
+
+Field   Fieldname            Reference  Data Type  Width  Description
+                                Table
+
+1       accountability_doc    -         INT        11     Unique identifier for the
+          ument_id (PK)                                   accountability document.
+
+2       reference_type        -         ENUM                 Type of accountability
+                                                          document (e.g., PAR, ICS).
+
+3       accountability_refe   -         VARCHAR 100       Official reference number
+          rence_number                                       of the accountability
+                                                                   document.
+
+        issued_to_user_id                                 References the user to
+                 (FK)
+4                            user       INT        11     whom the document was
+
+                                                          issued.
+
+5       issued_by_user_id    user       INT        11     References the user who
+                 (FK)                                       issued the document.
+
+                                                          Date when the
+
+6       date_issued           -         DATETIME          accountability document
+
+                                                          was issued.
+
+7       remarks               -         TEXT              Additional notes related to
+                                                                 the document.
+
+Table name: transaction_type
+
+Description: Stores asset issuance-related transaction types and their
+
+descriptions.
+
+Field   Fieldname            Reference  Data Type  Width  Description
+                                Table
+
+1       transaction_type_i    -         INT        11     Unique identifier for the
+                d (PK)                                        transaction type.
+
+2       type_name             -         VARCHAR 50        Stores the name of type.
+
+3       description           -         TEXT              Detailed explanation of the
+                                                                transaction type.
+
+Table name: issuance
+
+Description: Stores asset issuance, return-request, condition, and inspection
+
+information under accountability documents.
+
+Field   Fieldname            Reference  Data Type  Width  Description
+                                Table
+
+1 issuance_id (PK)            -         INT        11     Unique identifier for each
+                                                               issuance record.

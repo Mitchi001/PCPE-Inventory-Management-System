@@ -1,8 +1,10 @@
 import PageTitleCard from './PageTitleCard';
 import PaginatedTable from './PaginatedTable';
-import { useCallback, useEffect, useState } from 'react';
+import TemporaryPasswordDialog from './TemporaryPasswordDialog';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
+import { accountPasswordStatus } from './accountPasswordStatus';
 
 const EndUsers = () => {
   const [endUsers, setEndUsers] = useState([]);
@@ -10,6 +12,9 @@ const EndUsers = () => {
   const [positionFilter, setPositionFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [credentials, setCredentials] = useState(null);
+  const [accountSaving, setAccountSaving] = useState(false);
+  const accountRequestPending = useRef(false);
   const [holdingsModalOpen, setHoldingsModalOpen] = useState(false);
   const [selectedEndUser, setSelectedEndUser] = useState(null);
   const [heldAssets, setHeldAssets] = useState([]);
@@ -112,6 +117,9 @@ const EndUsers = () => {
   // Handle add/edit submission
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (accountRequestPending.current) return;
+    accountRequestPending.current = true;
+    setAccountSaving(true);
     try {
       const action = formData.user_id ? 'update' : 'create';
       
@@ -129,15 +137,19 @@ const EndUsers = () => {
       invalidateApiCache(API_URL);
       fetchData(false);
       const temporaryPassword = response.data?.temporary_password;
+      if (action === 'create') setCredentials({ username: formData.username, password: temporaryPassword, operation: 'created' });
       showToast(
-        action === 'create' && temporaryPassword
-          ? `User created. Temporary password: ${temporaryPassword}`
+        action === 'create'
+          ? 'User created. Review the temporary password dialog.'
           : (action === 'update' ? 'User Updated' : 'User Created'),
         'success'
       );
     } catch (error) {
-      showToast(error.response?.data?.error || 'Failed to process request', 'error');
+      showToast(error.response?.data?.message || error.response?.data?.error || 'Failed to process request', 'error');
       console.error(error);
+    } finally {
+      accountRequestPending.current = false;
+      setAccountSaving(false);
     }
   };
 
@@ -162,26 +174,30 @@ const EndUsers = () => {
   };
 
   const handleResetPassword = async () => {
-    if (!formData.user_id) return;
+    if (!formData.user_id || accountRequestPending.current) return;
+    const target = { user_id: formData.user_id, username: formData.username };
+    accountRequestPending.current = true;
+    setAccountSaving(true);
 
     try {
       const response = await axios.post(API_URL, {
         action: 'reset_password',
-        user_id: formData.user_id
+        user_id: target.user_id
       }, {
         withCredentials: true
       });
-      setConfirmResetOpen(false);
+      closeModal();
       const temporaryPassword = response.data?.temporary_password;
-      showToast(
-        temporaryPassword
-          ? `Password reset. Temporary password: ${temporaryPassword}`
-          : 'Password reset successfully.',
-        'success'
-      );
+      setCredentials({ username: target.username, password: temporaryPassword, operation: 'reset' });
+      showToast('Password reset. Review the temporary password dialog.', 'success');
+      invalidateApiCache(API_URL);
+      void fetchData(false);
     } catch (error) {
-      showToast(error.response?.data?.error || 'Failed to reset password', 'error');
+      showToast(error.response?.data?.message || error.response?.data?.error || 'Failed to reset password', 'error');
       console.error(error);
+    } finally {
+      accountRequestPending.current = false;
+      setAccountSaving(false);
     }
   };
 
@@ -256,6 +272,7 @@ const EndUsers = () => {
 
   return (
     <div className="app-container">
+      {credentials && <TemporaryPasswordDialog credentials={credentials} onClose={() => setCredentials(null)} />}
       {/* Page Header */}
       <PageTitleCard className="page-header-row">
         <div>
@@ -268,6 +285,7 @@ const EndUsers = () => {
 
       {/* Filter Bar */}
       <div className="filter-bar">
+        <button type="button" className="btn btn-gray" onClick={() => { invalidateApiCache(API_URL); void fetchData(false); }} disabled={loading || accountSaving}>Refresh accounts</button>
         <button className="btn-reset" onClick={() => { setFilterText(''); setPositionFilter(''); }} disabled={loading}>
           <i className="fas fa-sync-alt"></i> Reset Filters
         </button>
@@ -319,9 +337,11 @@ const EndUsers = () => {
             </thead>
             <tbody>
               {filteredEndUsers.length > 0 ? (
-                filteredEndUsers.map(user => (
+                filteredEndUsers.map(user => {
+                  const passwordStatus = accountPasswordStatus(user.password_status);
+                  return (
                   <tr key={user.user_id}>
-                    <td className="fw-bold text-dark">{user.username}</td>
+                    <td className="fw-bold text-dark">{user.username}<small className="account-password-status" data-password-status={passwordStatus.state}>{passwordStatus.label}</small>{passwordStatus.changedAtLabel && <small className="account-password-status"><time dateTime={passwordStatus.changedAt}>{passwordStatus.changedAtLabel}</time></small>}</td>
                     <td>{user.first_name} {user.middle_name} {user.last_name}</td>
                     <td>{user.office_name || '-'}</td>
                     <td>{user.position || '-'}</td>
@@ -353,7 +373,7 @@ const EndUsers = () => {
                       </div>
                     </td>
                   </tr>
-                ))
+                ); })
               ) : (
                 <tr>
                   <td colSpan="7" style={{textAlign:'center', padding:'20px', color:'#999'}}>
@@ -368,13 +388,13 @@ const EndUsers = () => {
 
       {/* Modal for Add/Edit */}
       {modalOpen && (
-        <div className="modal-overlay" onClick={closeModal}>
+        <div className="modal-overlay" onClick={() => { if (!accountSaving) closeModal(); }}>
           <div className="modal-card modal-lg" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3>
                 {formData.user_id ? 'Edit End User' : 'Add New End User'}
               </h3>
-              <button onClick={closeModal} className="close-btn">&times;</button>
+              <button disabled={accountSaving} onClick={closeModal} className="close-btn">&times;</button>
             </div>
 
             <form onSubmit={handleSubmit} className="modal-body">
@@ -508,15 +528,15 @@ const EndUsers = () => {
 
               <div className="modal-footer full-width">
                 {formData.user_id && (
-                  <button type="button" className="btn btn-blue" onClick={() => setConfirmResetOpen(true)}>
-                    Reset Password
+                  <button type="button" className="btn btn-blue" disabled={accountSaving} onClick={() => setConfirmResetOpen(true)}>
+                    Reset and show temporary password
                   </button>
                 )}
-                <button type="button" className="btn btn-gray" onClick={closeModal}>
+                <button type="button" className="btn btn-gray" disabled={accountSaving} onClick={closeModal}>
                   Cancel
                 </button>
-                <button type="submit" className="btn btn-green">
-                  {formData.user_id ? 'Update' : 'Create'} End User
+                <button type="submit" className="btn btn-green" disabled={accountSaving}>
+                  {accountSaving ? 'Saving...' : `${formData.user_id ? 'Update' : 'Create'} End User`}
                 </button>
               </div>
             </form>
@@ -525,23 +545,23 @@ const EndUsers = () => {
       )}
 
       {confirmResetOpen && (
-        <div className="modal-overlay confirm-overlay" onClick={() => setConfirmResetOpen(false)}>
+        <div className="modal-overlay confirm-overlay" onClick={() => { if (!accountSaving) setConfirmResetOpen(false); }}>
           <div className="modal-card confirm-modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h3>Confirm Reset Password</h3>
-              <button onClick={() => setConfirmResetOpen(false)} className="close-btn">&times;</button>
+              <h3>Reset and show temporary password</h3>
+              <button disabled={accountSaving} onClick={() => setConfirmResetOpen(false)} className="close-btn">&times;</button>
             </div>
             <div className="modal-body">
               <p className="confirm-modal-message">
-                Reset this end user's password and generate a new temporary password?
+                Replace the current password for {formData.username} with a new temporary password? The old password will stop working. The new password will be shown once so you can copy it.
               </p>
             </div>
             <div className="modal-footer">
-              <button type="button" className="btn btn-gray" onClick={() => setConfirmResetOpen(false)}>
+              <button type="button" className="btn btn-gray" disabled={accountSaving} onClick={() => setConfirmResetOpen(false)}>
                 Cancel
               </button>
-              <button type="button" className="btn btn-blue" onClick={handleResetPassword}>
-                Confirm Reset
+              <button type="button" className="btn btn-blue" disabled={accountSaving} onClick={handleResetPassword}>
+                {accountSaving ? 'Resetting...' : 'Reset and show temporary password'}
               </button>
             </div>
           </div>

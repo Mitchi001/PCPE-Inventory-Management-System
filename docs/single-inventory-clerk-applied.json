@@ -1,0 +1,56 @@
+{
+    "status": "passed",
+    "database": "pcpe_phase1b2_clean_production_20261007",
+    "removed_table": "inventory_session_clerk",
+    "membership_rows_archived": 6,
+    "additional_shared_assignments_retired": 1,
+    "migration": "2026_10_15_000004_use_single_clerk_per_inventory_session",
+    "migration_sha256": "20d16a6a28244debbc49c29964a9a953bb56d50d2a260e03ff2313a044ca947f",
+    "backup_path": "C:\\xampp\\htdocs\\PCPE-Inventory-Management-System/.tmp/single-inventory-clerk-20261015-224154",
+    "backup_sha256": "582f6a4ce985904fcf15b5abb6236534ec93b2acbfd3775370c07267073e4c32",
+    "retained_business_tables_verified": 58,
+    "smoke": {
+        "sessions_preserved": 5,
+        "named_clerk_session_and_scanner_reads": "passed",
+        "retired_shared_assignments_denied": 1,
+        "runtime_schema_contract": "passed"
+    },
+    "verified_at": "2026-10-15T22:41:57+08:00",
+    "migration_registry": [
+        {
+            "id": 1,
+            "migration": "2026_10_01_000000_pcpe_phase1a_v1",
+            "batch": 1
+        },
+        {
+            "id": 2,
+            "migration": "2026_10_09_000001_remove_unused_lifecycle_downtime_columns",
+            "batch": 2
+        },
+        {
+            "id": 3,
+            "migration": "2026_10_14_000001_normalize_asset_units_of_measure",
+            "batch": 3
+        },
+        {
+            "id": 4,
+            "migration": "2026_10_15_000001_add_timestamps_to_asset_transfer_logs",
+            "batch": 4
+        },
+        {
+            "id": 5,
+            "migration": "2026_10_15_000002_add_description_to_disposal_type",
+            "batch": 5
+        },
+        {
+            "id": 6,
+            "migration": "2026_10_15_000003_normalize_inventory_session_scope",
+            "batch": 6
+        },
+        {
+            "id": 7,
+            "migration": "2026_10_15_000004_use_single_clerk_per_inventory_session",
+            "batch": 7
+        }
+    ]
+}

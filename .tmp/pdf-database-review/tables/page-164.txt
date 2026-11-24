@@ -1,0 +1,105 @@
+                                                                                         150
+
+Table name: lifecycle_notification
+
+Description: Stores lifecycle alerts   generated from the  rule-based asset lifecycle
+
+assessment.
+
+Field  Fieldname        Reference      Data Type  Width    Description
+
+                        Table
+
+       lifecycle_notif                                     Unique identifier for each
+
+1      ication_id       -              BIGINT     20       lifecycle notification record.
+
+       (PK)
+
+2      asset_id (FK)    asset           INT       11       References the related asset
+
+                                                           record.
+
+3      user_id (FK)     user            INT       11       References the related user
+
+                                                           record.
+
+                                                           Stores a unique fingerprint
+
+4      fingerprint      -              VARCHAR    64       used to identify the lifecycle
+
+                                                           alert state.
+
+5      revision         -               INT       10       Stores the revision number of
+
+                                                           the lifecycle alert.
+
+                                                           Indicates whether the
+
+6      active           -              TINYINT    1        lifecycle alert is currently
+
+                                                           active.
+
+7      risk_level       -              VARCHAR    40       Stores the risk level value for
+
+                                                           the record.
+
+8      title            -              VARCHAR    255      Stores the short title or
+
+                                                           subject of the notification.
+
+9      message          -              TEXT                Stores the full notification
+
+                                                           message.
+
+                                                           Stores the lifecycle rules and
+
+10     rules_json       -              TEXT                results associated with the
+
+                                                           alert.
+
+11     created_at       -              TIMESTAM            Date and time when the
+
+                                        P                  record was created.
+
+12     updated_at       -              TIMESTAM            Date and time when the
+
+                                        P                  record was last updated.
+
+Table name: inventory_report_snapshots
+
+Description: Stores generated inventory report    snapshots for a specific inventory
+
+session and revision.
+
+Field  Fieldname        Reference      Data Type  Width    Description
+
+                        Table
+
+                                                           Unique identifier for each
+
+1      id (PK)          -              BIGINT     20       inventory report snapshots
+
+                                                           record.
+
+       inventory_co     inventory_cou                      References the related
+
+2      unt_session_     nt_session      INT       11       inventory count session
+
+       id (FK)                                             record.
+
+       revision_num                                        Stores the inventory-session
+
+3      ber              -               INT       10       revision number represented
+
+                                                           by the snapshot.
+
+                                                           Stores the type of inventory
+
+4      report_type      -              VARCHAR    40       report represented by the
+
+                                                           snapshot.
+
+5      created_by_u     user            INT       11       References the user who
+
+       ser_id (FK)                                         created the record.

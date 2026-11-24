@@ -37,6 +37,7 @@
 .shared-report-table th, .shared-report-table td { text-align: left; padding: 16px; }
 .shared-report-table th { background: #f7f8fb; font-size: 12px; color: #63738b; }
 .shared-report-table td { border-top: 1px solid #edf0f5; }
+.shared-report-list-summary { display: grid; gap: 3px; margin-top: 4px; color: #52647c; line-height: 1.5; overflow-wrap: anywhere; }
 .shared-report-status { display: inline-block; padding: 5px 10px; border-radius: 20px; background: #eef1f5; color: #526077; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .shared-report-status.status-submitted { background: #fff3d5; color: #825b09; }
 .shared-report-status.status-inspected { background: #eae5fc; color: #56339a; }

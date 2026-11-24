@@ -1,6 +1,6 @@
 # Current database schema and data dictionary — Phase 1B-7
 
-BISU PCPE Inventory Management System. Baseline pcpe-phase1a-v1; live verification October 9, 2026. 58 business tables, 540 columns, 58 primary keys, 30 additional unique indexes, 144 ordinary indexes, 148 foreign keys and four CHECK constraints. Metadata only: no business records, credentials or token values.
+BISU PCPE Inventory Management System. Baseline pcpe-phase1a-v1; live verification October 18, 2026. 57 business tables, 526 columns, 57 primary keys, 28 additional unique indexes, 144 ordinary indexes, 148 foreign keys and three CHECK constraints. Metadata only: no business records, credentials or token values.
 
 Production: PCPEMariaDBClean, 127.0.0.1:33318, pcpe_phase1b2_clean_production_20261007. The adopted migrations registry is separate. See database-current.md for architecture, preservation evidence and future considerations.
 
@@ -16,6 +16,7 @@ PK/FK/UK are membership labels. Composite uniqueness applies to the whole key. N
 | asset_batch | Groups assets with shared descriptive and delivery-reference information. | Asset Master Data |
 | asset_component | Records components belonging to individual assets. | Asset Master Data |
 | asset_disposal_plan | Records disposal plans, source references and report evidence for an asset. | Disposal / Unserviceable |
+| asset_lifecycle_assessment | Stores one latest derived lifecycle assessment per asset, including scores, risk indicators, repair metrics, custody evidence and replacement recommendations; current asset identifiers come from the asset master. | Lifecycle / Notifications |
 | asset_lifecycle_review | Records lifecycle review decisions and linked inspection or disposal cases. | Lifecycle / Notifications |
 | asset_maintenance_log | Records maintenance requests, repairs, technician details, costs, and downtime. | Inspection / Maintenance |
 | asset_return | Tracks return approval, inspection linkage, and physical receipt of issued assets. | Accountability / Issuance / Transfer / Return |
@@ -31,7 +32,7 @@ PK/FK/UK are membership labels. Composite uniqueness applies to the whole key. N
 | disposal_type | Defines modes of disposal. | Disposal / Unserviceable |
 | fund_source | Defines funding codes and names. | Asset Master Data |
 | inspection_assignment | Tracks inspection assignment, progress, and clarification details. | Inspection / Maintenance |
-| inspection_record | Stores inspection observations, verification results, and findings. | Inspection / Maintenance |
+| inspection_record | Stores inspection observations, verification results and findings, with a nullable registered observation-location reference and the preserved location-label snapshot. | Inspection / Maintenance |
 | inventory_count | Stores scan/count records and discrepancy review information. | Inventory |
 | inventory_count_session | Defines inventory sessions, schedules, scopes, and responsible personnel. | Inventory |
 | inventory_helper_invitation | Stores time-limited helper invitations and token hashes. | Inventory |
@@ -40,8 +41,8 @@ PK/FK/UK are membership labels. Composite uniqueness applies to the whole key. N
 | inventory_physical_verification | Preserves physical-verification decisions and observations separately from scan records. | Inventory |
 | inventory_report_snapshots | Preserves generated physical-count report data, filters, signatories, and count revision for historical retrieval. | Inventory |
 | inventory_rescan | Records proposed scan corrections, previous/corrected observations, versions and review decisions. | Inventory |
-| inventory_session_clerk | Associates assigned clerks with inventory sessions. | Inventory |
 | inventory_session_helper | Stores helper devices and participation details for inventory sessions. | Inventory |
+| inventory_session_office | Links an inventory helper session to each selected office using enforced foreign keys. | Inventory |
 | inventory_user_session_join | Stores a user-to-session association; the user ID alone is the primary key. | Inventory |
 | inventory_year_count | Maps an inventory year to its designated count session. | Inventory |
 | issuance | Records asset issuance, return dates, conditions, and accountability-document linkage. | Accountability / Issuance / Transfer / Return |
@@ -51,19 +52,17 @@ PK/FK/UK are membership labels. Composite uniqueness applies to the whole key. N
 | location | Defines rooms/buildings and their office associations. | Organization / Users |
 | notification | Stores user notifications and read status. | Lifecycle / Notifications |
 | office | Defines offices, department associations, and office heads. | Organization / Users |
-| replacement_rule_latest | Stores the latest persisted lifecycle scores, indicators, and replacement recommendations per asset. | Lifecycle / Notifications |
 | report_inspection_assignment | Associates unserviceable reports with inspection assignments. | Inspection / Maintenance |
 | return_receipts | Preserves return receipt identifiers, document fields and payloads linked to a return or maintenance record. | Accountability / Issuance / Transfer / Return |
 | return_receipt_sequences | Stores the last issued return receipt number per year. | Accountability / Issuance / Transfer / Return |
 | scanner_api_token | Stores hashed scanner authentication tokens and expiration times. | System / Audit |
-| shared_unserviceable_reports | Stores shared unserviceable-property reports and verification workflow state. | Disposal / Unserviceable |
-| shared_unserviceable_report_versions | Preserves numbered versions and payloads of shared unserviceable reports. | Disposal / Unserviceable |
 | status | Defines reusable status labels and descriptions. | Asset Master Data |
 | supplier | Stores supplier reference and contact information. | Asset Master Data |
 | system_settings | Stores application settings as key-value pairs. | System / Audit |
 | transaction_type | Defines asset transaction types. | System / Audit |
 | unit_of_measure | Defines units used to describe asset quantities. | Asset Master Data |
-| unserviceable_reports | Stores unserviceable-property report references and snapshots. | Disposal / Unserviceable |
+| unserviceable_reports | Stores the unified unserviceable-property report workflow, verification state and saved report payloads for inventory and return or direct-inspection sources. | Disposal / Unserviceable |
+| unserviceable_report_versions | Preserves numbered versions and actor actions for unified unserviceable-property reports. | Disposal / Unserviceable |
 | user | Stores user accounts, role and organizational assignments, and profile information. | Organization / Users |
 | user_feature_permission | Stores feature/page permissions for individual users. | Organization / Users |
 | user_type | Defines user roles. | Organization / Users |
@@ -143,7 +142,6 @@ Engine: InnoDB; table collation: utf8mb4_general_ci
 | description | text | — | YES | NULL | utf8mb4_general_ci |
 | date_acquired | date | — | YES | NULL | — |
 | asset_value | decimal(15,2) | — | YES | NULL | — |
-| unit_of_measure | varchar(50) | — | NO | 'unit' | utf8mb4_general_ci |
 | unit_of_measure_id | int(10) unsigned | FK | YES | NULL | — |
 | actual_useful_life | int(11) | — | YES | NULL | — |
 | residual_value | decimal(15,2) | — | YES | NULL | — |
@@ -156,7 +154,6 @@ Engine: InnoDB; table collation: utf8mb4_general_ci
 | status_id | int(11) | FK | YES | NULL | — |
 | registration_status | varchar(40) | — | YES | NULL | utf8mb4_general_ci |
 | registration_requested_by_user_id | int(11) | FK | YES | NULL | — |
-| registration_inspection_assignment_id | int(11) | FK | YES | NULL | — |
 | registration_submitted_at | datetime | — | YES | NULL | — |
 | registration_reviewed_at | datetime | — | YES | NULL | — |
 | registration_remarks | text | — | YES | NULL | utf8mb4_general_ci |
@@ -175,7 +172,6 @@ Engine: InnoDB; table collation: utf8mb4_general_ci
 | --- | --- | --- | --- |
 | condition_rate_id | ordinary | condition_rate_id | BTREE |
 | fk_final_875cafd7987d2b2a905a | ordinary | registration_requested_by_user_id | BTREE |
-| fk_final_964c209a193b4eda800b | ordinary | registration_inspection_assignment_id | BTREE |
 | idx_asset_article | ordinary | article_id | BTREE |
 | idx_asset_batch_id | ordinary | asset_batch_id | BTREE |
 | idx_asset_classification_id | ordinary | classification_id | BTREE |
@@ -202,7 +198,6 @@ Engine: InnoDB; table collation: utf8mb4_general_ci
 | fk_final_34290ffef64e3ff3077d | unit_of_measure_id → unit_of_measure.(unit_of_measure_id) | 0..1 | 0..many | CASCADE / RESTRICT |
 | fk_final_3eb8366409e3eb107044 | fund_source → fund_source.(fund_code) | 0..1 | 0..many | CASCADE / RESTRICT |
 | fk_final_875cafd7987d2b2a905a | registration_requested_by_user_id → user.(user_id) | 0..1 | 0..many | CASCADE / RESTRICT |
-| fk_final_964c209a193b4eda800b | registration_inspection_assignment_id → inspection_assignment.(inspection_assignment_id) | 0..1 | 0..many | CASCADE / RESTRICT |
 
 ### asset_batch
 
@@ -224,7 +219,6 @@ Engine: InnoDB; table collation: utf8mb4_general_ci
 | has_serial_number | tinyint(1) | — | NO | 0 | — |
 | quantity_received | int(11) | — | NO | NULL (metadata) | — |
 | asset_value | decimal(15,2) | — | YES | NULL | — |
-| unit_of_measure | varchar(50) | — | NO | 'unit' | utf8mb4_general_ci |
 | unit_of_measure_id | int(10) unsigned | FK | YES | NULL | — |
 | created_at | datetime | — | NO | current_timestamp() | — |
 | updated_at | datetime | — | YES | current_timestamp(); on update current_timestamp() | — |
@@ -310,6 +304,64 @@ Engine: InnoDB; table collation: utf8mb4_unicode_ci
 | --- | --- | --- | --- | --- |
 | fk_final_60350e50043090f263da | asset_id → asset.(asset_id) | 1 | 0..many | CASCADE / RESTRICT |
 | fk_final_a5f2a77d2a917d409d91 | recorded_by → user.(user_id) | 1 | 0..many | CASCADE / RESTRICT |
+
+### asset_lifecycle_assessment
+
+Stores one latest derived lifecycle assessment per asset, including scores, risk indicators, repair metrics, custody evidence and replacement recommendations; current asset identifiers come from the asset master.
+
+Module: Lifecycle / Notifications
+
+Engine: InnoDB; table collation: utf8mb4_general_ci
+
+| Column | Exact type | Key membership | Nullable | Default / extra | Collation / expression / comment |
+| --- | --- | --- | --- | --- | --- |
+| asset_id | int(11) | PK, FK | NO | NULL (metadata) | — |
+| useful_life_years | int(11) | — | NO | NULL (metadata) | — |
+| age_years | int(11) | — | NO | NULL (metadata) | — |
+| life_percent | int(11) | — | NO | NULL (metadata) | — |
+| risk_score | int(11) | — | YES | NULL | — |
+| age_score | int(11) | — | YES | NULL | — |
+| condition_score | int(11) | — | YES | NULL | — |
+| maintenance_score | int(11) | — | YES | NULL | — |
+| maintenance_count_12m | int(11) | — | YES | NULL | — |
+| repeated_fault_count_12m | int(11) | — | YES | NULL | — |
+| repair_cost_12m | decimal(12,2) | — | YES | NULL | — |
+| last_physical_count_date | date | — | YES | NULL | — |
+| missing_in_physical_count | tinyint(1) | — | NO | 0 | — |
+| location_mismatch_flag | tinyint(1) | — | NO | 0 | — |
+| condition_mismatch_flag | tinyint(1) | — | NO | 0 | — |
+| status_inconsistent_flag | tinyint(1) | — | NO | 0 | — |
+| maintenance_overdue_flag | tinyint(1) | — | NO | 0 | — |
+| triggered_rules_json | text | — | YES | NULL | utf8mb4_general_ci |
+| alert_tags_json | text | — | YES | NULL | utf8mb4_general_ci |
+| condition_rate_id | int(11) | FK | YES | NULL | — |
+| status_id | int(11) | FK | YES | NULL | — |
+| risk_level | varchar(40) | — | NO | NULL (metadata) | utf8mb4_general_ci |
+| recommendation | varchar(255) | — | YES | NULL | utf8mb4_general_ci |
+| predicted_replacement_year | int(11) | — | YES | NULL | — |
+| updated_at | datetime | — | YES | current_timestamp(); on update current_timestamp() | — |
+| lifecycle_rule_version | int(11) | — | NO | 0 | — |
+| warning_threshold_percent | int(11) | — | NO | 80 | — |
+| frequent_repair_threshold | int(11) | — | NO | 3 | — |
+| repair_window_months | int(11) | — | NO | 12 | — |
+| repair_count_window | int(11) | — | NO | 0 | — |
+| repeated_fault_count_window | int(11) | — | NO | 0 | — |
+| repair_cost_window | decimal(12,2) | — | NO | 0.00 | — |
+| custody_json | text | — | YES | NULL | utf8mb4_general_ci |
+
+| Index name | Kind | Columns in order | Type |
+| --- | --- | --- | --- |
+| fk_final_3dfde4e8f684e97c1b17 | ordinary | condition_rate_id | BTREE |
+| fk_final_4e62a88072d71e54a7d5 | ordinary | status_id | BTREE |
+| idx_rrl_life_percent | ordinary | life_percent | BTREE |
+| idx_rrl_risk | ordinary | risk_level | BTREE |
+| PRIMARY | PK | asset_id | BTREE |
+
+| FK name | Child columns → parent columns | Parents per child | Children per parent | UPDATE / DELETE |
+| --- | --- | --- | --- | --- |
+| fk_final_3dfde4e8f684e97c1b17 | condition_rate_id → condition_rate.(condition_rate_id) | 0..1 | 0..many | CASCADE / RESTRICT |
+| fk_final_4e62a88072d71e54a7d5 | status_id → status.(status_id) | 0..1 | 0..many | CASCADE / RESTRICT |
+| fk_rrl_asset | asset_id → asset.(asset_id) | 1 | 0..1 | RESTRICT / CASCADE |
 
 ### asset_lifecycle_review
 
@@ -468,6 +520,8 @@ Engine: InnoDB; table collation: utf8mb4_general_ci
 | transfer_from | int(11) | FK | YES | NULL | — |
 | transfer_to | int(11) | FK | YES | NULL | — |
 | approved_by | int(11) | FK | YES | NULL | — |
+| created_at | timestamp | — | YES | NULL | — |
+| updated_at | timestamp | — | YES | NULL | — |
 
 | Index name | Kind | Columns in order | Type |
 | --- | --- | --- | --- |
@@ -757,6 +811,7 @@ Engine: InnoDB; table collation: utf8mb4_general_ci
 | --- | --- | --- | --- | --- | --- |
 | disposal_type_id | int(11) | PK | NO | NULL (metadata); auto_increment | — |
 | mode_of_disposal | varchar(100) | — | NO | NULL (metadata) | utf8mb4_general_ci |
+| description | text | — | YES | NULL | utf8mb4_general_ci |
 
 | Index name | Kind | Columns in order | Type |
 | --- | --- | --- | --- |
@@ -843,7 +898,7 @@ Engine: InnoDB; table collation: utf8mb4_general_ci
 
 ### inspection_record
 
-Stores inspection observations, verification results, and findings.
+Stores inspection observations, verification results and findings, with a nullable registered observation-location reference and the preserved location-label snapshot.
 
 Module: Inspection / Maintenance
 
@@ -868,6 +923,7 @@ Engine: InnoDB; table collation: utf8mb4_general_ci
 | updated_at | datetime | — | YES | current_timestamp(); on update current_timestamp() | — |
 | appraised_value | decimal(15,2) | — | YES | NULL | — |
 | unserviceable_reason | text | — | YES | NULL | utf8mb4_general_ci |
+| observed_location_id | int(11) | FK | YES | NULL | — |
 
 | Index name | Kind | Columns in order | Type |
 | --- | --- | --- | --- |
@@ -875,6 +931,7 @@ Engine: InnoDB; table collation: utf8mb4_general_ci
 | idx_inspection_record_asset | ordinary | asset_id | BTREE |
 | idx_inspection_record_assignment | ordinary | inspection_assignment_id | BTREE |
 | idx_inspection_record_inspector | ordinary | inspector_user_id | BTREE |
+| idx_inspection_record_observed_location | ordinary | observed_location_id | BTREE |
 | PRIMARY | PK | inspection_id | BTREE |
 
 | FK name | Child columns → parent columns | Parents per child | Children per parent | UPDATE / DELETE |
@@ -883,6 +940,7 @@ Engine: InnoDB; table collation: utf8mb4_general_ci
 | fk_final_6bdd4d3c84466d6789fe | asset_id → asset.(asset_id) | 1 | 0..many | CASCADE / RESTRICT |
 | fk_final_c8d7247960f91a5df8d8 | inspection_assignment_id → inspection_assignment.(inspection_assignment_id) | 0..1 | 0..many | CASCADE / RESTRICT |
 | fk_final_fd798de344948f3a2fc0 | observed_condition_rate_id → condition_rate.(condition_rate_id) | 0..1 | 0..many | CASCADE / RESTRICT |
+| fk_inspection_record_observed_location | observed_location_id → location.(location_id) | 0..1 | 0..many | CASCADE / SET NULL |
 
 ### inventory_count
 
@@ -933,7 +991,6 @@ Engine: InnoDB; table collation: utf8mb4_general_ci
 | fk_ic_user | ordinary | scanned_by_user_id | BTREE |
 | PRIMARY | PK | inventory_count_id | BTREE |
 | unique_session_asset | UNIQUE | inventory_count_session_id, asset_id | BTREE |
-| uq_session_asset | UNIQUE | inventory_count_session_id, asset_id | BTREE |
 
 | FK name | Child columns → parent columns | Parents per child | Children per parent | UPDATE / DELETE |
 | --- | --- | --- | --- | --- |
@@ -959,15 +1016,12 @@ Engine: InnoDB; table collation: utf8mb4_general_ci
 | --- | --- | --- | --- | --- | --- |
 | inventory_count_session_id | int(11) | PK | NO | NULL (metadata); auto_increment | — |
 | inventory_year | int(11) | — | YES | NULL | — |
-| start_date | datetime | — | YES | NULL | — |
-| end_date | datetime | — | YES | NULL | — |
 | remarks | text | — | YES | NULL | utf8mb4_general_ci |
 | status_id | int(11) | FK | YES | NULL | — |
 | started_by_user_id | int(11) | FK | YES | NULL | — |
 | session_name | varchar(150) | — | NO | 'Inventory Session' | utf8mb4_general_ci |
 | scope_type | varchar(50) | — | YES | 'office' | utf8mb4_general_ci |
-| scope_id | int(11) | — | YES | NULL | — |
-| scope_value | varchar(150) | — | YES | '' | utf8mb4_general_ci |
+| department_id | int(11) | FK | YES | NULL | — |
 | created_by_user_id | int(11) | FK | NO | NULL (metadata) | — |
 | assigned_clerk_user_id | int(11) | FK | YES | NULL | — |
 | assigned_inspector_user_id | int(11) | FK | YES | NULL | — |
@@ -975,7 +1029,6 @@ Engine: InnoDB; table collation: utf8mb4_general_ci
 | ended_at | datetime | — | YES | NULL | — |
 | created_at | datetime | — | YES | current_timestamp() | — |
 | updated_at | datetime | — | YES | current_timestamp(); on update current_timestamp() | — |
-| scope_meta | text | — | YES | NULL | utf8mb4_general_ci |
 | scheduled_start_date | date | — | YES | NULL | — |
 | scheduled_end_date | date | — | YES | NULL | — |
 | parent_inventory_session_id | int(11) | FK | YES | NULL | — |
@@ -987,6 +1040,7 @@ Engine: InnoDB; table collation: utf8mb4_general_ci
 | fk_final_5e75ef144d53bd7f3d86 | ordinary | assigned_clerk_user_id | BTREE |
 | fk_final_819b091e87cb7d03fcda | ordinary | assigned_inspector_user_id | BTREE |
 | fk_final_e15ab7b5abcfc239361f | ordinary | created_by_user_id | BTREE |
+| fk_session_scope_department | ordinary | department_id | BTREE |
 | idx_ics_started_by_user_id | ordinary | started_by_user_id | BTREE |
 | idx_ics_status_id | ordinary | status_id | BTREE |
 | inventory_count_session_parent_inventory_session_id_index | ordinary | parent_inventory_session_id | BTREE |
@@ -1000,6 +1054,7 @@ Engine: InnoDB; table collation: utf8mb4_general_ci
 | fk_final_d671954ef9b9a600788e | status_id → status.(status_id) | 0..1 | 0..many | CASCADE / RESTRICT |
 | fk_final_d89d3071305ecdbb8dec | parent_inventory_session_id → inventory_count_session.(inventory_count_session_id) | 0..1 | 0..many | CASCADE / RESTRICT |
 | fk_final_e15ab7b5abcfc239361f | created_by_user_id → user.(user_id) | 1 | 0..many | CASCADE / RESTRICT |
+| fk_session_scope_department | department_id → department.(department_id) | 0..1 | 0..many | CASCADE / RESTRICT |
 
 ### inventory_helper_invitation
 
@@ -1196,31 +1251,6 @@ CHECK corrected_observation: json_valid(`corrected_observation`)
 
 CHECK previous_observation: json_valid(`previous_observation`)
 
-### inventory_session_clerk
-
-Associates assigned clerks with inventory sessions.
-
-Module: Inventory
-
-Engine: InnoDB; table collation: utf8mb4_general_ci
-
-| Column | Exact type | Key membership | Nullable | Default / extra | Collation / expression / comment |
-| --- | --- | --- | --- | --- | --- |
-| inventory_count_session_id | int(11) | PK, FK | NO | NULL (metadata) | — |
-| user_id | int(11) | PK, FK | NO | NULL (metadata) | — |
-| created_at | datetime | — | YES | current_timestamp() | — |
-| updated_at | datetime | — | YES | current_timestamp(); on update current_timestamp() | — |
-
-| Index name | Kind | Columns in order | Type |
-| --- | --- | --- | --- |
-| idx_inventory_session_clerk_user | ordinary | user_id | BTREE |
-| PRIMARY | PK | inventory_count_session_id, user_id | BTREE |
-
-| FK name | Child columns → parent columns | Parents per child | Children per parent | UPDATE / DELETE |
-| --- | --- | --- | --- | --- |
-| fk_final_2a3cae88f90c3a6c4ae6 | inventory_count_session_id → inventory_count_session.(inventory_count_session_id) | 1 | 0..many | CASCADE / RESTRICT |
-| fk_final_53714beb66c93c8ba092 | user_id → user.(user_id) | 1 | 0..many | CASCADE / RESTRICT |
-
 ### inventory_session_helper
 
 Stores helper devices and participation details for inventory sessions.
@@ -1250,6 +1280,29 @@ Engine: InnoDB; table collation: utf8mb4_general_ci
 | FK name | Child columns → parent columns | Parents per child | Children per parent | UPDATE / DELETE |
 | --- | --- | --- | --- | --- |
 | fk_final_9eaa784b630aad9c4060 | inventory_count_session_id → inventory_count_session.(inventory_count_session_id) | 1 | 0..many | CASCADE / RESTRICT |
+
+### inventory_session_office
+
+Links an inventory helper session to each selected office using enforced foreign keys.
+
+Module: Inventory
+
+Engine: InnoDB; table collation: utf8mb4_unicode_ci
+
+| Column | Exact type | Key membership | Nullable | Default / extra | Collation / expression / comment |
+| --- | --- | --- | --- | --- | --- |
+| inventory_count_session_id | int(11) | PK, FK | NO | NULL (metadata) | — |
+| office_id | int(11) | PK, FK | NO | NULL (metadata) | — |
+
+| Index name | Kind | Columns in order | Type |
+| --- | --- | --- | --- |
+| fk_session_office_office | ordinary | office_id | BTREE |
+| PRIMARY | PK | inventory_count_session_id, office_id | BTREE |
+
+| FK name | Child columns → parent columns | Parents per child | Children per parent | UPDATE / DELETE |
+| --- | --- | --- | --- | --- |
+| fk_session_office_office | office_id → office.(office_id) | 1 | 0..many | CASCADE / RESTRICT |
+| fk_session_office_session | inventory_count_session_id → inventory_count_session.(inventory_count_session_id) | 1 | 0..many | CASCADE / RESTRICT |
 
 ### inventory_user_session_join
 
@@ -1510,66 +1563,6 @@ Engine: InnoDB; table collation: utf8mb4_general_ci
 | fk_office_department | department_id → department.(department_id) | 0..1 | 0..many | RESTRICT / RESTRICT |
 | fk_office_head | head_of_office → user.(user_id) | 0..1 | 0..many | RESTRICT / SET NULL |
 
-### replacement_rule_latest
-
-Stores the latest persisted lifecycle scores, indicators, and replacement recommendations per asset.
-
-Module: Lifecycle / Notifications
-
-Engine: InnoDB; table collation: utf8mb4_general_ci
-
-| Column | Exact type | Key membership | Nullable | Default / extra | Collation / expression / comment |
-| --- | --- | --- | --- | --- | --- |
-| asset_id | int(11) | PK, FK | NO | NULL (metadata) | — |
-| property_number | varchar(100) | — | YES | NULL | utf8mb4_general_ci |
-| asset_name | varchar(255) | — | YES | NULL | utf8mb4_general_ci |
-| useful_life_years | int(11) | — | NO | NULL (metadata) | — |
-| age_years | int(11) | — | NO | NULL (metadata) | — |
-| life_percent | int(11) | — | NO | NULL (metadata) | — |
-| risk_score | int(11) | — | YES | NULL | — |
-| age_score | int(11) | — | YES | NULL | — |
-| condition_score | int(11) | — | YES | NULL | — |
-| maintenance_score | int(11) | — | YES | NULL | — |
-| maintenance_count_12m | int(11) | — | YES | NULL | — |
-| repeated_fault_count_12m | int(11) | — | YES | NULL | — |
-| repair_cost_12m | decimal(12,2) | — | YES | NULL | — |
-| last_physical_count_date | date | — | YES | NULL | — |
-| missing_in_physical_count | tinyint(1) | — | NO | 0 | — |
-| location_mismatch_flag | tinyint(1) | — | NO | 0 | — |
-| condition_mismatch_flag | tinyint(1) | — | NO | 0 | — |
-| status_inconsistent_flag | tinyint(1) | — | NO | 0 | — |
-| maintenance_overdue_flag | tinyint(1) | — | NO | 0 | — |
-| triggered_rules_json | text | — | YES | NULL | utf8mb4_general_ci |
-| alert_tags_json | text | — | YES | NULL | utf8mb4_general_ci |
-| condition_rate_id | int(11) | FK | YES | NULL | — |
-| status_id | int(11) | FK | YES | NULL | — |
-| risk_level | varchar(40) | — | NO | NULL (metadata) | utf8mb4_general_ci |
-| recommendation | varchar(255) | — | YES | NULL | utf8mb4_general_ci |
-| predicted_replacement_year | int(11) | — | YES | NULL | — |
-| updated_at | datetime | — | YES | current_timestamp(); on update current_timestamp() | — |
-| lifecycle_rule_version | int(11) | — | NO | 0 | — |
-| warning_threshold_percent | int(11) | — | NO | 80 | — |
-| frequent_repair_threshold | int(11) | — | NO | 3 | — |
-| repair_window_months | int(11) | — | NO | 12 | — |
-| repair_count_window | int(11) | — | NO | 0 | — |
-| repeated_fault_count_window | int(11) | — | NO | 0 | — |
-| repair_cost_window | decimal(12,2) | — | NO | 0.00 | — |
-| custody_json | text | — | YES | NULL | utf8mb4_general_ci |
-
-| Index name | Kind | Columns in order | Type |
-| --- | --- | --- | --- |
-| fk_final_3dfde4e8f684e97c1b17 | ordinary | condition_rate_id | BTREE |
-| fk_final_4e62a88072d71e54a7d5 | ordinary | status_id | BTREE |
-| idx_rrl_life_percent | ordinary | life_percent | BTREE |
-| idx_rrl_risk | ordinary | risk_level | BTREE |
-| PRIMARY | PK | asset_id | BTREE |
-
-| FK name | Child columns → parent columns | Parents per child | Children per parent | UPDATE / DELETE |
-| --- | --- | --- | --- | --- |
-| fk_final_3dfde4e8f684e97c1b17 | condition_rate_id → condition_rate.(condition_rate_id) | 0..1 | 0..many | CASCADE / RESTRICT |
-| fk_final_4e62a88072d71e54a7d5 | status_id → status.(status_id) | 0..1 | 0..many | CASCADE / RESTRICT |
-| fk_rrl_asset | asset_id → asset.(asset_id) | 1 | 0..1 | RESTRICT / CASCADE |
-
 ### report_inspection_assignment
 
 Associates unserviceable reports with inspection assignments.
@@ -1593,7 +1586,7 @@ Engine: InnoDB; table collation: utf8mb4_unicode_ci
 | FK name | Child columns → parent columns | Parents per child | Children per parent | UPDATE / DELETE |
 | --- | --- | --- | --- | --- |
 | fk_final_dbe0d93f63d8c52ab5f8 | inspection_assignment_id → inspection_assignment.(inspection_assignment_id) | 1 | 0..1 | CASCADE / RESTRICT |
-| fk_final_ea0c65df0bd1f71570f3 | report_id → shared_unserviceable_reports.(id) | 1 | 0..many | CASCADE / RESTRICT |
+| fk_final_ea0c65df0bd1f71570f3 | report_id → unserviceable_reports.(id) | 1 | 0..many | CASCADE / RESTRICT |
 
 ### return_receipts
 
@@ -1675,64 +1668,6 @@ Engine: InnoDB; table collation: utf8mb4_general_ci
 | FK name | Child columns → parent columns | Parents per child | Children per parent | UPDATE / DELETE |
 | --- | --- | --- | --- | --- |
 | fk_final_5f6d3f175375d1478836 | user_id → user.(user_id) | 1 | 0..many | CASCADE / CASCADE |
-
-### shared_unserviceable_reports
-
-Stores shared unserviceable-property reports and verification workflow state.
-
-Module: Disposal / Unserviceable
-
-Engine: InnoDB; table collation: utf8mb4_unicode_ci
-
-| Column | Exact type | Key membership | Nullable | Default / extra | Collation / expression / comment |
-| --- | --- | --- | --- | --- | --- |
-| id | bigint(20) unsigned | PK | NO | NULL (metadata); auto_increment | — |
-| report_number | varchar(255) | UK | NO | NULL (metadata) | utf8mb4_unicode_ci |
-| created_by | int(11) | FK | NO | NULL (metadata) | — |
-| status | varchar(255) | — | NO | 'draft' | utf8mb4_unicode_ci |
-| version | int(10) unsigned | — | NO | 1 | — |
-| snapshot | longtext | — | NO | NULL (metadata) | utf8mb4_unicode_ci |
-| created_at | timestamp | — | YES | NULL | — |
-| updated_at | timestamp | — | YES | NULL | — |
-
-| Index name | Kind | Columns in order | Type |
-| --- | --- | --- | --- |
-| fk_final_e381b1070affc50428e4 | ordinary | created_by | BTREE |
-| PRIMARY | PK | id | BTREE |
-| shared_unserviceable_reports_report_number_unique | UNIQUE | report_number | BTREE |
-
-| FK name | Child columns → parent columns | Parents per child | Children per parent | UPDATE / DELETE |
-| --- | --- | --- | --- | --- |
-| fk_final_e381b1070affc50428e4 | created_by → user.(user_id) | 1 | 0..many | CASCADE / RESTRICT |
-
-### shared_unserviceable_report_versions
-
-Preserves numbered versions and payloads of shared unserviceable reports.
-
-Module: Disposal / Unserviceable
-
-Engine: InnoDB; table collation: utf8mb4_unicode_ci
-
-| Column | Exact type | Key membership | Nullable | Default / extra | Collation / expression / comment |
-| --- | --- | --- | --- | --- | --- |
-| id | bigint(20) unsigned | PK | NO | NULL (metadata); auto_increment | — |
-| report_id | bigint(20) unsigned | FK, UK | NO | NULL (metadata) | — |
-| version | int(10) unsigned | UK | NO | NULL (metadata) | — |
-| actor_id | int(11) | FK | NO | NULL (metadata) | — |
-| action | varchar(255) | — | NO | NULL (metadata) | utf8mb4_unicode_ci |
-| snapshot | longtext | — | NO | NULL (metadata) | utf8mb4_unicode_ci |
-| created_at | timestamp | — | NO | current_timestamp() | — |
-
-| Index name | Kind | Columns in order | Type |
-| --- | --- | --- | --- |
-| fk_final_eb90eecf1ee0ccc8fbe2 | ordinary | actor_id | BTREE |
-| PRIMARY | PK | id | BTREE |
-| shared_unserviceable_report_versions_report_id_version_unique | UNIQUE | report_id, version | BTREE |
-
-| FK name | Child columns → parent columns | Parents per child | Children per parent | UPDATE / DELETE |
-| --- | --- | --- | --- | --- |
-| fk_final_b508870e10fe373a4637 | report_id → shared_unserviceable_reports.(id) | 1 | 0..many | CASCADE / RESTRICT |
-| fk_final_eb90eecf1ee0ccc8fbe2 | actor_id → user.(user_id) | 1 | 0..many | CASCADE / RESTRICT |
 
 ### status
 
@@ -1837,7 +1772,7 @@ No declared foreign keys.
 
 ### unserviceable_reports
 
-Stores unserviceable-property report references and snapshots.
+Stores the unified unserviceable-property report workflow, verification state and saved report payloads for inventory and return or direct-inspection sources.
 
 Module: Disposal / Unserviceable
 
@@ -1847,23 +1782,51 @@ Engine: InnoDB; table collation: utf8mb4_unicode_ci
 | --- | --- | --- | --- | --- | --- |
 | id | bigint(20) unsigned | PK | NO | NULL (metadata); auto_increment | — |
 | report_number | varchar(255) | UK | NO | NULL (metadata) | utf8mb4_unicode_ci |
-| form_type | varchar(20) | — | NO | NULL (metadata) | utf8mb4_unicode_ci |
-| as_at | date | — | NO | NULL (metadata) | — |
 | created_by | int(11) | FK | NO | NULL (metadata) | — |
-| snapshot | longtext | — | NO | NULL (metadata) | utf8mb4_bin |
-| created_at | timestamp | — | NO | current_timestamp() | — |
+| status | varchar(255) | — | NO | 'draft' | utf8mb4_unicode_ci |
+| version | int(10) unsigned | — | NO | 1 | — |
+| snapshot | longtext | — | NO | NULL (metadata) | utf8mb4_unicode_ci |
+| created_at | timestamp | — | YES | NULL | — |
+| updated_at | timestamp | — | YES | NULL | — |
 
 | Index name | Kind | Columns in order | Type |
 | --- | --- | --- | --- |
-| fk_final_dfcedde82004649490bb | ordinary | created_by | BTREE |
+| fk_final_e381b1070affc50428e4 | ordinary | created_by | BTREE |
 | PRIMARY | PK | id | BTREE |
 | unserviceable_reports_report_number_unique | UNIQUE | report_number | BTREE |
 
 | FK name | Child columns → parent columns | Parents per child | Children per parent | UPDATE / DELETE |
 | --- | --- | --- | --- | --- |
-| fk_final_dfcedde82004649490bb | created_by → user.(user_id) | 1 | 0..many | CASCADE / RESTRICT |
+| fk_final_e381b1070affc50428e4 | created_by → user.(user_id) | 1 | 0..many | CASCADE / RESTRICT |
 
-CHECK snapshot: json_valid(`snapshot`)
+### unserviceable_report_versions
+
+Preserves numbered versions and actor actions for unified unserviceable-property reports.
+
+Module: Disposal / Unserviceable
+
+Engine: InnoDB; table collation: utf8mb4_unicode_ci
+
+| Column | Exact type | Key membership | Nullable | Default / extra | Collation / expression / comment |
+| --- | --- | --- | --- | --- | --- |
+| id | bigint(20) unsigned | PK | NO | NULL (metadata); auto_increment | — |
+| report_id | bigint(20) unsigned | FK, UK | NO | NULL (metadata) | — |
+| version | int(10) unsigned | UK | NO | NULL (metadata) | — |
+| actor_id | int(11) | FK | NO | NULL (metadata) | — |
+| action | varchar(255) | — | NO | NULL (metadata) | utf8mb4_unicode_ci |
+| snapshot | longtext | — | NO | NULL (metadata) | utf8mb4_unicode_ci |
+| created_at | timestamp | — | NO | current_timestamp() | — |
+
+| Index name | Kind | Columns in order | Type |
+| --- | --- | --- | --- |
+| fk_final_eb90eecf1ee0ccc8fbe2 | ordinary | actor_id | BTREE |
+| PRIMARY | PK | id | BTREE |
+| unserviceable_report_versions_report_id_version_unique | UNIQUE | report_id, version | BTREE |
+
+| FK name | Child columns → parent columns | Parents per child | Children per parent | UPDATE / DELETE |
+| --- | --- | --- | --- | --- |
+| fk_final_b508870e10fe373a4637 | report_id → unserviceable_reports.(id) | 1 | 0..many | CASCADE / RESTRICT |
+| fk_final_eb90eecf1ee0ccc8fbe2 | actor_id → user.(user_id) | 1 | 0..many | CASCADE / RESTRICT |
 
 ### user
 
@@ -1886,7 +1849,7 @@ Engine: InnoDB; table collation: utf8mb4_general_ci
 | contact_number | varchar(20) | — | YES | NULL | utf8mb4_general_ci |
 | email | varchar(100) | — | YES | NULL | utf8mb4_general_ci |
 | user_type_id | int(11) | FK | YES | NULL | — |
-| status_id | int(11) | FK | YES | 11 | — |
+| status_id | int(11) | FK | YES | 16 | — |
 | office_id | int(11) | FK | YES | NULL | — |
 | department_id | int(11) | FK | YES | NULL | — |
 | profile_image | text | — | YES | NULL | utf8mb4_general_ci |
@@ -1976,4 +1939,4 @@ Engine: InnoDB; table collation: utf8mb4_general_ci
 
 ## Separate technical migration registry
 
-migrations is an operational Laravel registry, not a business entity: id int(10) unsigned PK AUTO_INCREMENT; migration varchar(255) NOT NULL; batch int(11) NOT NULL. One adopted batch-1 marker: 2026_10_01_000000_pcpe_phase1a_v1. InnoDB, utf8mb4_unicode_ci; no FKs or additional indexes. It adds one table, three columns and one PK to server totals. Never replay the 51 archived migrations.
+migrations is an operational Laravel registry, not a business entity: id int(10) unsigned PK AUTO_INCREMENT; migration varchar(255) NOT NULL; batch int(11) NOT NULL. Adopted batch-1 marker: 2026_10_01_000000_pcpe_phase1a_v1, followed by reviewed incremental migrations through batch 12 (October 18 lifecycle assessment simplification). InnoDB, utf8mb4_unicode_ci; no FKs or additional indexes. It adds one table, three columns and one PK to server totals. Never replay the 51 archived migrations.

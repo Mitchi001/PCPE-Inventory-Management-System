@@ -1,0 +1,99 @@
+                                                                                      137
+
+Field   Fieldname         Reference     Data Type  Width  Description
+
+                          Table
+
+16      created_at        -             TIMESTAMP         Date and time when the
+
+                                                          record was created.
+
+17      updated_at        -             TIMESTAMP         Date and time when the
+
+                                                          record was last updated.
+
+Table name: asset_transfer_logs
+
+Description: Stores completed asset transfer records between accountable
+
+users.
+
+Field   Fieldname         Reference     Data Type  Width  Description
+
+                          Table
+
+1       asset_transfer_l  -             INT        11     Unique identifier for each
+
+        ogs_id (PK)                                       asset transfer log.
+
+2       transfer_date     -             DATETIME          Date when the asset transfer
+
+                                                          occurred.
+
+3       remarks           -             TEXT              Additional notes regarding
+
+                                                          the transfer.
+
+4       asset_id (FK)     asset         INT        11     References the asset being
+
+                                                          transferred.
+
+        transfer_from                                     References the user who
+
+5       (FK)              user          INT        11     previously held accountability
+
+                                                          for the asset.
+
+                                                          References the user who
+
+6       transfer_to (FK)  user          INT        11     received accountability for
+
+                                                          the transferred asset.
+
+7       approved_by       user          INT        11     References the user who
+
+        (FK)                                              approved the asset transfer.
+
+Table name: asset_return
+
+Description: Stores asset return requests, approvals, physical receipt information,
+
+and related inspection references.
+
+Field   Fieldname         Reference     Data Type  Width  Description
+
+                          Table
+
+1       asset_return_id   -             INT        10     Unique identifier for each
+
+        (PK)                                              asset return record.
+
+        maintenance_lo    asset_main                      References the related asset
+
+2       g_id (FK)         tenance_lo    INT        11     maintenance log record.
+
+                          g
+
+3       asset_id (FK)     asset         INT        11     References the related asset
+
+                                                          record.
+
+4       issuance_id       issuance      INT        11     References the related
+
+        (FK)                                              issuance record.
+
+        accountability_d  accountabili                    References the related
+
+5       ocument_id (FK)   ty_docume     INT        11     accountability document
+
+                          nt                              record.
+
+6       status            -             VARCHAR    40     Stores the current processing
+
+                                                          status of the record.
+
+        approved_by_us                                    References the user who
+
+7       er_id (FK)        user          INT        11     approved the request or
+
+                                                          transaction.

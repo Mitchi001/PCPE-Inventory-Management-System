@@ -6,6 +6,39 @@ export const transferStatusMeta = {
   cancelled: { label: 'Cancelled', tone: 'declined' }
 };
 
+export const transferPersonName = (record, recipient = false) => (
+  recipient ? [record.recipient_first_name, record.recipient_last_name] : [record.first_name, record.last_name]
+).filter(Boolean).join(' ') || 'Not recorded';
+
+export const formatTransferDate = value => {
+  if (!value) return 'Not recorded';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'Not recorded' : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+};
+
+export function filterTransferRequests(records, status = 'open', search = '', sort = 'action') {
+  const query = search.trim().toLowerCase();
+  const priorities = { pending: 0, approved: 1 };
+  return records.filter(record => {
+    const statusMatches = status === 'all' || (status === 'open' ? ['pending', 'approved'].includes(record.status)
+      : status === 'closed' ? ['rejected', 'cancelled'].includes(record.status) : record.status === status);
+    return statusMatches && (!query || [
+      `TR-${record.transfer_request_id}`, record.property_number, record.asset_name,
+      transferPersonName(record), transferPersonName(record, true), record.reason, record.review_remarks
+    ].filter(Boolean).join(' ').toLowerCase().includes(query));
+  }).sort((left, right) => {
+    if (sort === 'action') {
+      const priority = (priorities[left.status] ?? 2) - (priorities[right.status] ?? 2);
+      if (priority) return priority;
+    }
+    const leftDate = Date.parse(left.created_at);
+    const rightDate = Date.parse(right.created_at);
+    if (Number.isFinite(leftDate) !== Number.isFinite(rightDate)) return Number.isFinite(leftDate) ? -1 : 1;
+    const difference = Number.isFinite(leftDate) ? leftDate - rightDate : 0;
+    return (sort === 'newest' ? -difference : difference) || Number(left.transfer_request_id) - Number(right.transfer_request_id);
+  });
+}
+
 export function transferRequestView(record) {
   const meta = transferStatusMeta[record.status] || transferStatusMeta.pending;
   return {

@@ -1,5 +1,5 @@
--- DOCUMENTATION ONLY — Phase 1B-7 / pcpe-phase1a-v1, verified 2026-10-08.
--- 58 business CREATE definitions; no business data, registry or next AUTO_INCREMENT counters.
+-- DOCUMENTATION ONLY — Phase 1B-7 / pcpe-phase1a-v1, verified 2026-10-18.
+-- 57 business CREATE definitions; no business data, registry or next AUTO_INCREMENT counters.
 -- Alphabetical order includes cycles: NOT a deployment/repair/migration script.
 -- Installation requires the immutable baseline and a separately authorized operator procedure.
 
@@ -38,7 +38,6 @@ CREATE TABLE `asset` (
   `description` text DEFAULT NULL,
   `date_acquired` date DEFAULT NULL,
   `asset_value` decimal(15,2) DEFAULT NULL,
-  `unit_of_measure` varchar(50) NOT NULL DEFAULT 'unit',
   `unit_of_measure_id` int(10) unsigned DEFAULT NULL,
   `actual_useful_life` int(11) DEFAULT NULL,
   `residual_value` decimal(15,2) DEFAULT NULL,
@@ -51,7 +50,6 @@ CREATE TABLE `asset` (
   `status_id` int(11) DEFAULT NULL,
   `registration_status` varchar(40) DEFAULT NULL,
   `registration_requested_by_user_id` int(11) DEFAULT NULL,
-  `registration_inspection_assignment_id` int(11) DEFAULT NULL,
   `registration_submitted_at` datetime DEFAULT NULL,
   `registration_reviewed_at` datetime DEFAULT NULL,
   `registration_remarks` text DEFAULT NULL,
@@ -79,7 +77,6 @@ CREATE TABLE `asset` (
   KEY `idx_asset_fund_source` (`fund_source`),
   KEY `idx_asset_unit_of_measure` (`unit_of_measure_id`),
   KEY `fk_final_875cafd7987d2b2a905a` (`registration_requested_by_user_id`),
-  KEY `fk_final_964c209a193b4eda800b` (`registration_inspection_assignment_id`),
   CONSTRAINT `asset_ibfk_2` FOREIGN KEY (`location_id`) REFERENCES `location` (`location_id`),
   CONSTRAINT `asset_ibfk_3` FOREIGN KEY (`status_id`) REFERENCES `status` (`status_id`),
   CONSTRAINT `asset_ibfk_4` FOREIGN KEY (`office_id`) REFERENCES `office` (`office_id`),
@@ -90,8 +87,7 @@ CREATE TABLE `asset` (
   CONSTRAINT `fk_asset_classification_direct` FOREIGN KEY (`classification_id`) REFERENCES `classification` (`classification_id`) ON DELETE SET NULL ON UPDATE CASCADE,
   CONSTRAINT `fk_final_34290ffef64e3ff3077d` FOREIGN KEY (`unit_of_measure_id`) REFERENCES `unit_of_measure` (`unit_of_measure_id`) ON UPDATE CASCADE,
   CONSTRAINT `fk_final_3eb8366409e3eb107044` FOREIGN KEY (`fund_source`) REFERENCES `fund_source` (`fund_code`) ON UPDATE CASCADE,
-  CONSTRAINT `fk_final_875cafd7987d2b2a905a` FOREIGN KEY (`registration_requested_by_user_id`) REFERENCES `user` (`user_id`) ON UPDATE CASCADE,
-  CONSTRAINT `fk_final_964c209a193b4eda800b` FOREIGN KEY (`registration_inspection_assignment_id`) REFERENCES `inspection_assignment` (`inspection_assignment_id`) ON UPDATE CASCADE
+  CONSTRAINT `fk_final_875cafd7987d2b2a905a` FOREIGN KEY (`registration_requested_by_user_id`) REFERENCES `user` (`user_id`) ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE `asset_batch` (
@@ -105,7 +101,6 @@ CREATE TABLE `asset_batch` (
   `has_serial_number` tinyint(1) NOT NULL DEFAULT 0,
   `quantity_received` int(11) NOT NULL,
   `asset_value` decimal(15,2) DEFAULT NULL,
-  `unit_of_measure` varchar(50) NOT NULL DEFAULT 'unit',
   `unit_of_measure_id` int(10) unsigned DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT current_timestamp(),
   `updated_at` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
@@ -158,6 +153,50 @@ CREATE TABLE `asset_disposal_plan` (
   CONSTRAINT `fk_final_60350e50043090f263da` FOREIGN KEY (`asset_id`) REFERENCES `asset` (`asset_id`) ON UPDATE CASCADE,
   CONSTRAINT `fk_final_a5f2a77d2a917d409d91` FOREIGN KEY (`recorded_by`) REFERENCES `user` (`user_id`) ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `asset_lifecycle_assessment` (
+  `asset_id` int(11) NOT NULL,
+  `useful_life_years` int(11) NOT NULL,
+  `age_years` int(11) NOT NULL,
+  `life_percent` int(11) NOT NULL,
+  `risk_score` int(11) DEFAULT NULL,
+  `age_score` int(11) DEFAULT NULL,
+  `condition_score` int(11) DEFAULT NULL,
+  `maintenance_score` int(11) DEFAULT NULL,
+  `maintenance_count_12m` int(11) DEFAULT NULL,
+  `repeated_fault_count_12m` int(11) DEFAULT NULL,
+  `repair_cost_12m` decimal(12,2) DEFAULT NULL,
+  `last_physical_count_date` date DEFAULT NULL,
+  `missing_in_physical_count` tinyint(1) NOT NULL DEFAULT 0,
+  `location_mismatch_flag` tinyint(1) NOT NULL DEFAULT 0,
+  `condition_mismatch_flag` tinyint(1) NOT NULL DEFAULT 0,
+  `status_inconsistent_flag` tinyint(1) NOT NULL DEFAULT 0,
+  `maintenance_overdue_flag` tinyint(1) NOT NULL DEFAULT 0,
+  `triggered_rules_json` text DEFAULT NULL,
+  `alert_tags_json` text DEFAULT NULL,
+  `condition_rate_id` int(11) DEFAULT NULL,
+  `status_id` int(11) DEFAULT NULL,
+  `risk_level` varchar(40) NOT NULL,
+  `recommendation` varchar(255) DEFAULT NULL,
+  `predicted_replacement_year` int(11) DEFAULT NULL,
+  `updated_at` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  `lifecycle_rule_version` int(11) NOT NULL DEFAULT 0,
+  `warning_threshold_percent` int(11) NOT NULL DEFAULT 80,
+  `frequent_repair_threshold` int(11) NOT NULL DEFAULT 3,
+  `repair_window_months` int(11) NOT NULL DEFAULT 12,
+  `repair_count_window` int(11) NOT NULL DEFAULT 0,
+  `repeated_fault_count_window` int(11) NOT NULL DEFAULT 0,
+  `repair_cost_window` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `custody_json` text DEFAULT NULL,
+  PRIMARY KEY (`asset_id`),
+  KEY `idx_rrl_risk` (`risk_level`),
+  KEY `idx_rrl_life_percent` (`life_percent`),
+  KEY `fk_final_3dfde4e8f684e97c1b17` (`condition_rate_id`),
+  KEY `fk_final_4e62a88072d71e54a7d5` (`status_id`),
+  CONSTRAINT `fk_final_3dfde4e8f684e97c1b17` FOREIGN KEY (`condition_rate_id`) REFERENCES `condition_rate` (`condition_rate_id`) ON UPDATE CASCADE,
+  CONSTRAINT `fk_final_4e62a88072d71e54a7d5` FOREIGN KEY (`status_id`) REFERENCES `status` (`status_id`) ON UPDATE CASCADE,
+  CONSTRAINT `fk_rrl_asset` FOREIGN KEY (`asset_id`) REFERENCES `asset` (`asset_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE `asset_lifecycle_review` (
   `review_id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -265,6 +304,8 @@ CREATE TABLE `asset_transfer_logs` (
   `transfer_from` int(11) DEFAULT NULL,
   `transfer_to` int(11) DEFAULT NULL,
   `approved_by` int(11) DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`asset_transfer_logs_id`),
   KEY `asset_id` (`asset_id`),
   KEY `fk_final_0d85ea9fdb3e21790789` (`transfer_from`),
@@ -430,6 +471,7 @@ CREATE TABLE `disposal_case` (
 CREATE TABLE `disposal_type` (
   `disposal_type_id` int(11) NOT NULL AUTO_INCREMENT,
   `mode_of_disposal` varchar(100) NOT NULL,
+  `description` text DEFAULT NULL,
   PRIMARY KEY (`disposal_type_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -501,15 +543,18 @@ CREATE TABLE `inspection_record` (
   `updated_at` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `appraised_value` decimal(15,2) DEFAULT NULL,
   `unserviceable_reason` text DEFAULT NULL,
+  `observed_location_id` int(11) DEFAULT NULL,
   PRIMARY KEY (`inspection_id`),
   KEY `idx_inspection_record_asset` (`asset_id`),
   KEY `idx_inspection_record_inspector` (`inspector_user_id`),
   KEY `idx_inspection_record_assignment` (`inspection_assignment_id`),
   KEY `fk_final_fd798de344948f3a2fc0` (`observed_condition_rate_id`),
+  KEY `idx_inspection_record_observed_location` (`observed_location_id`),
   CONSTRAINT `fk_final_14ffc56e245a806adddf` FOREIGN KEY (`inspector_user_id`) REFERENCES `user` (`user_id`) ON UPDATE CASCADE,
   CONSTRAINT `fk_final_6bdd4d3c84466d6789fe` FOREIGN KEY (`asset_id`) REFERENCES `asset` (`asset_id`) ON UPDATE CASCADE,
   CONSTRAINT `fk_final_c8d7247960f91a5df8d8` FOREIGN KEY (`inspection_assignment_id`) REFERENCES `inspection_assignment` (`inspection_assignment_id`) ON UPDATE CASCADE,
-  CONSTRAINT `fk_final_fd798de344948f3a2fc0` FOREIGN KEY (`observed_condition_rate_id`) REFERENCES `condition_rate` (`condition_rate_id`) ON UPDATE CASCADE
+  CONSTRAINT `fk_final_fd798de344948f3a2fc0` FOREIGN KEY (`observed_condition_rate_id`) REFERENCES `condition_rate` (`condition_rate_id`) ON UPDATE CASCADE,
+  CONSTRAINT `fk_inspection_record_observed_location` FOREIGN KEY (`observed_location_id`) REFERENCES `location` (`location_id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE `inventory_count` (
@@ -541,7 +586,6 @@ CREATE TABLE `inventory_count` (
   `disposal_verified_by_user_id` int(11) DEFAULT NULL,
   PRIMARY KEY (`inventory_count_id`),
   UNIQUE KEY `unique_session_asset` (`inventory_count_session_id`,`asset_id`),
-  UNIQUE KEY `uq_session_asset` (`inventory_count_session_id`,`asset_id`),
   KEY `fk_ic_asset` (`asset_id`),
   KEY `fk_ic_location` (`scanned_location_id`),
   KEY `fk_ic_condition` (`observed_condition_rate_id`),
@@ -564,15 +608,12 @@ CREATE TABLE `inventory_count` (
 CREATE TABLE `inventory_count_session` (
   `inventory_count_session_id` int(11) NOT NULL AUTO_INCREMENT,
   `inventory_year` int(11) DEFAULT NULL,
-  `start_date` datetime DEFAULT NULL,
-  `end_date` datetime DEFAULT NULL,
   `remarks` text DEFAULT NULL,
   `status_id` int(11) DEFAULT NULL,
   `started_by_user_id` int(11) DEFAULT NULL,
   `session_name` varchar(150) NOT NULL DEFAULT 'Inventory Session',
   `scope_type` varchar(50) DEFAULT 'office',
-  `scope_id` int(11) DEFAULT NULL,
-  `scope_value` varchar(150) DEFAULT '',
+  `department_id` int(11) DEFAULT NULL,
   `created_by_user_id` int(11) NOT NULL,
   `assigned_clerk_user_id` int(11) DEFAULT NULL,
   `assigned_inspector_user_id` int(11) DEFAULT NULL,
@@ -580,7 +621,6 @@ CREATE TABLE `inventory_count_session` (
   `ended_at` datetime DEFAULT NULL,
   `created_at` datetime DEFAULT current_timestamp(),
   `updated_at` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
-  `scope_meta` text DEFAULT NULL,
   `scheduled_start_date` date DEFAULT NULL,
   `scheduled_end_date` date DEFAULT NULL,
   `parent_inventory_session_id` int(11) DEFAULT NULL,
@@ -593,12 +633,14 @@ CREATE TABLE `inventory_count_session` (
   KEY `fk_final_e15ab7b5abcfc239361f` (`created_by_user_id`),
   KEY `fk_final_5e75ef144d53bd7f3d86` (`assigned_clerk_user_id`),
   KEY `fk_final_819b091e87cb7d03fcda` (`assigned_inspector_user_id`),
+  KEY `fk_session_scope_department` (`department_id`),
   CONSTRAINT `fk_final_08928bf484935ad99b8e` FOREIGN KEY (`started_by_user_id`) REFERENCES `user` (`user_id`) ON UPDATE CASCADE,
   CONSTRAINT `fk_final_5e75ef144d53bd7f3d86` FOREIGN KEY (`assigned_clerk_user_id`) REFERENCES `user` (`user_id`) ON UPDATE CASCADE,
   CONSTRAINT `fk_final_819b091e87cb7d03fcda` FOREIGN KEY (`assigned_inspector_user_id`) REFERENCES `user` (`user_id`) ON UPDATE CASCADE,
   CONSTRAINT `fk_final_d671954ef9b9a600788e` FOREIGN KEY (`status_id`) REFERENCES `status` (`status_id`) ON UPDATE CASCADE,
   CONSTRAINT `fk_final_d89d3071305ecdbb8dec` FOREIGN KEY (`parent_inventory_session_id`) REFERENCES `inventory_count_session` (`inventory_count_session_id`) ON UPDATE CASCADE,
-  CONSTRAINT `fk_final_e15ab7b5abcfc239361f` FOREIGN KEY (`created_by_user_id`) REFERENCES `user` (`user_id`) ON UPDATE CASCADE
+  CONSTRAINT `fk_final_e15ab7b5abcfc239361f` FOREIGN KEY (`created_by_user_id`) REFERENCES `user` (`user_id`) ON UPDATE CASCADE,
+  CONSTRAINT `fk_session_scope_department` FOREIGN KEY (`department_id`) REFERENCES `department` (`department_id`) ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 CREATE TABLE `inventory_helper_invitation` (
@@ -708,17 +750,6 @@ CREATE TABLE `inventory_rescan` (
   CONSTRAINT `inventory_rescan_submitted_by_user_id_foreign` FOREIGN KEY (`submitted_by_user_id`) REFERENCES `user` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE `inventory_session_clerk` (
-  `inventory_count_session_id` int(11) NOT NULL,
-  `user_id` int(11) NOT NULL,
-  `created_at` datetime DEFAULT current_timestamp(),
-  `updated_at` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
-  PRIMARY KEY (`inventory_count_session_id`,`user_id`),
-  KEY `idx_inventory_session_clerk_user` (`user_id`),
-  CONSTRAINT `fk_final_2a3cae88f90c3a6c4ae6` FOREIGN KEY (`inventory_count_session_id`) REFERENCES `inventory_count_session` (`inventory_count_session_id`) ON UPDATE CASCADE,
-  CONSTRAINT `fk_final_53714beb66c93c8ba092` FOREIGN KEY (`user_id`) REFERENCES `user` (`user_id`) ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
 CREATE TABLE `inventory_session_helper` (
   `inventory_session_helper_id` int(11) NOT NULL AUTO_INCREMENT,
   `inventory_count_session_id` int(11) NOT NULL,
@@ -734,6 +765,15 @@ CREATE TABLE `inventory_session_helper` (
   KEY `idx_inventory_helper_token` (`token_hash`),
   CONSTRAINT `fk_final_9eaa784b630aad9c4060` FOREIGN KEY (`inventory_count_session_id`) REFERENCES `inventory_count_session` (`inventory_count_session_id`) ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE `inventory_session_office` (
+  `inventory_count_session_id` int(11) NOT NULL,
+  `office_id` int(11) NOT NULL,
+  PRIMARY KEY (`inventory_count_session_id`,`office_id`),
+  KEY `fk_session_office_office` (`office_id`),
+  CONSTRAINT `fk_session_office_office` FOREIGN KEY (`office_id`) REFERENCES `office` (`office_id`) ON UPDATE CASCADE,
+  CONSTRAINT `fk_session_office_session` FOREIGN KEY (`inventory_count_session_id`) REFERENCES `inventory_count_session` (`inventory_count_session_id`) ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `inventory_user_session_join` (
   `user_id` int(11) NOT NULL,
@@ -866,52 +906,6 @@ CREATE TABLE `office` (
   CONSTRAINT `fk_office_head` FOREIGN KEY (`head_of_office`) REFERENCES `user` (`user_id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
-CREATE TABLE `replacement_rule_latest` (
-  `asset_id` int(11) NOT NULL,
-  `property_number` varchar(100) DEFAULT NULL,
-  `asset_name` varchar(255) DEFAULT NULL,
-  `useful_life_years` int(11) NOT NULL,
-  `age_years` int(11) NOT NULL,
-  `life_percent` int(11) NOT NULL,
-  `risk_score` int(11) DEFAULT NULL,
-  `age_score` int(11) DEFAULT NULL,
-  `condition_score` int(11) DEFAULT NULL,
-  `maintenance_score` int(11) DEFAULT NULL,
-  `maintenance_count_12m` int(11) DEFAULT NULL,
-  `repeated_fault_count_12m` int(11) DEFAULT NULL,
-  `repair_cost_12m` decimal(12,2) DEFAULT NULL,
-  `last_physical_count_date` date DEFAULT NULL,
-  `missing_in_physical_count` tinyint(1) NOT NULL DEFAULT 0,
-  `location_mismatch_flag` tinyint(1) NOT NULL DEFAULT 0,
-  `condition_mismatch_flag` tinyint(1) NOT NULL DEFAULT 0,
-  `status_inconsistent_flag` tinyint(1) NOT NULL DEFAULT 0,
-  `maintenance_overdue_flag` tinyint(1) NOT NULL DEFAULT 0,
-  `triggered_rules_json` text DEFAULT NULL,
-  `alert_tags_json` text DEFAULT NULL,
-  `condition_rate_id` int(11) DEFAULT NULL,
-  `status_id` int(11) DEFAULT NULL,
-  `risk_level` varchar(40) NOT NULL,
-  `recommendation` varchar(255) DEFAULT NULL,
-  `predicted_replacement_year` int(11) DEFAULT NULL,
-  `updated_at` datetime DEFAULT current_timestamp() ON UPDATE current_timestamp(),
-  `lifecycle_rule_version` int(11) NOT NULL DEFAULT 0,
-  `warning_threshold_percent` int(11) NOT NULL DEFAULT 80,
-  `frequent_repair_threshold` int(11) NOT NULL DEFAULT 3,
-  `repair_window_months` int(11) NOT NULL DEFAULT 12,
-  `repair_count_window` int(11) NOT NULL DEFAULT 0,
-  `repeated_fault_count_window` int(11) NOT NULL DEFAULT 0,
-  `repair_cost_window` decimal(12,2) NOT NULL DEFAULT 0.00,
-  `custody_json` text DEFAULT NULL,
-  PRIMARY KEY (`asset_id`),
-  KEY `idx_rrl_risk` (`risk_level`),
-  KEY `idx_rrl_life_percent` (`life_percent`),
-  KEY `fk_final_3dfde4e8f684e97c1b17` (`condition_rate_id`),
-  KEY `fk_final_4e62a88072d71e54a7d5` (`status_id`),
-  CONSTRAINT `fk_final_3dfde4e8f684e97c1b17` FOREIGN KEY (`condition_rate_id`) REFERENCES `condition_rate` (`condition_rate_id`) ON UPDATE CASCADE,
-  CONSTRAINT `fk_final_4e62a88072d71e54a7d5` FOREIGN KEY (`status_id`) REFERENCES `status` (`status_id`) ON UPDATE CASCADE,
-  CONSTRAINT `fk_rrl_asset` FOREIGN KEY (`asset_id`) REFERENCES `asset` (`asset_id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
 CREATE TABLE `report_inspection_assignment` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `report_id` bigint(20) unsigned NOT NULL,
@@ -920,7 +914,7 @@ CREATE TABLE `report_inspection_assignment` (
   UNIQUE KEY `report_inspection_assignment_inspection_assignment_id_unique` (`inspection_assignment_id`),
   KEY `report_inspection_assignment_report_id_index` (`report_id`),
   CONSTRAINT `fk_final_dbe0d93f63d8c52ab5f8` FOREIGN KEY (`inspection_assignment_id`) REFERENCES `inspection_assignment` (`inspection_assignment_id`) ON UPDATE CASCADE,
-  CONSTRAINT `fk_final_ea0c65df0bd1f71570f3` FOREIGN KEY (`report_id`) REFERENCES `shared_unserviceable_reports` (`id`) ON UPDATE CASCADE
+  CONSTRAINT `fk_final_ea0c65df0bd1f71570f3` FOREIGN KEY (`report_id`) REFERENCES `unserviceable_reports` (`id`) ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `return_receipts` (
@@ -963,36 +957,6 @@ CREATE TABLE `scanner_api_token` (
   CONSTRAINT `fk_final_5f6d3f175375d1478836` FOREIGN KEY (`user_id`) REFERENCES `user` (`user_id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
-CREATE TABLE `shared_unserviceable_reports` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `report_number` varchar(255) NOT NULL,
-  `created_by` int(11) NOT NULL,
-  `status` varchar(255) NOT NULL DEFAULT 'draft',
-  `version` int(10) unsigned NOT NULL DEFAULT 1,
-  `snapshot` longtext NOT NULL,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `shared_unserviceable_reports_report_number_unique` (`report_number`),
-  KEY `fk_final_e381b1070affc50428e4` (`created_by`),
-  CONSTRAINT `fk_final_e381b1070affc50428e4` FOREIGN KEY (`created_by`) REFERENCES `user` (`user_id`) ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE `shared_unserviceable_report_versions` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `report_id` bigint(20) unsigned NOT NULL,
-  `version` int(10) unsigned NOT NULL,
-  `actor_id` int(11) NOT NULL,
-  `action` varchar(255) NOT NULL,
-  `snapshot` longtext NOT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `shared_unserviceable_report_versions_report_id_version_unique` (`report_id`,`version`),
-  KEY `fk_final_eb90eecf1ee0ccc8fbe2` (`actor_id`),
-  CONSTRAINT `fk_final_b508870e10fe373a4637` FOREIGN KEY (`report_id`) REFERENCES `shared_unserviceable_reports` (`id`) ON UPDATE CASCADE,
-  CONSTRAINT `fk_final_eb90eecf1ee0ccc8fbe2` FOREIGN KEY (`actor_id`) REFERENCES `user` (`user_id`) ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 CREATE TABLE `status` (
   `status_id` int(11) NOT NULL AUTO_INCREMENT,
   `status_label` varchar(50) DEFAULT NULL,
@@ -1032,15 +996,31 @@ CREATE TABLE `unit_of_measure` (
 CREATE TABLE `unserviceable_reports` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `report_number` varchar(255) NOT NULL,
-  `form_type` varchar(20) NOT NULL,
-  `as_at` date NOT NULL,
   `created_by` int(11) NOT NULL,
-  `snapshot` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL CHECK (json_valid(`snapshot`)),
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `status` varchar(255) NOT NULL DEFAULT 'draft',
+  `version` int(10) unsigned NOT NULL DEFAULT 1,
+  `snapshot` longtext NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `unserviceable_reports_report_number_unique` (`report_number`),
-  KEY `fk_final_dfcedde82004649490bb` (`created_by`),
-  CONSTRAINT `fk_final_dfcedde82004649490bb` FOREIGN KEY (`created_by`) REFERENCES `user` (`user_id`) ON UPDATE CASCADE
+  KEY `fk_final_e381b1070affc50428e4` (`created_by`),
+  CONSTRAINT `fk_final_e381b1070affc50428e4` FOREIGN KEY (`created_by`) REFERENCES `user` (`user_id`) ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `unserviceable_report_versions` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `report_id` bigint(20) unsigned NOT NULL,
+  `version` int(10) unsigned NOT NULL,
+  `actor_id` int(11) NOT NULL,
+  `action` varchar(255) NOT NULL,
+  `snapshot` longtext NOT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `unserviceable_report_versions_report_id_version_unique` (`report_id`,`version`),
+  KEY `fk_final_eb90eecf1ee0ccc8fbe2` (`actor_id`),
+  CONSTRAINT `fk_final_b508870e10fe373a4637` FOREIGN KEY (`report_id`) REFERENCES `unserviceable_reports` (`id`) ON UPDATE CASCADE,
+  CONSTRAINT `fk_final_eb90eecf1ee0ccc8fbe2` FOREIGN KEY (`actor_id`) REFERENCES `user` (`user_id`) ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `user` (
@@ -1055,7 +1035,7 @@ CREATE TABLE `user` (
   `contact_number` varchar(20) DEFAULT NULL,
   `email` varchar(100) DEFAULT NULL,
   `user_type_id` int(11) DEFAULT NULL,
-  `status_id` int(11) DEFAULT 11,
+  `status_id` int(11) DEFAULT 16,
   `office_id` int(11) DEFAULT NULL,
   `department_id` int(11) DEFAULT NULL,
   `profile_image` text DEFAULT NULL,

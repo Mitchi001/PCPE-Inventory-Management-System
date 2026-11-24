@@ -338,7 +338,7 @@ const ClerkInventoryScannedAssets = ({ onNavigate, userInfo, isActive = true, in
         </label>}
       </div>
       <div role="tabpanel" id="scans-panel-all" aria-labelledby="scans-tab-all" hidden={scanTab !== 'all'} tabIndex={0}>
-        <InventoryAssetFindings key={activeSessionId} sessionId={activeSessionId} isActive={isActive} visible={isActive && scanTab === 'all'} refreshKey={targetRefreshKey} initialView={initialView} initialViewKey={initialViewKey} onSummary={setTargetSummary} onChanged={refreshSessions} onRescan={asset => setRescanTarget({ session_id: activeSessionId, asset_id: asset.asset_id })} />
+        <InventoryAssetFindings key={activeSessionId} sessionId={activeSessionId} isActive={isActive} visible={isActive && scanTab === 'all'} refreshKey={targetRefreshKey} initialView={initialView} initialViewKey={initialViewKey} onNavigate={onNavigate} onSummary={setTargetSummary} onChanged={refreshSessions} onRescan={asset => setRescanTarget({ session_id: activeSessionId, asset_id: asset.asset_id })} />
       </div>
       <div role="tabpanel" id="scans-panel-scanLog" aria-labelledby="scans-tab-scanLog" hidden={scanTab !== 'scanLog'} tabIndex={0}>
       <div className="panel inventory-scan-toolbar">

@@ -8,6 +8,9 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import ReturnReceiptDialog from './ReturnReceiptDialog';
 import ReturnRequestsPanel from './ReturnRequestsPanel';
+import TransferRequestsPanel from './TransferRequestsPanel';
+import IssuanceFormPreview from './IssuanceFormPreview';
+import './CustodianRequests.css';
 import ReturnInspectionPreview from './ReturnInspectionPreview';
 import ReturnRequestDetails from './ReturnRequestDetails.jsx';
 import RrspReceiptDialog from './RrspReceiptDialog.jsx';
@@ -141,7 +144,7 @@ const technicianSpecializationLabel = (value) => {
 const returnActionLabel = (log) => log?.return_workflow_status === 'approved' ? 'Receive Asset' : log?.return_workflow_status === 'awaiting_assignment' ? 'Retry Inspection' : log?.return_workflow_status === 'for_approval' ? 'Approve Return' : 'Send for Inspection';
 const canAdvanceReturn = (log) => inferStatus(log) === 'requested' || ['approved', 'awaiting_assignment', 'for_approval'].includes(log?.return_workflow_status);
 
-const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly = false, onScannerClose, onTabChange, initialWorkTarget, onWorkTargetHandled }) => {
+const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly = false, onScannerClose, onTabChange, initialWorkTarget, onWorkTargetHandled, initialRequestTarget, onTransferCompleted }) => {
   const [receiptTarget, setReceiptTarget] = useState(null);
   const [rrspTarget, setRrspTarget] = useState(null);
   const [returnConfirmation, setReturnConfirmation] = useState(null);
@@ -155,6 +158,9 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
   const canCoordinateMaintenance = isHeadTechnician;
   const canManage = canAcceptReturnRequests || canCoordinateMaintenance;
   const isReturnRequestPanel = canAcceptReturnRequests;
+  const [custodianRequestTab, setCustodianRequestTab] = useState(() => initialRequestTarget?.tab === 'transfers' ? 'transfers' : 'returns');
+  const [transferRequestTarget, setTransferRequestTarget] = useState(initialRequestTarget?.requestId || null);
+  const [transferDocumentIds, setTransferDocumentIds] = useState(null);
   const canRequest = userType === 'End User';
   const canLogTechnicianMaintenance = isTechnicianLikeRole && !isHeadTechnician;
   const canCreateMaintenance = canRequest || canLogTechnicianMaintenance;
@@ -281,9 +287,11 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
       setTechnicians(Array.isArray(res.data?.maintenance_technicians) ? res.data.maintenance_technicians : []);
     } catch (err) {
       if (request !== maintenanceRequestSequence.current) return;
-      setMaintenanceLoadError(err?.response?.data?.message || 'Unable to refresh maintenance. Please retry.');
-      setMessageType('error');
-      setMessage(err?.response?.data?.message || 'Failed to load maintenance logs.');
+      setMaintenanceLoadError(err?.response?.data?.message || (isReturnRequestPanel ? 'Unable to load return requests. Please try again.' : 'Unable to refresh maintenance. Please retry.'));
+      if (!isReturnRequestPanel) {
+        setMessageType('error');
+        setMessage(err?.response?.data?.message || 'Failed to load maintenance logs.');
+      }
     } finally {
       if (request === maintenanceRequestSequence.current) setLoading(false);
     }
@@ -331,6 +339,12 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
       setActiveTab(initialTab);
     }
   }, [initialTab]);
+
+  useEffect(() => {
+    if (!isReturnRequestPanel || !initialRequestTarget) return;
+    setCustodianRequestTab(initialRequestTarget.tab === 'transfers' ? 'transfers' : 'returns');
+    setTransferRequestTarget(initialRequestTarget.requestId || null);
+  }, [initialRequestTarget, isReturnRequestPanel]);
 
   const normalized = useMemo(
     () =>
@@ -1255,8 +1269,8 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
       }} />}
       <PageTitleCard className="maint-track-head">
         <div>
-          <h1><i className={isReturnRequestPanel ? 'fas fa-clipboard-check' : 'fas fa-tools'}></i> {isReturnRequestPanel ? 'Return Requests' : 'Maintenance Tracking'}</h1>
-          <p>{isReturnRequestPanel ? 'Send requests for inspection, review findings, and confirm physical receipt' : (canLogTechnicianMaintenance ? 'Review assigned work, update request status, and plan maintenance visits' : (canManage ? 'Manage requests, scheduling, and repair resolution workflow' : 'Submit maintenance requests for your assigned assets'))}</p>
+          <h1><i className={isReturnRequestPanel ? 'fas fa-clipboard-list' : 'fas fa-tools'}></i> {isReturnRequestPanel ? 'Requests' : 'Maintenance Tracking'}</h1>
+          <p>{isReturnRequestPanel ? 'Review end-user return and transfer requests, inspections, and asset handovers' : (canLogTechnicianMaintenance ? 'Review assigned work, update request status, and plan maintenance visits' : (canManage ? 'Manage requests, scheduling, and repair resolution workflow' : 'Submit maintenance requests for your assigned assets'))}</p>
         </div>
       </PageTitleCard>
 
@@ -1266,12 +1280,23 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
         </div>
       )}
 
-      {isReturnRequestPanel && activeTab === 'requests' && <ReturnRequestsPanel
+      {isReturnRequestPanel && activeTab === 'requests' && <>
+        <nav className="custodian-request-tabs" aria-label="Request types">
+          <button type="button" aria-pressed={custodianRequestTab === 'returns'} onClick={() => setCustodianRequestTab('returns')}>
+            <i className="fas fa-clipboard-check" aria-hidden="true" /> Return Requests
+          </button>
+          <button type="button" aria-pressed={custodianRequestTab === 'transfers'} onClick={() => { setTransferRequestTarget(null); setCustodianRequestTab('transfers'); }}>
+            <i className="fas fa-exchange-alt" aria-hidden="true" /> Transfer Requests
+          </button>
+        </nav>
+        {custodianRequestTab === 'returns' ? <ReturnRequestsPanel
         records={normalized.filter((log) => log._type === 'return' && Number(log.requested_by_user_id) > 0)}
-        loading={loading} saving={saving}
+        loading={loading} loaded={maintenanceLoaded} error={maintenanceLoadError} saving={saving}
         onView={showCalendarMaintenanceDetails} onAdvance={acceptReturnRequest}
         onDisposal={setReturnDisposalTarget} onInspection={setReturnInspectionTarget} onRefresh={() => fetchMaintenance({ silent: false })}
-      />}
+        /> : <TransferRequestsPanel key={initialRequestTarget?.key || 0} initialRequestId={transferRequestTarget} onCompleted={documentIds => { setTransferDocumentIds(documentIds); void fetchMaintenance({ silent: true }); onTransferCompleted?.(); }} />}
+      </>}
+      {transferDocumentIds && <IssuanceFormPreview documentIds={transferDocumentIds} onClose={() => setTransferDocumentIds(null)} />}
       {returnInspectionTarget && <ReturnInspectionPreview request={returnInspectionTarget}
         onClose={() => { setReturnInspectionTarget(null); setReturnInspectionBackTarget(null); }}
         onBack={returnInspectionBackTarget ? () => { setMaintenanceDetailTarget(returnInspectionBackTarget); setReturnInspectionTarget(null); setReturnInspectionBackTarget(null); } : undefined} />}

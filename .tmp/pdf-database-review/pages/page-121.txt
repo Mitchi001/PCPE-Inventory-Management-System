@@ -1,0 +1,29 @@
+Gantt Chart System Development January to December
+
+                              Activities              Jan  Feb  Mar  Apr  May  Jun  Jul  Aug  Sep  Oct
+
+Development                                           1234123412341234123412341234123412341234
+System Interface Design
+Database Development
+User Authentication and Role-Based Access
+User and Profile Management
+Asset Recording and Classification
+Asset Assignment and Accountability
+QR Code Generation and Asset Tagging
+Physical Inventory and QR Scanning
+Committee Verification and Discrepancy Recording
+Asset Transfer and Return Management
+Post-Acquisition Inspection Management
+Disposal and Unserviceable Property Management
+Rule-Based Asset Lifecycle Monitoring
+Google Gemini Integration for Lifecycle Explanations
+Notification Integration
+Audit Trail Development
+Report and Accountability Document Generation
+Mobile Application Development
+Offline Scanning and Data Synchronization
+Web and Mobile System Integration
+Maintenance and Repair Management
+(Supplementary)
+
+                                                                                                        107

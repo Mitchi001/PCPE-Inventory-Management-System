@@ -18,7 +18,6 @@
 | fk_final_34290ffef64e3ff3077d | asset.(unit_of_measure_id) | unit_of_measure.(unit_of_measure_id) | 0..1 | 0..many | CASCADE | RESTRICT |
 | fk_final_3eb8366409e3eb107044 | asset.(fund_source) | fund_source.(fund_code) | 0..1 | 0..many | CASCADE | RESTRICT |
 | fk_final_875cafd7987d2b2a905a | asset.(registration_requested_by_user_id) | user.(user_id) | 0..1 | 0..many | CASCADE | RESTRICT |
-| fk_final_964c209a193b4eda800b | asset.(registration_inspection_assignment_id) | inspection_assignment.(inspection_assignment_id) | 0..1 | 0..many | CASCADE | RESTRICT |
 | fk_asset_batch_article | asset_batch.(article_id) | article.(article_id) | 0..1 | 0..many | RESTRICT | RESTRICT |
 | fk_asset_batch_classification_direct | asset_batch.(classification_id) | classification.(classification_id) | 0..1 | 0..many | CASCADE | SET NULL |
 | fk_asset_batch_delivery | asset_batch.(delivery_id) | delivery.(delivery_id) | 1 | 0..many | CASCADE | RESTRICT |
@@ -27,6 +26,9 @@
 | fk_asset_component_asset | asset_component.(asset_id) | asset.(asset_id) | 1 | 0..many | RESTRICT | CASCADE |
 | fk_final_60350e50043090f263da | asset_disposal_plan.(asset_id) | asset.(asset_id) | 1 | 0..many | CASCADE | RESTRICT |
 | fk_final_a5f2a77d2a917d409d91 | asset_disposal_plan.(recorded_by) | user.(user_id) | 1 | 0..many | CASCADE | RESTRICT |
+| fk_final_3dfde4e8f684e97c1b17 | asset_lifecycle_assessment.(condition_rate_id) | condition_rate.(condition_rate_id) | 0..1 | 0..many | CASCADE | RESTRICT |
+| fk_final_4e62a88072d71e54a7d5 | asset_lifecycle_assessment.(status_id) | status.(status_id) | 0..1 | 0..many | CASCADE | RESTRICT |
+| fk_rrl_asset | asset_lifecycle_assessment.(asset_id) | asset.(asset_id) | 1 | 0..1 | RESTRICT | CASCADE |
 | fk_final_a16a46d011ffde68d312 | asset_lifecycle_review.(inspection_assignment_id) | inspection_assignment.(inspection_assignment_id) | 0..1 | 0..many | CASCADE | RESTRICT |
 | fk_final_cf94ed1ac34fa92d84a3 | asset_lifecycle_review.(asset_id) | asset.(asset_id) | 1 | 0..many | CASCADE | RESTRICT |
 | fk_final_d587db41df406e4bbc7f | asset_lifecycle_review.(disposal_case_id) | disposal_case.(disposal_case_id) | 0..1 | 0..many | CASCADE | RESTRICT |
@@ -79,6 +81,7 @@
 | fk_final_6bdd4d3c84466d6789fe | inspection_record.(asset_id) | asset.(asset_id) | 1 | 0..many | CASCADE | RESTRICT |
 | fk_final_c8d7247960f91a5df8d8 | inspection_record.(inspection_assignment_id) | inspection_assignment.(inspection_assignment_id) | 0..1 | 0..many | CASCADE | RESTRICT |
 | fk_final_fd798de344948f3a2fc0 | inspection_record.(observed_condition_rate_id) | condition_rate.(condition_rate_id) | 0..1 | 0..many | CASCADE | RESTRICT |
+| fk_inspection_record_observed_location | inspection_record.(observed_location_id) | location.(location_id) | 0..1 | 0..many | CASCADE | SET NULL |
 | fk_final_260f425ed10146160484 | inventory_count.(asset_id) | asset.(asset_id) | 0..1 | 0..many | CASCADE | RESTRICT |
 | fk_final_2c960a4bf542f4519947 | inventory_count.(inventory_count_session_id) | inventory_count_session.(inventory_count_session_id) | 1 | 0..many | CASCADE | RESTRICT |
 | fk_final_a35eb2f94038eb6f3f3b | inventory_count.(discrepancy_verified_by_user_id) | user.(user_id) | 0..1 | 0..many | CASCADE | RESTRICT |
@@ -94,6 +97,7 @@
 | fk_final_d671954ef9b9a600788e | inventory_count_session.(status_id) | status.(status_id) | 0..1 | 0..many | CASCADE | RESTRICT |
 | fk_final_d89d3071305ecdbb8dec | inventory_count_session.(parent_inventory_session_id) | inventory_count_session.(inventory_count_session_id) | 0..1 | 0..many | CASCADE | RESTRICT |
 | fk_final_e15ab7b5abcfc239361f | inventory_count_session.(created_by_user_id) | user.(user_id) | 1 | 0..many | CASCADE | RESTRICT |
+| fk_session_scope_department | inventory_count_session.(department_id) | department.(department_id) | 0..1 | 0..many | CASCADE | RESTRICT |
 | fk_final_2b953881d3240a90b59a | inventory_helper_invitation.(inventory_count_session_id) | inventory_count_session.(inventory_count_session_id) | 1 | 0..many | CASCADE | RESTRICT |
 | fk_final_4a99c8b6b4b4106d7188 | inventory_helper_invitation.(created_by_user_id) | user.(user_id) | 1 | 0..many | CASCADE | RESTRICT |
 | fk_final_961ed854f5234263afad | inventory_helper_invitation.(office_id) | office.(office_id) | 1 | 0..many | CASCADE | RESTRICT |
@@ -112,9 +116,9 @@
 | inventory_rescan_open_inventory_count_id_foreign | inventory_rescan.(open_inventory_count_id) | inventory_count.(inventory_count_id) | 0..1 | 0..1 | RESTRICT | RESTRICT |
 | inventory_rescan_reviewed_by_user_id_foreign | inventory_rescan.(reviewed_by_user_id) | user.(user_id) | 0..1 | 0..many | RESTRICT | RESTRICT |
 | inventory_rescan_submitted_by_user_id_foreign | inventory_rescan.(submitted_by_user_id) | user.(user_id) | 1 | 0..many | RESTRICT | RESTRICT |
-| fk_final_2a3cae88f90c3a6c4ae6 | inventory_session_clerk.(inventory_count_session_id) | inventory_count_session.(inventory_count_session_id) | 1 | 0..many | CASCADE | RESTRICT |
-| fk_final_53714beb66c93c8ba092 | inventory_session_clerk.(user_id) | user.(user_id) | 1 | 0..many | CASCADE | RESTRICT |
 | fk_final_9eaa784b630aad9c4060 | inventory_session_helper.(inventory_count_session_id) | inventory_count_session.(inventory_count_session_id) | 1 | 0..many | CASCADE | RESTRICT |
+| fk_session_office_office | inventory_session_office.(office_id) | office.(office_id) | 1 | 0..many | CASCADE | RESTRICT |
+| fk_session_office_session | inventory_session_office.(inventory_count_session_id) | inventory_count_session.(inventory_count_session_id) | 1 | 0..many | CASCADE | RESTRICT |
 | fk_final_4b051714fc170545303d | inventory_user_session_join.(user_id) | user.(user_id) | 1 | 0..1 | CASCADE | CASCADE |
 | fk_final_ab7fbd2138e5912921bf | inventory_user_session_join.(inventory_count_session_id) | inventory_count_session.(inventory_count_session_id) | 1 | 0..many | CASCADE | CASCADE |
 | fk_final_778ef62158af44b1cc0e | inventory_year_count.(inventory_count_session_id) | inventory_count_session.(inventory_count_session_id) | 0..1 | 0..1 | CASCADE | RESTRICT |
@@ -134,18 +138,14 @@
 | fk_notif_user | notification.(user_id) | user.(user_id) | 1 | 0..many | RESTRICT | RESTRICT |
 | fk_office_department | office.(department_id) | department.(department_id) | 0..1 | 0..many | RESTRICT | RESTRICT |
 | fk_office_head | office.(head_of_office) | user.(user_id) | 0..1 | 0..many | RESTRICT | SET NULL |
-| fk_final_3dfde4e8f684e97c1b17 | replacement_rule_latest.(condition_rate_id) | condition_rate.(condition_rate_id) | 0..1 | 0..many | CASCADE | RESTRICT |
-| fk_final_4e62a88072d71e54a7d5 | replacement_rule_latest.(status_id) | status.(status_id) | 0..1 | 0..many | CASCADE | RESTRICT |
-| fk_rrl_asset | replacement_rule_latest.(asset_id) | asset.(asset_id) | 1 | 0..1 | RESTRICT | CASCADE |
 | fk_final_dbe0d93f63d8c52ab5f8 | report_inspection_assignment.(inspection_assignment_id) | inspection_assignment.(inspection_assignment_id) | 1 | 0..1 | CASCADE | RESTRICT |
-| fk_final_ea0c65df0bd1f71570f3 | report_inspection_assignment.(report_id) | shared_unserviceable_reports.(id) | 1 | 0..many | CASCADE | RESTRICT |
+| fk_final_ea0c65df0bd1f71570f3 | report_inspection_assignment.(report_id) | unserviceable_reports.(id) | 1 | 0..many | CASCADE | RESTRICT |
 | fk_final_7ee501301a30c03ffee4 | return_receipts.(maintenance_log_id) | asset_maintenance_log.(maintenance_log_id) | 1 | 0..1 | CASCADE | RESTRICT |
 | fk_final_8dc78abde09ee8de1f10 | return_receipts.(asset_return_id) | asset_return.(asset_return_id) | 1 | 0..1 | CASCADE | RESTRICT |
 | fk_final_5f6d3f175375d1478836 | scanner_api_token.(user_id) | user.(user_id) | 1 | 0..many | CASCADE | CASCADE |
-| fk_final_e381b1070affc50428e4 | shared_unserviceable_reports.(created_by) | user.(user_id) | 1 | 0..many | CASCADE | RESTRICT |
-| fk_final_b508870e10fe373a4637 | shared_unserviceable_report_versions.(report_id) | shared_unserviceable_reports.(id) | 1 | 0..many | CASCADE | RESTRICT |
-| fk_final_eb90eecf1ee0ccc8fbe2 | shared_unserviceable_report_versions.(actor_id) | user.(user_id) | 1 | 0..many | CASCADE | RESTRICT |
-| fk_final_dfcedde82004649490bb | unserviceable_reports.(created_by) | user.(user_id) | 1 | 0..many | CASCADE | RESTRICT |
+| fk_final_e381b1070affc50428e4 | unserviceable_reports.(created_by) | user.(user_id) | 1 | 0..many | CASCADE | RESTRICT |
+| fk_final_b508870e10fe373a4637 | unserviceable_report_versions.(report_id) | unserviceable_reports.(id) | 1 | 0..many | CASCADE | RESTRICT |
+| fk_final_eb90eecf1ee0ccc8fbe2 | unserviceable_report_versions.(actor_id) | user.(user_id) | 1 | 0..many | CASCADE | RESTRICT |
 | fk_user_department | user.(department_id) | department.(department_id) | 0..1 | 0..many | RESTRICT | RESTRICT |
 | fk_user_status | user.(status_id) | status.(status_id) | 0..1 | 0..many | RESTRICT | RESTRICT |
 | user_ibfk_1 | user.(user_type_id) | user_type.(user_type_id) | 0..1 | 0..many | RESTRICT | RESTRICT |

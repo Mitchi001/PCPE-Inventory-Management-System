@@ -15,7 +15,7 @@ export default function InspectorWorkQueues({ userInfo, isActive, onNavigate }) 
   const refreshReports = useCallback(async () => {
     setLoading(true);
     try {
-      const { data } = await axios.get(`${LARAVEL_API_BASE_URL}/shared-unserviceable-reports`, { withCredentials: true });
+      const { data } = await axios.get(`${LARAVEL_API_BASE_URL}/unserviceable-reports`, { withCredentials: true });
       setReports(Array.isArray(data.reports) ? data.reports : []);
       setError('');
     } catch {

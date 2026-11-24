@@ -1,0 +1,292 @@
+[
+  {
+    "name": "user_type",
+    "pdf_page": 132,
+    "printed_page": 118
+  },
+  {
+    "name": "user",
+    "pdf_page": 132,
+    "printed_page": 118
+  },
+  {
+    "name": "user_type_feature_permission",
+    "pdf_page": 133,
+    "printed_page": 119
+  },
+  {
+    "name": "user_feature_permission",
+    "pdf_page": 133,
+    "printed_page": 119
+  },
+  {
+    "name": "status",
+    "pdf_page": 133,
+    "printed_page": 119
+  },
+  {
+    "name": "department",
+    "pdf_page": 133,
+    "printed_page": 119
+  },
+  {
+    "name": "office",
+    "pdf_page": 134,
+    "printed_page": 120
+  },
+  {
+    "name": "classification",
+    "pdf_page": 134,
+    "printed_page": 120
+  },
+  {
+    "name": "article",
+    "pdf_page": 134,
+    "printed_page": 120
+  },
+  {
+    "name": "unit_of_measure",
+    "pdf_page": 135,
+    "printed_page": 121
+  },
+  {
+    "name": "condition_rate",
+    "pdf_page": 135,
+    "printed_page": 121
+  },
+  {
+    "name": "location",
+    "pdf_page": 135,
+    "printed_page": 121
+  },
+  {
+    "name": "fund_source",
+    "pdf_page": 135,
+    "printed_page": 121
+  },
+  {
+    "name": "supplier",
+    "pdf_page": 136,
+    "printed_page": 122
+  },
+  {
+    "name": "notification",
+    "pdf_page": 136,
+    "printed_page": 122
+  },
+  {
+    "name": "audit_trail",
+    "pdf_page": 136,
+    "printed_page": 122
+  },
+  {
+    "name": "system_settings",
+    "pdf_page": 137,
+    "printed_page": 123
+  },
+  {
+    "name": "scanner_api_token",
+    "pdf_page": 137,
+    "printed_page": 123
+  },
+  {
+    "name": "delivery",
+    "pdf_page": 137,
+    "printed_page": 123
+  },
+  {
+    "name": "asset_batch",
+    "pdf_page": 138,
+    "printed_page": 124
+  },
+  {
+    "name": "asset",
+    "pdf_page": 139,
+    "printed_page": 125
+  },
+  {
+    "name": "asset_component",
+    "pdf_page": 140,
+    "printed_page": 126
+  },
+  {
+    "name": "accountability_document",
+    "pdf_page": 141,
+    "printed_page": 127
+  },
+  {
+    "name": "transaction_type",
+    "pdf_page": 141,
+    "printed_page": 127
+  },
+  {
+    "name": "issuance",
+    "pdf_page": 141,
+    "printed_page": 127
+  },
+  {
+    "name": "issuance_form_snapshots",
+    "pdf_page": 142,
+    "printed_page": 128
+  },
+  {
+    "name": "inventory_count_session",
+    "pdf_page": 143,
+    "printed_page": 129
+  },
+  {
+    "name": "inventory_year_count",
+    "pdf_page": 144,
+    "printed_page": 130
+  },
+  {
+    "name": "inventory_session_clerk",
+    "pdf_page": 144,
+    "printed_page": 130
+  },
+  {
+    "name": "inventory_user_session_join",
+    "pdf_page": 145,
+    "printed_page": 131
+  },
+  {
+    "name": "inventory_helper_invitation",
+    "pdf_page": 145,
+    "printed_page": 131
+  },
+  {
+    "name": "inventory_helper_session_scope",
+    "pdf_page": 146,
+    "printed_page": 132
+  },
+  {
+    "name": "inventory_session_helper",
+    "pdf_page": 146,
+    "printed_page": 132
+  },
+  {
+    "name": "inventory_helper_scope_member",
+    "pdf_page": 146,
+    "printed_page": 132
+  },
+  {
+    "name": "inventory_count",
+    "pdf_page": 147,
+    "printed_page": 133
+  },
+  {
+    "name": "inventory_rescan",
+    "pdf_page": 148,
+    "printed_page": 134
+  },
+  {
+    "name": "inventory_physical_verification",
+    "pdf_page": 149,
+    "printed_page": 135
+  },
+  {
+    "name": "asset_transfer_request",
+    "pdf_page": 150,
+    "printed_page": 136
+  },
+  {
+    "name": "asset_transfer_logs",
+    "pdf_page": 151,
+    "printed_page": 137
+  },
+  {
+    "name": "asset_return",
+    "pdf_page": 151,
+    "printed_page": 137
+  },
+  {
+    "name": "return_receipts",
+    "pdf_page": 152,
+    "printed_page": 138
+  },
+  {
+    "name": "return_receipt_sequences",
+    "pdf_page": 153,
+    "printed_page": 139
+  },
+  {
+    "name": "asset_maintenance_log",
+    "pdf_page": 153,
+    "printed_page": 139
+  },
+  {
+    "name": "inspection_assignment",
+    "pdf_page": 154,
+    "printed_page": 140
+  },
+  {
+    "name": "inspection_record",
+    "pdf_page": 155,
+    "printed_page": 141
+  },
+  {
+    "name": "report_inspection_assignment",
+    "pdf_page": 156,
+    "printed_page": 142
+  },
+  {
+    "name": "disposal_type",
+    "pdf_page": 156,
+    "printed_page": 142
+  },
+  {
+    "name": "disposal_case",
+    "pdf_page": 156,
+    "printed_page": 142
+  },
+  {
+    "name": "disposal",
+    "pdf_page": 157,
+    "printed_page": 143
+  },
+  {
+    "name": "asset_disposal_plan",
+    "pdf_page": 158,
+    "printed_page": 144
+  },
+  {
+    "name": "unserviceable_reports",
+    "pdf_page": 159,
+    "printed_page": 145
+  },
+  {
+    "name": "shared_unserviceable_reports",
+    "pdf_page": 159,
+    "printed_page": 145
+  },
+  {
+    "name": "shared_unserviceable_report_versions",
+    "pdf_page": 160,
+    "printed_page": 146
+  },
+  {
+    "name": "lifecycle_rule_version",
+    "pdf_page": 160,
+    "printed_page": 146
+  },
+  {
+    "name": "replacement_rule_latest",
+    "pdf_page": 161,
+    "printed_page": 147
+  },
+  {
+    "name": "asset_lifecycle_review",
+    "pdf_page": 163,
+    "printed_page": 149
+  },
+  {
+    "name": "lifecycle_notification",
+    "pdf_page": 164,
+    "printed_page": 150
+  },
+  {
+    "name": "inventory_report_snapshots",
+    "pdf_page": 164,
+    "printed_page": 150
+  }
+]

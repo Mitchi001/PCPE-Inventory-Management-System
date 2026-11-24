@@ -2,6 +2,11 @@ erDiagram
     asset {
         int asset_id PK "NOT NULL"
     }
+    asset_lifecycle_assessment {
+        int asset_id PK,FK "NOT NULL"
+        int condition_rate_id FK "NULL allowed"
+        int status_id FK "NULL allowed"
+    }
     asset_lifecycle_review {
         bigint review_id PK "NOT NULL"
         int asset_id FK "NOT NULL"
@@ -32,17 +37,15 @@ erDiagram
         int notification_id PK "NOT NULL"
         int user_id FK "NOT NULL"
     }
-    replacement_rule_latest {
-        int asset_id PK,FK "NOT NULL"
-        int condition_rate_id FK "NULL allowed"
-        int status_id FK "NULL allowed"
-    }
     status {
         int status_id PK "NOT NULL"
     }
     user {
         int user_id PK "NOT NULL"
     }
+    condition_rate |o..o{ asset_lifecycle_assessment : "fk_final_3dfde4e8f684e97c1b17"
+    status |o..o{ asset_lifecycle_assessment : "fk_final_4e62a88072d71e54a7d5"
+    asset ||--o| asset_lifecycle_assessment : "fk_rrl_asset"
     inspection_assignment |o..o{ asset_lifecycle_review : "fk_final_a16a46d011ffde68d312"
     asset ||..o{ asset_lifecycle_review : "fk_final_cf94ed1ac34fa92d84a3"
     disposal_case |o..o{ asset_lifecycle_review : "fk_final_d587db41df406e4bbc7f"
@@ -51,6 +54,3 @@ erDiagram
     asset ||..o{ lifecycle_notification : "fk_final_cfed99666c8c8a6ed08f"
     user |o..o{ lifecycle_rule_version : "fk_final_61feaf19ae51741cf084"
     user ||..o{ notification : "fk_notif_user"
-    condition_rate |o..o{ replacement_rule_latest : "fk_final_3dfde4e8f684e97c1b17"
-    status |o..o{ replacement_rule_latest : "fk_final_4e62a88072d71e54a7d5"
-    asset ||--o| replacement_rule_latest : "fk_rrl_asset"

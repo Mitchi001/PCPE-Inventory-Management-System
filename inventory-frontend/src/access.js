@@ -11,7 +11,7 @@ export const STAFF_NAV_ITEMS = {
     { page: 'propertytags', label: 'Property Tags', icon: 'fas fa-tags' },
     { page: 'issuance', label: 'Issuance', icon: 'fas fa-exchange-alt' },
     { page: 'alerts', label: 'Asset Life Cycle', icon: 'fas fa-exclamation-triangle' },
-    { page: 'maintenanceRequests', label: 'Return Requests', icon: 'fas fa-clipboard-list' },
+    { page: 'maintenanceRequests', label: 'Requests', icon: 'fas fa-clipboard-list' },
     { page: 'disposalVerification', label: 'Unserviceable Property', icon: 'fas fa-recycle' },
     { page: 'reports', label: 'Reports', icon: 'fas fa-file-alt' },
   ],

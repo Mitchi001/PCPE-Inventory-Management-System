@@ -9,6 +9,26 @@ test('return and maintenance referrals retain their purpose even with delivery m
   assert.equal(inspectionType({ inventory_count_id: 12, inspection_scope: 'Asset' }), 'Inventory report');
 });
 
+test('linked committee report inspections have an inventory report type without a scan', () => {
+  const assignment = { shared_report_id: 7, inventory_count_id: null, inspection_scope: 'Asset', status: 'Assigned' };
+  assert.equal(inspectionType(assignment), 'Inventory report');
+  assert.equal(inspectionType({ ...assignment, reason_for_inspection: 'Inspect returned asset noted in committee report' }), 'Inventory report');
+  assert.match(inspectionHandoff(assignment), /fill the linked unserviceable report/);
+  assert.match(inspectionHandoff({ ...assignment, status: 'Completed' }), /custodian reviews/);
+});
+
+test('explicit return and maintenance scopes retain their purpose with report metadata', () => {
+  assert.equal(inspectionType({ shared_report_id: 7, inspection_scope: 'Return' }), 'Return');
+  assert.equal(inspectionType({ shared_report_id: 7, inspection_scope: 'Maintenance' }), 'Maintenance');
+});
+
+test('generic assignments do not infer a report link from instructions or missing IDs', () => {
+  assert.equal(inspectionType({ reason_for_inspection: 'Committee report inspection PPE-26', inventory_count_id: null }), 'Asset');
+  for (const shared_report_id of [null, undefined, '', 0, -1, 'unknown']) {
+    assert.equal(inspectionType({ shared_report_id, inventory_count_id: null }), 'Asset');
+  }
+});
+
 test('return progress uses linked status and receipt evidence, never custodian notes', () => {
   const assignment = { status: 'Completed' };
   assert.equal(returnProgress(null, assignment).label, 'Return progress unavailable');

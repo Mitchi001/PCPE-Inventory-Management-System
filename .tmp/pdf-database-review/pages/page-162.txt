@@ -1,0 +1,104 @@
+                                                                             148
+
+Field Fieldname     Reference    Data Type  Width  Description
+                       Table      TINYINT
+                                                   Indicates whether the asset
+                          -       TINYINT
+17  missing_in_p                  TINYINT   1      was identified as missing
+    hysical_count                                  during the latest relevant
+                                  TINYINT
+                                                   physical count.
+                                  TINYINT
+    location_mis                    TEXT           Indicates whether a location
+     match_flag                     TEXT
+18                  -                 INT   1      mismatch contributes to the
+                                      INT
+                                                   lifecycle assessment.
+                                 VARCHAR
+    condition_mis                                  Indicates whether a condition
+     match_flag                  VARCHAR
+19                  -                       1      mismatch contributes to the
+                                      INT
+                                 DATETIME          lifecycle assessment.
+
+                                      INT          Indicates whether an
+                                      INT
+20  status_incons   -                 INT   1      inconsistent asset status
+      istent_flag                     INT          contributes to the lifecycle
+
+                                      INT          assessment.
+
+    maintenance                                    Indicates whether overdue
+
+21 _overdue_fla     -                       1      maintenance contributes to
+
+    g                                              the lifecycle assessment.
+
+22  triggered_rule  -                              Stores the lifecycle rules
+        s_json
+                                                   triggered for the asset.
+
+23  alert_tags_js   -                              Stores alert tags generated
+          on
+                                                   by the lifecycle assessment.
+
+24  condition_rat condition_rat             11     References the related
+                                                    condition rate record.
+    e_id (FK)       e
+
+25  status_id       status                  11     References the related status
+       (FK)                                                       record.
+
+                                                   Stores the risk level produced
+
+26  risk_level      -                       40     by the rule-based lifecycle
+
+                                                   assessment.
+
+                                                   Stores the rule-based
+
+27  recommendat     -                       255    lifecycle recommendation for
+           ion                                        authorized personnel to
+
+                                                   review.
+
+    predicted_rep                                  Stores the estimated
+
+28 lacement_ye      -                       11 replacement year produced
+
+    ar                                             by the lifecycle rules.
+
+29 updated_at       -                              Date and time when the
+
+                                                   record was last updated.
+
+    lifecycle_rule                                 References the lifecycle rule
+       _version
+30                  -                       11     version used for the latest
+
+                                                   assessment.
+
+    warning_thre                                   Stores the useful-life
+
+31 shold_percen     -                       11 percentage threshold used to
+
+    t                                              trigger a warning.
+
+    frequent_rep                                   Stores the repair-count
+    air_threshold
+32                  -                       11     threshold used to identify
+
+                                                   frequent repairs.
+
+    repair_windo                                   Stores the number of months
+     w_months
+33                  -                       11 included in the repair-history
+
+                                                   assessment window.
+
+                                                   Stores the repair count
+
+34  repair_count_   -                       11      calculated within the
+        window                                     configured assessment
+
+                                                   window.

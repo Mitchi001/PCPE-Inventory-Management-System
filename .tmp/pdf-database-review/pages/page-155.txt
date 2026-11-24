@@ -1,0 +1,82 @@
+                                                                                     141
+
+Field    Fieldname        Reference    Data Type  Width               Description
+ 13         status           Table     VARCHAR      30
+                                                         Stores the current processing
+                                -                               status of the record.
+
+14       clarification_r  -            TEXT               Stores the reason additional
+             eason                                       clarification was requested for
+
+         clarification_r                                            the inspection.
+
+15 equested_by            user         INT        11        References the user who
+                                                              requested clarification.
+         _user_id (FK)
+                                                             Stores the date and time
+16       clarification_r  -            DATETIME            associated with clarification
+         equested_at
+                                                                      requested.
+17       started_at       -            DATETIME              Date and time when the
+                                                         Inspector started the assigned
+18 completed_at           -            DATETIME
+                                                                      inspection.
+19 created_at             -            DATETIME              Date and time when the
+20 updated_at                                                assigned inspection was
+                          -            DATETIME
+                                                                      completed.
+                                                         Date and time when the record
+
+                                                                     was created.
+                                                         Date and time when the record
+
+                                                                 was last updated.
+
+Table name: inspection_record
+
+Description: Stores inspection findings and verification results for inspected
+
+assets.
+
+Field    Fieldname        Reference    Data Type  Width  Description
+                             Table
+
+1        inspection_id    -            INT        11     Unique identifier for each
+              (PK)                                       inspection record record.
+
+2 asset_id (FK) asset                  INT        11     References the related asset
+                                                                       record.
+
+3        inspector_us     user         INT        11     References the related user
+          er_id (FK)                                                   record.
+
+4        inspection_as    inspection_  INT        11         References the related
+          signment_id     assignment                     inspection assignment record.
+
+               (FK)
+
+5        inspection_da    -            DATE              Stores the date of inspection.
+                 te
+
+6        observed_loc     -            VARCHAR 255       Stores the physical location
+              ation                                      observed by the Inspector.
+
+7        observed_co      condition_r  INT        11     References the related condition
+         ndition_rate_i        ate                                     rate record.
+
+             d (FK)
+
+8        identity_verifi  -            TINYINT    1      Indicates whether the asset
+                ed                                       identity was verified during
+
+                                                                    inspection.
+
+9        location_verifi  -            TINYINT    1      Indicates whether the asset
+                ed                                       location was verified during
+
+                                                                    inspection.
+
+10       condition_veri   -            TINYINT    1      Indicates whether the asset
+               fied                                      condition was verified during
+
+                                                                    inspection.

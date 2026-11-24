@@ -1,11 +1,11 @@
 import ReturnDetailsDialog from './ReturnDetailsDialog.jsx';
-import { returnStages } from './returnRequestRows.js';
+import { returnRowPresentation } from './returnRequestRows.js';
 import { disposalStatusLabel, formatReturnDate, inspectionStatusLabel } from './returnDetailPresentation.js';
 import useReturnInspection from './useReturnInspection.js';
 
 export default function ReturnRequestDetails({ request, asset, location, stage, saving, error, actionLabel, onClose, onHistory, onInspection, onAdvance, onDecline, onReceipt }) {
   const { data, error: inspectionError, loading, retry } = useReturnInspection(request.return_inspection_assignment_id);
-  const group = returnStages.find(item => item.statuses.includes(stage));
+  const presentation = returnRowPresentation(request, stage);
   const inspectionStatus = inspectionStatusLabel(request, data?.assignment);
   const records = data?.current_inspections || [];
   const latest = [...records].sort((a, b) => String(b.inspection_date || '').localeCompare(String(a.inspection_date || '')) || Number(b.inspection_id) - Number(a.inspection_id))[0];
@@ -23,7 +23,7 @@ export default function ReturnRequestDetails({ request, asset, location, stage, 
     </>}>
     <div className="return-details-asset">
       <div><h3>{request.asset_name || asset.asset_name || 'Unnamed asset'}</h3><p>{request.property_number || asset.property_number || `Asset #${request.asset_id}`}</p></div>
-      <div className="return-details-status"><span>Return status</span><strong className={`return-detail-badge ${group?.key || ''}`}>{group?.label || stage}</strong></div>
+      <div className="return-details-status"><span>Return status</span><strong className={`return-detail-badge ${presentation.tone}`}>{presentation.label}</strong></div>
     </div>
     <div className="return-details-columns">
       <section className="return-details-section">

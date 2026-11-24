@@ -1,0 +1,20 @@
+[
+  {
+    "name": "overview",
+    "parsed": true,
+    "rendered": true,
+    "bytes": 354911
+  },
+  {
+    "name": "d-inventory",
+    "parsed": true,
+    "rendered": true,
+    "bytes": 345066
+  },
+  {
+    "name": "complete",
+    "parsed": true,
+    "rendered": true,
+    "bytes": 1170342
+  }
+]

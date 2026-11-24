@@ -1,0 +1,28 @@
+                                                                                                        103
+
+Raralio, D. G. (2024). Development of property monitoring system for Apayao
+         State College – Luna Campus. AIDE Interdisciplinary Research Journal,
+         8(1), 149–161. doi:10.56648/aide-irj.v8i1.117
+
+Tanaman, M. T., Baylosis, J. L. A., Abiles, B. J. A., Catungal, M. L. P., &
+         Encarnacion, P. C. (2023). Web-based inventory management system.
+         International Journal of Science and Applied Information Technology, 12(5),
+         44–48. doi:10.30534/ijsait/2023/021252023
+
+Teoh, E. S., & Harun, H. (2023). Design and development of an inventory
+         management mobile application. International Journal of Research in
+         Engineering and Science, 11(9), 38–47.
+
+Tungcul, M. B., & Kummer, M. G. C. (2021). Supplies and equipment inventory,
+         monitoring and tracking management system using data mining
+         techniques. International Journal of Recent Technology and Engineering,
+         10(2), 81–85. doi:10.35940/ijrte.B6174.0710221
+
+Wijesena, G. H. D., & Amarasinghe, A. R. (2024). Design and evaluation of QR
+         code-based fixed assets identification method for laboratory asset
+         management in an educational organization. Research Inventy:
+         International Journal of Engineering and Science, 14(5), 91–96.
+
+Zhang, Y., Lin, Y., & Esfahbodi, A. (2025). Digital transformations of supply chain
+         management via RFID technology: A systematic literature review. Journal
+         of Digital Economy, 4, 251–267. doi:10.1016/j.jdec.2025.06.001

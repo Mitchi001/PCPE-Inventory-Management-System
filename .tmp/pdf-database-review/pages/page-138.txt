@@ -1,0 +1,85 @@
+                                                                              124
+
+Table name: asset_batch
+Description: Stores grouped asset registration records that share common
+completed acquisition or delivery reference information.
+
+Field  Fieldname           Reference Table Data Type Width  Description
+
+1 asset_batch_id (PK)      -                INT       11    Unique identifier for
+                                                             each asset batch.
+
+2      delivery_id (FK)    delivery         INT       11    References the related
+                                                                 delivery record.
+
+3      batch_code          -                VARCHAR   100   Unique code assigned
+                                                              to the asset batch.
+
+4      description         -                TEXT            General description of
+                                                              the batch contents.
+
+       classification_id                                    References the
+              (FK)
+5                          classification   INT       11    classification of the
+
+                                                            batch assets.
+
+                                                            References the article
+
+6      article_id (FK)     article          INT       10 or type of asset in the
+
+                                                            batch.
+
+                                                            References the fund
+
+7      fund_source (FK)    fund_source VARCHAR 10           source used for the
+
+                                                            asset batch.
+
+                                                            Indicates whether
+
+8 has_serial_number        -                TINYINT   1     assets in the batch are
+                                                            expected to have serial
+
+                                                            numbers.
+
+                                                            Stores the number of
+
+9 quantity_received        -                INT       11 assets represented by
+
+                                                            the batch.
+
+                                                            Monetary value per
+
+10     asset_value         -                DECIMAL 15,2 asset or total batch
+
+                                                            value.
+
+                                                            Stores the text value of
+
+11 unit_of_measure         -                VARCHAR 50      the unit of
+
+                                                            measurement.
+
+12     unit_of_measure_id  unit_of_measure  INT       10    References the
+                 (FK)                                       standard unit of
+
+                                                                measure.
+
+                                                            Date and time when
+
+13     created_at          -                DATETIME        the batch record was
+
+                                                            created.
+
+                                                            Date and time when
+
+14     updated_at          -                DATETIME        the record was last
+
+                                                            updated.
+
+                                                            Stores the file path or
+
+15     asset_image         -                VARCHAR 255 location of the asset
+
+                                                            image.

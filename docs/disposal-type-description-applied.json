@@ -1,0 +1,41 @@
+{
+    "database": "pcpe_phase1b2_clean_production_20261007",
+    "added_columns": [
+        "disposal_type.description"
+    ],
+    "existing_disposal_types_preserved": 6,
+    "existing_descriptions": "NULL",
+    "business_table_fingerprints_preserved": 58,
+    "business_columns": 541,
+    "migration": "2026_10_15_000002_add_description_to_disposal_type",
+    "migration_registry": [
+        {
+            "id": 1,
+            "migration": "2026_10_01_000000_pcpe_phase1a_v1",
+            "batch": 1
+        },
+        {
+            "id": 2,
+            "migration": "2026_10_09_000001_remove_unused_lifecycle_downtime_columns",
+            "batch": 2
+        },
+        {
+            "id": 3,
+            "migration": "2026_10_14_000001_normalize_asset_units_of_measure",
+            "batch": 3
+        },
+        {
+            "id": 4,
+            "migration": "2026_10_15_000001_add_timestamps_to_asset_transfer_logs",
+            "batch": 4
+        },
+        {
+            "id": 5,
+            "migration": "2026_10_15_000002_add_description_to_disposal_type",
+            "batch": 5
+        }
+    ],
+    "backup_path": "C:\\xampp\\htdocs\\PCPE-Inventory-Management-System/.tmp/disposal-type-description-20261015-092643",
+    "backup_sha256": "dd80b972aa6ea62f736ca5cb7aef430ffd090d1368d0f9817bd13431d66b65f5",
+    "verified_at": "2026-10-15T09:26:44+08:00"
+}

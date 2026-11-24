@@ -26,7 +26,7 @@ export default function AdminRowActions({ user, expanded, canConfigure, onStatus
     <button ref={trigger} type="button" className="admin-more-actions" aria-expanded={open} aria-controls={id} aria-label={`More actions for ${user.username}`} onClick={toggle}>More actions <span aria-hidden="true">▾</span></button>
     <div ref={popover} id={id} popover="auto" className="admin-action-popover" aria-label={`Actions for ${user.username}`} onToggle={event => setOpen(event.newState === 'open')}>
       <button type="button" onClick={() => choose(onStatus)}>{Number(user.status_id) === 16 ? 'Deactivate' : 'Reactivate'}</button>
-      <button type="button" onClick={() => choose(onReset)}>Reset password</button>
+      <button type="button" onClick={() => choose(onReset)}>Reset and show temporary password</button>
       <button type="button" disabled={!canConfigure} onClick={() => choose(onPermissions)}>{expanded ? 'Hide permissions' : 'Permissions'}</button>
     </div>
   </>;

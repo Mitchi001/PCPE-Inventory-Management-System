@@ -1,0 +1,78 @@
+{
+    "status": "passed",
+    "database": "pcpe_phase1b2_clean_production_20261007",
+    "migration": "2026_10_15_000003_normalize_inventory_session_scope",
+    "migration_sha256": "c3662080d9df5c2f217eb484c9ac68aadb7706be03d597bf2eb186167cef199f",
+    "backup_path": "C:\\xampp\\htdocs\\PCPE-Inventory-Management-System/.tmp/inventory-session-cleanup-20261015-121849",
+    "backup_sha256": "563a41e7e23cf86fd5458f062402d10f0fd063747f7448546d4622b0212d960d",
+    "retained_business_tables_verified": 58,
+    "smoke": {
+        "session_scopes": [
+            {
+                "session_id": 2,
+                "scope_type": "office",
+                "offices": 1,
+                "eligible_assets": 15
+            },
+            {
+                "session_id": 4,
+                "scope_type": "office",
+                "offices": 2,
+                "eligible_assets": 11
+            },
+            {
+                "session_id": 5,
+                "scope_type": "office",
+                "offices": 3,
+                "eligible_assets": 25
+            },
+            {
+                "session_id": 6,
+                "scope_type": "department",
+                "offices": 1,
+                "eligible_assets": 6
+            },
+            {
+                "session_id": 7,
+                "scope_type": "all",
+                "offices": 15,
+                "eligible_assets": 80
+            }
+        ],
+        "session_list_current_and_scanner_reads": "passed",
+        "runtime_schema_contract": "passed"
+    },
+    "verified_at": "2026-10-15T12:18:50+08:00",
+    "migration_registry": [
+        {
+            "id": 1,
+            "migration": "2026_10_01_000000_pcpe_phase1a_v1",
+            "batch": 1
+        },
+        {
+            "id": 2,
+            "migration": "2026_10_09_000001_remove_unused_lifecycle_downtime_columns",
+            "batch": 2
+        },
+        {
+            "id": 3,
+            "migration": "2026_10_14_000001_normalize_asset_units_of_measure",
+            "batch": 3
+        },
+        {
+            "id": 4,
+            "migration": "2026_10_15_000001_add_timestamps_to_asset_transfer_logs",
+            "batch": 4
+        },
+        {
+            "id": 5,
+            "migration": "2026_10_15_000002_add_description_to_disposal_type",
+            "batch": 5
+        },
+        {
+            "id": 6,
+            "migration": "2026_10_15_000003_normalize_inventory_session_scope",
+            "batch": 6
+        }
+    ]
+}

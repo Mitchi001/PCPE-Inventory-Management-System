@@ -224,22 +224,6 @@
     "on_delete": "RESTRICT"
   },
   {
-    "child": "asset",
-    "constraint": "fk_final_964c209a193b4eda800b",
-    "child_columns": [
-      "registration_inspection_assignment_id"
-    ],
-    "parent": "inspection_assignment",
-    "parent_columns": [
-      "inspection_assignment_id"
-    ],
-    "parents_per_child": "0..1",
-    "children_per_parent": "0..many",
-    "identifying": false,
-    "on_update": "CASCADE",
-    "on_delete": "RESTRICT"
-  },
-  {
     "child": "asset_batch",
     "constraint": "fk_asset_batch_article",
     "child_columns": [
@@ -366,6 +350,54 @@
     "identifying": false,
     "on_update": "CASCADE",
     "on_delete": "RESTRICT"
+  },
+  {
+    "child": "asset_lifecycle_assessment",
+    "constraint": "fk_final_3dfde4e8f684e97c1b17",
+    "child_columns": [
+      "condition_rate_id"
+    ],
+    "parent": "condition_rate",
+    "parent_columns": [
+      "condition_rate_id"
+    ],
+    "parents_per_child": "0..1",
+    "children_per_parent": "0..many",
+    "identifying": false,
+    "on_update": "CASCADE",
+    "on_delete": "RESTRICT"
+  },
+  {
+    "child": "asset_lifecycle_assessment",
+    "constraint": "fk_final_4e62a88072d71e54a7d5",
+    "child_columns": [
+      "status_id"
+    ],
+    "parent": "status",
+    "parent_columns": [
+      "status_id"
+    ],
+    "parents_per_child": "0..1",
+    "children_per_parent": "0..many",
+    "identifying": false,
+    "on_update": "CASCADE",
+    "on_delete": "RESTRICT"
+  },
+  {
+    "child": "asset_lifecycle_assessment",
+    "constraint": "fk_rrl_asset",
+    "child_columns": [
+      "asset_id"
+    ],
+    "parent": "asset",
+    "parent_columns": [
+      "asset_id"
+    ],
+    "parents_per_child": "1",
+    "children_per_parent": "0..1",
+    "identifying": true,
+    "on_update": "RESTRICT",
+    "on_delete": "CASCADE"
   },
   {
     "child": "asset_lifecycle_review",
@@ -1200,6 +1232,22 @@
     "on_delete": "RESTRICT"
   },
   {
+    "child": "inspection_record",
+    "constraint": "fk_inspection_record_observed_location",
+    "child_columns": [
+      "observed_location_id"
+    ],
+    "parent": "location",
+    "parent_columns": [
+      "location_id"
+    ],
+    "parents_per_child": "0..1",
+    "children_per_parent": "0..many",
+    "identifying": false,
+    "on_update": "CASCADE",
+    "on_delete": "SET NULL"
+  },
+  {
     "child": "inventory_count",
     "constraint": "fk_final_260f425ed10146160484",
     "child_columns": [
@@ -1434,6 +1482,22 @@
       "user_id"
     ],
     "parents_per_child": "1",
+    "children_per_parent": "0..many",
+    "identifying": false,
+    "on_update": "CASCADE",
+    "on_delete": "RESTRICT"
+  },
+  {
+    "child": "inventory_count_session",
+    "constraint": "fk_session_scope_department",
+    "child_columns": [
+      "department_id"
+    ],
+    "parent": "department",
+    "parent_columns": [
+      "department_id"
+    ],
+    "parents_per_child": "0..1",
     "children_per_parent": "0..many",
     "identifying": false,
     "on_update": "CASCADE",
@@ -1728,38 +1792,6 @@
     "on_delete": "RESTRICT"
   },
   {
-    "child": "inventory_session_clerk",
-    "constraint": "fk_final_2a3cae88f90c3a6c4ae6",
-    "child_columns": [
-      "inventory_count_session_id"
-    ],
-    "parent": "inventory_count_session",
-    "parent_columns": [
-      "inventory_count_session_id"
-    ],
-    "parents_per_child": "1",
-    "children_per_parent": "0..many",
-    "identifying": true,
-    "on_update": "CASCADE",
-    "on_delete": "RESTRICT"
-  },
-  {
-    "child": "inventory_session_clerk",
-    "constraint": "fk_final_53714beb66c93c8ba092",
-    "child_columns": [
-      "user_id"
-    ],
-    "parent": "user",
-    "parent_columns": [
-      "user_id"
-    ],
-    "parents_per_child": "1",
-    "children_per_parent": "0..many",
-    "identifying": true,
-    "on_update": "CASCADE",
-    "on_delete": "RESTRICT"
-  },
-  {
     "child": "inventory_session_helper",
     "constraint": "fk_final_9eaa784b630aad9c4060",
     "child_columns": [
@@ -1772,6 +1804,38 @@
     "parents_per_child": "1",
     "children_per_parent": "0..many",
     "identifying": false,
+    "on_update": "CASCADE",
+    "on_delete": "RESTRICT"
+  },
+  {
+    "child": "inventory_session_office",
+    "constraint": "fk_session_office_office",
+    "child_columns": [
+      "office_id"
+    ],
+    "parent": "office",
+    "parent_columns": [
+      "office_id"
+    ],
+    "parents_per_child": "1",
+    "children_per_parent": "0..many",
+    "identifying": true,
+    "on_update": "CASCADE",
+    "on_delete": "RESTRICT"
+  },
+  {
+    "child": "inventory_session_office",
+    "constraint": "fk_session_office_session",
+    "child_columns": [
+      "inventory_count_session_id"
+    ],
+    "parent": "inventory_count_session",
+    "parent_columns": [
+      "inventory_count_session_id"
+    ],
+    "parents_per_child": "1",
+    "children_per_parent": "0..many",
+    "identifying": true,
     "on_update": "CASCADE",
     "on_delete": "RESTRICT"
   },
@@ -2080,54 +2144,6 @@
     "on_delete": "SET NULL"
   },
   {
-    "child": "replacement_rule_latest",
-    "constraint": "fk_final_3dfde4e8f684e97c1b17",
-    "child_columns": [
-      "condition_rate_id"
-    ],
-    "parent": "condition_rate",
-    "parent_columns": [
-      "condition_rate_id"
-    ],
-    "parents_per_child": "0..1",
-    "children_per_parent": "0..many",
-    "identifying": false,
-    "on_update": "CASCADE",
-    "on_delete": "RESTRICT"
-  },
-  {
-    "child": "replacement_rule_latest",
-    "constraint": "fk_final_4e62a88072d71e54a7d5",
-    "child_columns": [
-      "status_id"
-    ],
-    "parent": "status",
-    "parent_columns": [
-      "status_id"
-    ],
-    "parents_per_child": "0..1",
-    "children_per_parent": "0..many",
-    "identifying": false,
-    "on_update": "CASCADE",
-    "on_delete": "RESTRICT"
-  },
-  {
-    "child": "replacement_rule_latest",
-    "constraint": "fk_rrl_asset",
-    "child_columns": [
-      "asset_id"
-    ],
-    "parent": "asset",
-    "parent_columns": [
-      "asset_id"
-    ],
-    "parents_per_child": "1",
-    "children_per_parent": "0..1",
-    "identifying": true,
-    "on_update": "RESTRICT",
-    "on_delete": "CASCADE"
-  },
-  {
     "child": "report_inspection_assignment",
     "constraint": "fk_final_dbe0d93f63d8c52ab5f8",
     "child_columns": [
@@ -2149,7 +2165,7 @@
     "child_columns": [
       "report_id"
     ],
-    "parent": "shared_unserviceable_reports",
+    "parent": "unserviceable_reports",
     "parent_columns": [
       "id"
     ],
@@ -2208,7 +2224,7 @@
     "on_delete": "CASCADE"
   },
   {
-    "child": "shared_unserviceable_reports",
+    "child": "unserviceable_reports",
     "constraint": "fk_final_e381b1070affc50428e4",
     "child_columns": [
       "created_by"
@@ -2224,12 +2240,12 @@
     "on_delete": "RESTRICT"
   },
   {
-    "child": "shared_unserviceable_report_versions",
+    "child": "unserviceable_report_versions",
     "constraint": "fk_final_b508870e10fe373a4637",
     "child_columns": [
       "report_id"
     ],
-    "parent": "shared_unserviceable_reports",
+    "parent": "unserviceable_reports",
     "parent_columns": [
       "id"
     ],
@@ -2240,26 +2256,10 @@
     "on_delete": "RESTRICT"
   },
   {
-    "child": "shared_unserviceable_report_versions",
+    "child": "unserviceable_report_versions",
     "constraint": "fk_final_eb90eecf1ee0ccc8fbe2",
     "child_columns": [
       "actor_id"
-    ],
-    "parent": "user",
-    "parent_columns": [
-      "user_id"
-    ],
-    "parents_per_child": "1",
-    "children_per_parent": "0..many",
-    "identifying": false,
-    "on_update": "CASCADE",
-    "on_delete": "RESTRICT"
-  },
-  {
-    "child": "unserviceable_reports",
-    "constraint": "fk_final_dfcedde82004649490bb",
-    "child_columns": [
-      "created_by"
     ],
     "parent": "user",
     "parent_columns": [

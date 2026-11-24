@@ -15,9 +15,10 @@ import {
   usePanelToast
 } from './inventoryPanels/InventoryPanelShared';
 import { useInventorySessionsData } from './inventoryPanels/inventoryRoleData';
+import { completionChecklist, disposalCompletionReadiness, disposalNextStep, isCommitteeDisposalRecord, matchesDisposalReportScope, normalizeDisposalAssetIds } from './disposalWorkflow';
 
 const ACTION_LABELS = {
-  candidate: 'Record Approved Method',
+  candidate: 'Save Disposal Approval',
   not_candidate: 'Reject Disposal - Repair Assessment'
 };
 
@@ -44,8 +45,10 @@ const emptyFinalizationForm = () => ({
   remarks: ''
 });
 
-const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = null, detailOnly = false, onClose, onNavigate, summaryNavigationKey = 0 }) => {
-  const [workspaceTab, setWorkspaceTab] = useState(initialRecordKey ? 'assets' : 'reports');
+const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = null, detailOnly = false, onClose, onNavigate, summaryNavigationKey = 0, navigationTarget = null }) => {
+  const [workspaceTab, setWorkspaceTab] = useState(navigationTarget?.tab || (initialRecordKey ? 'assets' : 'reports'));
+  const [reportTarget, setReportTarget] = useState(navigationTarget);
+  const [batchContext, setBatchContext] = useState(navigationTarget?.tab === 'assets' && (Array.isArray(navigationTarget.assetIds) || Array.isArray(navigationTarget.recordKeys)) ? navigationTarget : null);
   const [lastSummaryKey, setLastSummaryKey] = useState(0);
   if (summaryNavigationKey !== lastSummaryKey) {
     setLastSummaryKey(summaryNavigationKey);
@@ -68,16 +71,34 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
   const [loadError, setLoadError] = useState('');
   const [selectedKey, setSelectedKey] = useState(initialRecordKey);
   const detailRef = useRef(null);
+  const finalizationRef = useRef(null);
   const triggerRef = useRef(null);
   const requestSequence = useRef(0);
+  const linksRequestSequence = useRef(0);
   const [savingId, setSavingId] = useState('');
   const [pendingAction, setPendingAction] = useState(null);
   const [pendingFinalization, setPendingFinalization] = useState(null);
   const [actionRemarks, setActionRemarks] = useState('');
   const [finalizationForm, setFinalizationForm] = useState(emptyFinalizationForm);
+  const [completionConfirmed, setCompletionConfirmed] = useState(false);
   const { currentSession, joinedSessionId } = useInventorySessionsData(userInfo, { enabled: isActive, refreshMs: isInspector ? 20000 : 0 });
   const { toast, showToast } = usePanelToast();
   const activeSessionId = joinedSessionId || Number(currentSession?.inventory_count_session_id || 0);
+
+  useEffect(() => {
+    if (!navigationTarget || detailOnly) return undefined;
+    const timer = window.setTimeout(() => {
+      setWorkspaceTab(['assets', 'reports', 'summary'].includes(navigationTarget.tab) ? navigationTarget.tab : 'reports');
+      setReportTarget(navigationTarget);
+      setBatchContext(navigationTarget.tab === 'assets' && (Array.isArray(navigationTarget.assetIds) || Array.isArray(navigationTarget.recordKeys)) ? navigationTarget : null);
+      setSelectedKey(null);
+      linksRequestSequence.current += 1;
+      setPendingAction(null);
+      setPendingFinalization(null);
+      setSearch(''); setStatusFilter(''); setSourceFilter(''); setDateFrom(''); setDateTo('');
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [navigationTarget, detailOnly]);
 
   const getRecordKey = (item) => (
     item.record_key ||
@@ -177,7 +198,12 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
   };
 
   const submitFinalization = async () => {
-    if (!pendingFinalization || savingId) return;
+    if (!pendingFinalization || savingId || !completionConfirmed) return;
+    const currentRecord = records.find((item) => getRecordKey(item) === pendingFinalization.recordKey);
+    if (!disposalCompletionReadiness(currentRecord).can_complete) {
+      showToast('Resolve the completion requirements and refresh this record before recording disposal.', 'error');
+      return;
+    }
 
     const payload = {
       date_disposed: finalizationForm.dateDisposed,
@@ -215,12 +241,14 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
   };
 
   const openActionModal = async (item, status) => {
+    const sequence = ++linksRequestSequence.current;
     setPlan({ method: item.disposal_plan?.method || 'Sale', details: item.disposal_plan?.details || '', reportKey: '' });
     setLinkedReports([]); setLinksError('');
     setPendingAction({
       recordId: Number(item.disposal_case_id || item.inventory_count_id),
       recordKey: getRecordKey(item),
       sourceType: item.source_type || 'inventory_count',
+      committeeSource: isCommitteeDisposalRecord(item),
       status,
       assetName: item.asset_name || item.qr_code_string || 'Unregistered QR'
     });
@@ -229,13 +257,19 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
       setLinksLoading(true);
       try {
         const { data } = await axios.get(`${LARAVEL_API_BASE_URL}/unserviceable-reports`, { withCredentials: true, params: { mode: 'disposal-links', asset_id: item.asset_id, source_type: item.source_type || 'inventory_count', source_id: item.disposal_case_id || item.inventory_count_id } });
-        setLinkedReports(data.reports || []);
-      } catch (error) { setLinksError(error.response?.data?.message || 'Unable to load linked reports.'); }
-      finally { setLinksLoading(false); }
+        if (sequence !== linksRequestSequence.current) return;
+        const reports = data.reports || [];
+        setLinkedReports(reports);
+        const matchingReport = reports.find((report) => report.report_number === item.disposal_plan?.report_reference || report.report_number === batchContext?.reportNumber);
+        if (matchingReport || reports.length === 1) setPlan((current) => ({ ...current, reportKey: (matchingReport || reports[0]).key }));
+      } catch (error) { if (sequence === linksRequestSequence.current) setLinksError(error.response?.data?.message || 'Unable to load linked reports.'); }
+      finally { if (sequence === linksRequestSequence.current) setLinksLoading(false); }
     }
   };
 
   const openFinalizationModal = (item) => {
+    if (!disposalCompletionReadiness(item).can_complete) return;
+    setCompletionConfirmed(false);
     setPendingFinalization({
       recordId: Number(item.disposal_case_id || item.inventory_count_id),
       recordKey: getRecordKey(item),
@@ -256,19 +290,23 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
   };
 
   const statusOptions = [
-    { key: 'pending', label: 'Pending Review', statuses: ['pending', 'inspector_reviewed', ''] },
+    { key: 'pending', label: 'Awaiting Inspector', statuses: ['pending', ''] },
+    { key: 'decision', label: 'Awaiting Custodian Decision', statuses: ['inspector_reviewed'] },
     { key: 'approved', label: 'For Disposal', statuses: ['candidate'] },
     { key: 'rejected', label: 'Rejected', statuses: ['not_candidate'] },
   ];
   const selectedStatus = statusOptions.find((entry) => entry.key === statusFilter);
   const selected = records.find((item) => getRecordKey(item) === selectedKey);
-  const filtered = records.filter((item) => {
+  const scopedRecords = records.filter((item) => matchesDisposalReportScope(item, batchContext));
+  const scopedAssetIds = batchContext ? normalizeDisposalAssetIds(Array.isArray(batchContext.assetIds) ? batchContext.assetIds : scopedRecords.map((item) => item.asset_id)) : null;
+  const filtered = scopedRecords.filter((item) => {
     const status = item.disposal_verification_status || '';
     // Keep completed records available to archive detail views, but out of the action list.
     if (status === 'disposed') return false;
     const updated = String(item.updated_at || item.scanned_at || '').slice(0, 10);
     const text = [item.asset_name, item.property_number, item.qr_code_string, item.reference_number, item.disposal_reason].filter(Boolean).join(' ').toLowerCase();
-    return (!selectedStatus || selectedStatus.statuses.includes(status)) && (!sourceFilter || (item.source_type || 'inventory_count') === sourceFilter)
+    const sourceMatches = !sourceFilter || (sourceFilter === 'committee_finding' ? isCommitteeDisposalRecord(item) : sourceFilter === 'disposal_case' ? item.source_type === 'disposal_case' && !isCommitteeDisposalRecord(item) : (item.source_type || 'inventory_count') === sourceFilter);
+    return (!selectedStatus || selectedStatus.statuses.includes(status)) && sourceMatches
       && (!dateFrom || updated >= dateFrom) && (!dateTo || updated <= dateTo) && text.includes(search.trim().toLowerCase());
   });
   const openDetails = (item, event) => {
@@ -276,6 +314,41 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
     setSelectedKey(getRecordKey(item));
   };
   const closeDetails = () => { setSelectedKey(null); triggerRef.current?.focus(); onClose?.(); };
+  const goToReport = (reportId = batchContext?.reportId, reportNumber = batchContext?.reportNumber) => {
+    if (savingId) return;
+    linksRequestSequence.current += 1;
+    setPendingAction(null); setSelectedKey(null); setWorkspaceTab('reports');
+    const target = { tab: 'reports', reportId, reportNumber };
+    if (onNavigate) onNavigate('disposalVerification', target);
+    else setReportTarget((current) => ({ ...target, key: (current?.key || 0) + 1 }));
+  };
+
+  const resolveBlocker = (blocker, item) => {
+    if (['missing_plan', 'stage_not_approved', 'report_plan_changed'].includes(blocker.code) && canDecide && ['candidate', 'inspector_reviewed'].includes(item?.disposal_verification_status)) {
+      void openActionModal(item, 'candidate');
+    } else if (['report_not_finalized', 'missing_plan', 'report_plan_changed'].includes(blocker.code)) goToReport();
+    else if (blocker.code === 'readiness_unavailable') void fetchRecords();
+    else if (blocker.code === 'open_transfer') { setSelectedKey(null); onNavigate?.('issuance', { tab: 'issued' }); }
+    else if (blocker.code === 'active_inspection') { setSelectedKey(null); isInspector ? onNavigate?.('inspectorAssigned', { status: 'active' }) : goToReport(); }
+    else if (blocker.code === 'active_issuance') { setSelectedKey(null); onNavigate?.('maintenanceRequests'); }
+    else { setSelectedKey(null); onNavigate?.('assets'); }
+  };
+
+  const blockerActionLabel = (code) => ({
+    missing_plan: canDecide ? 'Record approval' : 'Go to report', stage_not_approved: 'Review approval', report_plan_changed: 'Review linked approval', report_not_finalized: 'Go to report',
+    readiness_unavailable: 'Refresh records', open_transfer: 'Review transfer', active_inspection: isInspector ? 'My Inspections' : 'Go to report',
+    active_issuance: 'Review return request',
+  }[code] || 'View asset');
+
+  const readinessPanel = (item) => {
+    const readiness = disposalCompletionReadiness(item);
+    return <section className="disposal-readiness" aria-label="Disposal completion requirements">
+      <h4>Before recording completed disposal</h4>
+      <p>{readiness.can_complete ? 'System requirements are complete. Confirm the actual disposal and its supporting reference in the next step.' : 'Complete the items below first. The asset stays For Disposal until actual completion is recorded.'}</p>
+      <ul className="disposal-checklist">{completionChecklist(item).map((check) => <li key={check.label} className={check.complete ? 'complete' : 'blocked'}><span aria-hidden="true">{check.complete ? '✓' : '!'}</span><span>{check.label}<span className="disposal-check-status">{check.complete ? 'Complete' : 'Action needed'}</span></span></li>)}</ul>
+      {readiness.blockers.length > 0 && <ul className="disposal-blockers">{readiness.blockers.map((blocker) => <li key={blocker.code}><span>{blocker.message}</span>{(onNavigate || ['missing_plan', 'stage_not_approved', 'readiness_unavailable', 'report_not_finalized', 'report_plan_changed'].includes(blocker.code)) && <button type="button" className="disposal-text-link" onClick={() => resolveBlocker(blocker, item)}>{blockerActionLabel(blocker.code)}</button>}</li>)}</ul>}
+    </section>;
+  };
   useEffect(() => {
     if (!detailOnly) return;
     const trigger = document.activeElement;
@@ -289,6 +362,22 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
   useEffect(() => {
     if (selectedKey && !pendingAction && !pendingFinalization) detailRef.current?.focus();
   }, [selectedKey, pendingAction, pendingFinalization, records]);
+  useEffect(() => {
+    if (!pendingFinalization) return undefined;
+    const trigger = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    finalizationRef.current?.focus();
+    return () => { document.body.style.overflow = previousOverflow; if (trigger?.isConnected) trigger.focus(); };
+  }, [pendingFinalization]);
+  const finalizationKeyboard = (event) => {
+    if (event.key === 'Escape') { event.preventDefault(); closeFinalizationModal(); }
+    if (event.key !== 'Tab') return;
+    const controls = [...event.currentTarget.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]')];
+    const first = controls[0]; const last = controls[controls.length - 1];
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === event.currentTarget)) { event.preventDefault(); last?.focus(); }
+    else if (!event.shiftKey && (document.activeElement === last || document.activeElement === event.currentTarget)) { event.preventDefault(); first?.focus(); }
+  };
   const detailKeyboard = (event) => {
     if (event.key === 'Escape') closeDetails();
     if (event.key !== 'Tab') return;
@@ -298,7 +387,7 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
     if (event.shiftKey && (document.activeElement === first || document.activeElement === event.currentTarget)) { event.preventDefault(); last?.focus(); }
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
   };
-  const sourceLabel = (item) => item.source_label || (item.source_type === 'disposal_case' ? 'Return Inspection' : 'Physical Count');
+  const sourceLabel = (item) => item.source_label || (isCommitteeDisposalRecord(item) ? 'Inventory Committee Finding' : item.source_type === 'disposal_case' ? 'Return Inspection' : 'Physical Count');
   const badge = (item) => <span className={`disposal-badge disposal-badge-${item.disposal_verification_status || 'pending'}`}>{STATUS_LABELS[item.disposal_verification_status] || STATUS_LABELS.pending}</span>;
 
   const content = (
@@ -317,32 +406,33 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
         <button type="button" className={workspaceTab === 'assets' ? 'active' : ''} aria-current={workspaceTab === 'assets' ? 'page' : undefined} onClick={() => setWorkspaceTab('assets')}><i className="fas fa-boxes" aria-hidden="true" />{isInspector ? 'Asset Records' : 'Asset Actions'}</button>
         {canDecide && <button type="button" className={workspaceTab === 'summary' ? 'active' : ''} aria-current={workspaceTab === 'summary' ? 'page' : undefined} onClick={() => setWorkspaceTab('summary')}><i className="fas fa-list" aria-hidden="true" />Disposal Summary</button>}
       </nav>}
-      {showWorkspace && <div hidden={workspaceTab !== 'reports'}><SharedUnserviceableReports role={isInspector ? 'Inspector' : 'Property Custodian'} unified={isInspector} isActive={isActive && workspaceTab === 'reports'} onNavigate={onNavigate} /></div>}
+      {showWorkspace && <div hidden={workspaceTab !== 'reports'}><SharedUnserviceableReports role={isInspector ? 'Inspector' : 'Property Custodian'} unified={isInspector} isActive={isActive && workspaceTab === 'reports'} onNavigate={onNavigate} initialTarget={reportTarget} /></div>}
       {canDecide && workspaceTab === 'summary' && <DisposalSummary onNavigate={onNavigate} />}
       <div hidden={showWorkspace && workspaceTab !== 'assets'}>
+      {batchContext && <div className="disposal-batch-context" role="status"><div><strong>Assets from {batchContext.reportNumber || 'the selected report'}</strong><p>Showing disposal actions for this report’s {scopedAssetIds.length} {scopedAssetIds.length === 1 ? 'asset' : 'assets'}. Finalizing the report prepares its evidence; each asset still needs a disposal decision and actual completion.</p></div><div className="disposal-context-actions"><button type="button" className="btn btn-gray" onClick={() => goToReport()}>Go to report</button><button type="button" className="disposal-text-link" onClick={() => setBatchContext(null)}>Show all assets</button></div></div>}
       <p className="disposal-note">{isInspector ? <>Complete assigned assessments in <button type="button" className="inspector-text-link" onClick={() => onNavigate?.('inspectorAssigned', { status: 'active' })}>My Inspections</button>. Findings fill the linked reports automatically. The custodian records disposal decisions and actual completion. View Appendix 74 and Annex A.10 in the Reports tab.</> : 'Printable Appendix 74 and Annex A.10 forms are in Reports. Record the approved method here, then record actual completion to move the asset to Assets / Archive. Transfer here means disposal to an external entity; internal transfers stay active.'}</p>
       <div className="disposal-toolbar">
         <label className="disposal-search">Search assets<input type="search" placeholder="Name, property number, or reference" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-        <label>Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="">All statuses</option>{statusOptions.map((entry) => <option key={entry.key} value={entry.key}>{entry.label} ({records.filter((item) => entry.statuses.includes(item.disposal_verification_status || '')).length})</option>)}</select></label>
-        <label>Source<select value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)}><option value="">All sources</option><option value="disposal_case">Disposal cases / returns</option><option value="inventory_count">Physical count</option></select></label>
+        <label>Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="">All statuses</option>{statusOptions.map((entry) => <option key={entry.key} value={entry.key}>{entry.label} ({scopedRecords.filter((item) => entry.statuses.includes(item.disposal_verification_status || '')).length})</option>)}</select></label>
+        <label>Source<select value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)}><option value="">All sources</option><option value="committee_finding">Inventory committee findings</option><option value="disposal_case">Return / other disposal cases</option><option value="inventory_count">Legacy physical-count scans</option></select></label>
         <label>Updated from<input type="date" value={dateFrom} max={dateTo || undefined} onChange={(event) => setDateFrom(event.target.value)} /></label>
         <label>Updated to<input type="date" value={dateTo} min={dateFrom || undefined} onChange={(event) => setDateTo(event.target.value)} /></label>
         {(search || statusFilter || sourceFilter || dateFrom || dateTo) && <button className="btn btn-gray" onClick={() => { setSearch(''); setStatusFilter(''); setSourceFilter(''); setDateFrom(''); setDateTo(''); }}>Clear filters</button>}
       </div>
-      <p className="disposal-scope">Return cases and physical-count assets across inventory sessions. Review records by disposal stage.</p>
+      <p className="disposal-scope">Inspector-confirmed inventory committee findings, return cases, and legacy scan assessments across inventories. Review records by disposal stage; the source observation alone does not approve disposal.</p>
       {loadError && <div className="disposal-error" role="alert">{loadError} <button onClick={fetchRecords} disabled={loading}>Retry</button></div>}
       <div className="disposal-table-wrap" aria-busy={loading}>
         <PaginatedTable className="custom-table disposal-table" loading={loading} hidePaginationWhenEmpty>
-          <thead><tr><th>Asset</th><th>Source</th><th>Status</th><th>Last updated</th><th>Action</th></tr></thead>
+          <thead><tr><th>Asset</th><th>Source</th><th>Stage / Next step</th><th>Last updated</th><th>Action</th></tr></thead>
           <tbody>
             {filtered.map((item) => <tr key={getRecordKey(item)}>
               <td><strong>{item.asset_name || 'Unregistered asset'}</strong><span className="disposal-asset-id">{item.property_number || item.qr_code_string || 'No property number recorded'}</span></td>
-              <td>{sourceLabel(item)}</td><td>{badge(item)}</td><td>{formatDateTime(item.updated_at || item.scanned_at)}</td>
+              <td>{sourceLabel(item)}</td><td>{badge(item)}<span className="disposal-next-step">{disposalNextStep(item).action}</span><span className="disposal-owner">Responsible: {disposalNextStep(item).owner}</span></td><td>{formatDateTime(item.updated_at || item.scanned_at)}</td>
               <td><button className="disposal-action" onClick={(event) => openDetails(item, event)}>
-                {canDecide && item.disposal_verification_status === 'inspector_reviewed' ? 'Review Asset' : canDecide && item.disposal_verification_status === 'candidate' ? 'Review & Finalize' : 'View Record'} <i className="fas fa-arrow-right" aria-hidden="true" />
+                {canDecide && item.disposal_verification_status === 'inspector_reviewed' ? 'Review decision' : canDecide && item.disposal_verification_status === 'candidate' ? (disposalCompletionReadiness(item).can_complete ? 'Record completion' : 'View requirements') : 'View Record'} <i className="fas fa-arrow-right" aria-hidden="true" />
               </button></td>
             </tr>)}
-            {!filtered.length && <tr><td colSpan="5"><div className="disposal-empty"><i className="fas fa-clipboard-check" aria-hidden="true" /><strong>{loading ? 'Loading disposal records…' : loadError ? 'Records unavailable' : 'No disposal records match these filters'}</strong><span>{!loading && !loadError && (search || statusFilter || sourceFilter || dateFrom || dateTo ? 'Try adjusting your filters.' : 'Disposal records will appear here when available.')}</span></div></td></tr>}
+            {!filtered.length && <tr><td colSpan="5"><div className="disposal-empty"><i className="fas fa-clipboard-check" aria-hidden="true" /><strong>{loading ? 'Loading disposal records…' : loadError ? 'Records unavailable' : batchContext ? 'No assets in this report need disposal actions here' : 'No disposal records match these filters'}</strong><span>{!loading && !loadError && (search || statusFilter || sourceFilter || dateFrom || dateTo ? 'Try adjusting your filters.' : batchContext ? 'Check the report for inspection outcomes, or Disposal Summary for completed disposals.' : 'Disposal records will appear here when available.')}</span></div></td></tr>}
           </tbody>
         </PaginatedTable>
       </div>
@@ -367,6 +457,7 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
               <i className={`fas ${selected.disposal_verification_status === 'disposed' ? 'fa-archive' : 'fa-clipboard-check'}`} aria-hidden="true" />
               <div><strong>{selected.disposal_verification_status === 'disposed' ? 'Archived asset · Disposal complete' : 'Asset assessment record'}</strong><p>{selected.disposal_verification_status === 'disposed' ? 'Removed from active inventory. This record preserves the inspection and disposal history.' : 'Review the inspection evidence and custody details before recording a decision.'}</p></div>
             </div>
+            <div className="disposal-next-action"><span>Next step · {disposalNextStep(selected).owner}</span><strong>{disposalNextStep(selected).action}</strong><p>{disposalNextStep(selected).detail}</p>{selected.disposal_verification_status === 'pending' && isInspector && onNavigate && <button type="button" className="disposal-text-link" onClick={() => { setSelectedKey(null); onNavigate('inspectorAssigned', { status: 'active' }); }}>Open My Inspections</button>}</div>
             <ol className="disposal-record-timeline" aria-label="Recorded milestones">
               {selected.received_at && <li><span>Received</span><strong>{formatDateTime(selected.received_at)}</strong></li>}
               <li><span>{selected.inspection_date ? 'Inspection completed' : selected.source_type === 'disposal_case' ? 'Recommendation recorded' : 'Count recorded'}</span><strong>{selected.inspection_date || formatDateTime(selected.scanned_at)}</strong></li>
@@ -387,25 +478,27 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
             <section><h4>Custodian decision</h4><dl><div><dt>Recorded by</dt><dd>{selected.disposal_verified_by_name || 'Awaiting decision'}</dd></div><div><dt>Last updated</dt><dd>{formatDateTime(selected.updated_at || selected.scanned_at)}</dd></div><div className="disposal-wide"><dt>Decision remarks</dt><dd>{selected.validation_remarks || selected.disposal_verification_remarks || 'No decision recorded'}</dd></div></dl></section>
             {selected.disposal_verification_status === 'disposed' && <section><h4>Completed disposal</h4><dl><div><dt>Disposal date</dt><dd>{selected.date_disposed || 'Not recorded'}</dd></div><div><dt>Method</dt><dd>{selected.mode_of_disposal || 'Not recorded'}</dd></div><div><dt>Reference number</dt><dd>{selected.reference_number || 'Not recorded'}</dd></div><div><dt>Finalized by</dt><dd>{selected.finalized_by_name || selected.disposal_verified_by_name || 'Not recorded'}</dd></div><div className="disposal-wide"><dt>Final remarks</dt><dd>{selected.final_remarks || selected.disposal_verification_remarks || 'Not recorded'}</dd></div></dl><p className="disposal-note">This disposal is complete. The record is read-only.</p></section>}
             {selected.disposal_plan && <section className="disposal-note"><strong>Approved method: {selected.disposal_plan.method}</strong><p>{selected.disposal_plan.details}</p><p>Report: {selected.disposal_plan.report_reference}</p><button className="btn btn-gray" onClick={() => { try { printUnserviceableReport(selected.disposal_plan.report_snapshot); } catch (error) { showToast(error.message, 'error'); } }}>View linked report</button></section>}
-            {selected.disposal_verification_status === 'not_candidate' && <p className="disposal-note">Disposal was rejected. Review the asset’s Repair Assessment request in Maintenance Tracking before taking further action.</p>}
+            {selected.disposal_verification_status === 'candidate' && readinessPanel(selected)}
+            {selected.disposal_verification_status === 'not_candidate' && <p className="disposal-note">Disposal was rejected. Review the asset’s Repair Assessment request in Maintenance Tracking before taking further action. {canDecide && onNavigate && <button type="button" className="disposal-text-link" onClick={() => { setSelectedKey(null); onNavigate('maintenanceRequests'); }}>Review repair assessment</button>}</p>}
             {selected.disposal_verification_status === 'pending' && <p className="disposal-note">An inspector must complete the assessment before disposal can be approved.</p>}
           </div>
           <footer>
             <button className="btn btn-gray" onClick={closeDetails}>Close</button>
             {selected.disposal_verification_status === 'disposed' && <button className="btn btn-gray" onClick={() => window.print()}><i className="fas fa-print" aria-hidden="true" /> Print Record</button>}
             {canDecide && ['inspector_reviewed', 'candidate'].includes(selected.disposal_verification_status) && <button className="btn btn-gray" onClick={() => openActionModal(selected, 'not_candidate')}>Reject Disposal</button>}
-            {canDecide && ['inspector_reviewed', 'candidate'].includes(selected.disposal_verification_status) && <button className="btn btn-green" onClick={() => openActionModal(selected, 'candidate')}>{selected.disposal_verification_status === 'candidate' ? 'Update Approved Method' : 'Record Disposal Approval'}</button>}
-            {canDecide && selected.disposal_verification_status === 'candidate' && selected.disposal_plan && <button className="btn btn-green" onClick={() => openFinalizationModal(selected)}>Record Completed Disposal</button>}
+            {canDecide && ['inspector_reviewed', 'candidate'].includes(selected.disposal_verification_status) && <button className={selected.disposal_verification_status === 'candidate' ? 'btn btn-gray' : 'btn btn-green'} onClick={() => openActionModal(selected, 'candidate')}>{selected.disposal_verification_status === 'candidate' ? 'Update Approved Method' : 'Record Disposal Approval'}</button>}
+            {canDecide && selected.disposal_verification_status === 'candidate' && <button className="btn btn-green" disabled={!disposalCompletionReadiness(selected).can_complete} aria-describedby="disposal-completion-help" onClick={() => openFinalizationModal(selected)}>Record Completed Disposal</button>}
           </footer>
+          {canDecide && selected.disposal_verification_status === 'candidate' && <p id="disposal-completion-help" className="disposal-footer-help">{disposalCompletionReadiness(selected).can_complete ? 'Record completion only after the physical disposal has taken place.' : 'Completion is unavailable until the requirements shown above are resolved.'}</p>}
         </section>
       </div>}
 
       <InventoryConfirmModal
         open={Boolean(pendingAction)}
-        title={pendingAction ? ACTION_LABELS[pendingAction.status] : 'Update Disposal Verification'}
+        title={pendingAction?.status === 'candidate' ? 'Record Disposal Approval' : pendingAction ? ACTION_LABELS[pendingAction.status] : 'Update Disposal Verification'}
         message={pendingAction ? (
           pendingAction.status === 'candidate'
-            ? `Approve ${pendingAction.assetName} as a disposal candidate and mark the asset as condemned?`
+            ? `Record the approved disposal method for ${pendingAction.assetName}. This keeps the asset For Disposal; it does not record physical completion.`
             : `Reject disposal for ${pendingAction.assetName} and hold it for repair assessment? It will remain unavailable for issuance.`
         ) : ''}
         confirmLabel={savingId !== '' ? 'Saving...' : (pendingAction ? ACTION_LABELS[pendingAction.status] : 'Confirm')}
@@ -419,17 +512,21 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
         onConfirm={submit}
         onClose={() => {
           if (savingId === '') {
+            linksRequestSequence.current += 1;
             setPendingAction(null);
             setActionRemarks('');
           }
         }}
       >
         {pendingAction?.status === 'candidate' && <div className="unserviceable-fields">
-          <label>Report containing this asset<select value={plan.reportKey} onChange={e => setPlan(p => ({ ...p, reportKey: e.target.value }))} disabled={linksLoading}><option value="">{linksLoading ? 'Loading reports...' : 'Select report'}</option>{linkedReports.map(r => <option key={r.key} value={r.key}>{r.report_number} (v{r.version})</option>)}</select></label>
+          <p className="disposal-approval-help">Select the finalized Appendix 74 or Annex A.10 containing this asset and its inspection source. In Reports, use Create report for return or earlier inspection records, complete the inspection review, and lock the reviewed report before recording the approved method. Preparing or finalizing a report does not record actual disposal.</p>
+          <label>Supporting report containing this asset <span className="text-red" aria-hidden="true">*</span><select required aria-required="true" value={plan.reportKey} onChange={e => setPlan(p => ({ ...p, reportKey: e.target.value }))} disabled={linksLoading}><option value="">{linksLoading ? 'Loading reports...' : 'Select eligible report'}</option>{linkedReports.map(r => <option key={r.key} value={r.key}>{r.report_number} (v{r.version}) — Finalized reviewed report</option>)}</select></label>
           {linksError && <p role="alert">{linksError}</p>}
-          {!linksLoading && !linksError && !linkedReports.length && <p>Create or finalize the report in Reports first. It must contain this asset and inspection source.</p>}
-          <label>Approved disposal method<select value={plan.method} onChange={e => setPlan(p => ({ ...p, method: e.target.value }))}>{['Sale', 'Transfer', 'Destruction', 'Others'].map(method => <option key={method}>{method}</option>)}</select></label>
-          <label>{plan.method === 'Transfer' ? 'Receiving external entity' : 'Method details / Others (specify)'}<textarea maxLength={2000} value={plan.details} onChange={e => setPlan(p => ({ ...p, details: e.target.value }))} /></label>
+          {!linksLoading && !linksError && !linkedReports.length && <div className="disposal-prerequisite"><strong>A finalized supporting report is needed before approval.</strong><p>Open or create the unserviceable report for this source. Complete the inspection review and lock the retained unserviceable report, then return here to record approval.</p><button type="button" className="btn btn-gray" onClick={() => goToReport()}>Go to report{batchContext?.reportNumber ? `: ${batchContext.reportNumber}` : 's'}</button></div>}
+          {linksError && <button type="button" className="disposal-text-link" onClick={() => selected && openActionModal(selected, 'candidate')}>Retry loading reports</button>}
+          <label>Approved disposal method <span className="text-red" aria-hidden="true">*</span><select required value={plan.method} onChange={e => setPlan(p => ({ ...p, method: e.target.value }))}>{['Sale', 'Transfer', 'Destruction', 'Others'].map(method => <option key={method}>{method}</option>)}</select></label>
+          <label>{plan.method === 'Transfer' ? 'Receiving external entity' : 'Method details / Others (specify)'} {['Transfer', 'Others'].includes(plan.method) && <span className="text-red" aria-hidden="true">*</span>}<textarea required={['Transfer', 'Others'].includes(plan.method)} aria-required={['Transfer', 'Others'].includes(plan.method)} maxLength={2000} value={plan.details} onChange={e => setPlan(p => ({ ...p, details: e.target.value }))} /></label>
+          {plan.method === 'Transfer' && <p className="disposal-approval-help">Use Transfer for disposal to an external entity. Internal transfers are handled through Issuance.</p>}
           {plan.reportKey && <button type="button" className="btn btn-gray" onClick={() => { try { printUnserviceableReport(linkedReports.find(r => r.key === plan.reportKey).snapshot); } catch (error) { showToast(error.message, 'error'); } }}>View linked report</button>}
           <p>This records disposal approval. The asset stays For Disposal until actual completion is recorded.</p>
         </div>}
@@ -437,69 +534,68 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
 
       {pendingFinalization ? (
         <div className="modal-overlay confirm-overlay" onClick={closeFinalizationModal}>
-          <div className="modal-card confirm-modal inventory-confirm-modal" onClick={(event) => event.stopPropagation()}>
+          <div ref={finalizationRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="disposal-finalization-title" aria-describedby="disposal-finalization-description" className="modal-card confirm-modal inventory-confirm-modal disposal-completion-modal" onKeyDown={finalizationKeyboard} onClick={(event) => event.stopPropagation()}>
             <div className="modal-header">
-              <h3>Record Completed Disposal</h3>
-              <button type="button" className="close-btn" onClick={closeFinalizationModal}>
+              <h3 id="disposal-finalization-title">Record Completed Disposal</h3>
+              <button type="button" className="close-btn" aria-label="Close completed disposal form" disabled={savingId !== ''} onClick={closeFinalizationModal}>
                 <i className="fas fa-times"></i>
               </button>
             </div>
             <div className="modal-body">
-              <p className="confirm-modal-message">
+              <p id="disposal-finalization-description" className="confirm-modal-message">
                 Finalize disposal for {pendingFinalization.assetName} and move it to the archive? Confirm the disposal has actually taken place.
               </p>
               <div className="inspection-form-grid">
                 <div className="form-group">
-                  <label>Date Disposed <span className="text-red">*</span></label>
+                  <label htmlFor="disposal-completed-date">Date Disposed <span className="text-red">*</span></label>
                   <input
-                    type="date" max={todayDate()}
+                    id="disposal-completed-date" type="date" max={todayDate()} required
                     className="form-control"
                     value={finalizationForm.dateDisposed}
                     onChange={(event) => setFinalizationForm((current) => ({ ...current, dateDisposed: event.target.value }))}
                   />
                 </div>
                 <div className="form-group">
-                  <label>Mode of Disposal <span className="text-red">*</span></label>
-                  <select
-                    className="form-control"
-                    disabled
-                    value={finalizationForm.modeOfDisposal}
-                    onChange={(event) => setFinalizationForm((current) => ({ ...current, modeOfDisposal: event.target.value }))}
-                  >
-                    {['Sale', 'Transfer', 'Destruction', 'Others'].map(method => <option key={method}>{method}</option>)}
-                  </select>
+                  <span className="disposal-field-label">Approved disposal method</span>
+                  <strong className="disposal-approved-method">{finalizationForm.modeOfDisposal}</strong>
+                  <p className="disposal-approval-help">From the recorded approval. Update the approved method before completion if it has changed.</p>
                 </div>
               </div>
               <div className="form-group" style={{ marginTop: '12px' }}>
-                <label>Reference Number <span className="text-red">*</span></label>
+                <label htmlFor="disposal-completion-reference">Supporting Reference Number <span className="text-red">*</span></label>
                 <input
-                  type="text"
+                  id="disposal-completion-reference" type="text" required
                   className="form-control"
                   value={finalizationForm.referenceNumber}
                   onChange={(event) => setFinalizationForm((current) => ({ ...current, referenceNumber: event.target.value }))}
                   placeholder="IIRUP, OR, or approval reference"
                 />
+                <p className="disposal-approval-help">Record the reference for the approved and completed disposal, so it can be traced from the archive.</p>
               </div>
               {finalizationForm.modeOfDisposal === 'Sale' && <div className="inspection-form-grid"><label>OR number<input className="form-control" maxLength={100} value={finalizationForm.orNumber} onChange={e => setFinalizationForm(f => ({ ...f, orNumber: e.target.value }))} /></label><label>Sale amount<input className="form-control" type="number" min="0" step="0.01" value={finalizationForm.saleAmount} onChange={e => setFinalizationForm(f => ({ ...f, saleAmount: e.target.value }))} /></label></div>}
               <div className="form-group" style={{ marginTop: '12px' }}>
-                <label>Final Remarks <span className="text-red">*</span></label>
+                <label htmlFor="disposal-completion-remarks">Completion Remarks <span className="text-red">*</span></label>
                 <textarea
+                  id="disposal-completion-remarks" required
                   className="form-control"
                   rows="3"
                   value={finalizationForm.remarks}
                   onChange={(event) => setFinalizationForm((current) => ({ ...current, remarks: event.target.value }))}
-                  placeholder="Record the final disposal basis."
+                  placeholder="Describe what was completed, where, and the supporting evidence."
                 ></textarea>
               </div>
+              <label className="disposal-physical-confirmation"><input type="checkbox" checked={completionConfirmed} onChange={(event) => setCompletionConfirmed(event.target.checked)} /><span>I confirm the physical disposal has taken place. Recording completion will move this asset to the archive.</span></label>
             </div>
             <div className="modal-footer inventory-modal-actions">
-              <button type="button" className="btn btn-gray" onClick={closeFinalizationModal}>Cancel</button>
+              <button type="button" className="btn btn-gray" disabled={savingId !== ''} onClick={closeFinalizationModal}>Cancel</button>
               <button
                 type="button"
                 className="btn btn-green"
                 onClick={submitFinalization}
                 disabled={
                   savingId !== '' ||
+                  !completionConfirmed ||
+                  !disposalCompletionReadiness(records.find((item) => getRecordKey(item) === pendingFinalization.recordKey)).can_complete ||
                   !finalizationForm.dateDisposed ||
                   !finalizationForm.modeOfDisposal.trim() ||
                   !finalizationForm.referenceNumber.trim() ||

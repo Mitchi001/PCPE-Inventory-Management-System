@@ -13,7 +13,12 @@
 .return-details-status>span { color:#667085; font-size:12px; }
 .return-detail-badge { display:inline-block; border-radius:20px; padding:4px 10px; background:#f2f4f7; color:#475467; font-size:12px; font-weight:600; line-height:1.6; }
 .return-detail-badge.completed { background:#e6f5ed; color:#216443; }
-.return-detail-badge.receipt,.return-detail-badge.pending { background:#fff2d6; color:#825500; }
+.return-detail-badge.received { background:#e6f5ed; color:#216443; }
+.return-detail-badge.disposal_review { background:#fff2d6; color:#825500; }
+.return-detail-badge.for_disposal,.return-detail-badge.inspected { background:#eaf0fc; color:#2b5086; }
+.return-detail-badge.disposed { background:#edf0f5; color:#475467; }
+.return-detail-badge.for_approval,.return-detail-badge.for_inspection,.return-detail-badge.inspection_in_progress,.return-detail-badge.awaiting_assignment,.return-detail-badge.accepted,.return-detail-badge.needs_clarification,.return-detail-badge.scheduled,.return-detail-badge.ongoing { background:#eaf0fc; color:#2b5086; }
+.return-detail-badge.receipt,.return-detail-badge.pending,.return-detail-badge.requested,.return-detail-badge.awaiting_receipt { background:#fff2d6; color:#825500; }
 .return-detail-badge.inspection,.return-detail-badge.approval { background:#f1edf9; color:#59428c; }
 .return-detail-badge.declined { background:#fdebee; color:#a73147; }
 .return-details-columns { display:grid; grid-template-columns:1fr 1fr; gap:24px; }

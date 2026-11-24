@@ -1,0 +1,61 @@
+                                                 Gantt Chart Chapter 2 & 3
+
+                    Activities                   August  September          October  November  December
+
+                                                 1st 2nd 3rd 4th 1st 2nd 3rd 4th 1st 2nd 3rd 4th 1st 2nd 3rd 4th 1st 2nd 3rd 4th
+
+Chapter 2
+
+Present System
+
+Proposed System
+
+Context Data Flow Diagrams
+
+Present and Proposed System Event Lists
+
+Event Specifications and Pseudocode
+
+Event Partition Diagrams
+
+Use Case Diagram
+
+Entity Relationship Diagram
+
+Database Schema and Data Dictionary
+
+Revised Chapter 2
+
+Testing and Evaluation
+
+Transmittal Letter for System Usability Testing
+
+Functional Testing
+
+Security Testing
+
+Web and Mobile Integration Testing
+
+System Usability Testing
+
+System Revision and Retesting
+
+Chapter 3
+
+Summary of Findings
+
+Conclusions
+
+Recommendations
+
+Action Plan
+
+Revised Chapter 3
+
+System Preview
+
+Appendices
+
+Final Manuscript Revision
+
+                                                                                                                                  108

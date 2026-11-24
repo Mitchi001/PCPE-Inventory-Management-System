@@ -1,0 +1,42 @@
+                                                               166
+
+                   RESEARCHER’S BIODATA
+
+PERSONAL DATA:
+
+Name                : Cherlyn V. Luyong
+Date of Birth       : September 4, 2004
+Place of Birth      : San Jose, Mabini, Bohol
+Age                 : 21
+Sex                 : Female
+Religion            : Catholic
+Civil Status        : Single
+Citizenship         : Filipino
+Height              : 5’3
+Weight              : 60kg
+Language Spoken     : Visayan, Filipino, English
+
+FAMILY BACKGROUND:
+
+Father’s Name       : Santiago B. Luyong Sr. (Deceased)
+Occupation          : None
+Mother’s Name       : Cherlita V. Luyong
+Occupation          : Farmer
+
+EDUCATIONAL DATA:
+
+Tertiary            : Bachelor of Science in Computer Science
+                     Bohol Island State University-Candijay
+                     Campus
+
+                    : Cogtong, Candijay, Bohol (2023-present)
+
+Secondary           : Biabas Trade High School
+                    : Biabas, Ubay, Bohol (2017-2023)
+
+Elementary          : San Jose Elementary School
+                    : San Jose, Mabini, Bohol (2010-2017)
+
+WORK EXPERIENCE:
+
+Internship          : Philippine Statistics Authority - Bohol

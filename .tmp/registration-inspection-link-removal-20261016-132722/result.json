@@ -1,0 +1,44 @@
+{
+    "status": "passed",
+    "source_database": "pcpe_phase1b2_clean_production_20261007",
+    "migration_sha256": "d368727bac2d2fd9a8db8eed5804f7509897c0b7ec7d90df4e2d3213f273cc5e",
+    "operator_sha256": "e66e768407e6839219cb015af8da56850592de17fd65e129aa44e2981533a481",
+    "source_snapshot_sha256": "6785d5bc8e95429f848d92fe8c8d09e431829ac47acb7ec220504ba1f4138ac7",
+    "source_business_sha256": "e9ca7b9493220e5d00ed1d72d791e788e7f48dfef12cdb93e36225fd43865577",
+    "backup_path": "C:\\xampp\\htdocs\\PCPE-Inventory-Management-System/.tmp/registration-inspection-link-removal-20261016-132722",
+    "backup_sha256": "1477842d0e1992d71100518d517ae9bc11ef9081fc39cfa495320663419101ef",
+    "business_tables_preserved": 58,
+    "asset_rows_preserved": 85,
+    "inspection_assignment_rows_preserved": 15,
+    "inspection_record_rows_preserved": 16,
+    "historical_registration_links_removed": 4,
+    "historical_direct_links_preserved": {
+        "assignments": 4,
+        "records": 6,
+        "assignments_sha256": "a7a60bd445a428763f435b2c76d0ac0e87f269640793a2a88848270e04d41db0",
+        "records_sha256": "a85d085d3df6cb6e4c24742cd4b9ad27ec462093c1547f74a4e41c47296c8d37"
+    },
+    "business_auto_increment_preserved": true,
+    "checks": [
+        "private_full_backup_verified",
+        "clone_exact_restore",
+        "assignment_mismatched_direct_asset_rejected",
+        "open_assignment_rejected",
+        "record_mismatched_direct_asset_rejected",
+        "exact_metadata_and_ddl_delta",
+        "all_retained_business_values_preserved",
+        "repeat_up",
+        "forward_only_down_rejected",
+        "historical_direct_links_preserved",
+        "read_only_controller_gets"
+    ],
+    "runtime_checks": {
+        "schema_contracts": "passed",
+        "asset_listing": "passed",
+        "inspection_assignments": "passed",
+        "inspection_history": "passed",
+        "historical_details_checked": 4,
+        "historical_records_visible": 6
+    },
+    "verified_at": "2026-10-16T13:27:27+08:00"
+}

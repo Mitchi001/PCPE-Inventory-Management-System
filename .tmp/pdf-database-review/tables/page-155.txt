@@ -1,0 +1,107 @@
+                                                                                        141
+
+Field    Fieldname        Reference    Data Type  Width  Description
+
+                          Table
+
+13       status           -            VARCHAR    30     Stores the current processing
+
+                                                         status of the record.
+
+         clarification_r                                 Stores the reason additional
+
+14       eason            -            TEXT              clarification was requested for
+
+                                                         the inspection.
+
+         clarification_r                                 References the user who
+
+15       equested_by      user         INT        11     requested clarification.
+
+         _user_id (FK)
+
+         clarification_r                                 Stores the date and time
+
+16       equested_at      -            DATETIME          associated with clarification
+
+                                                         requested.
+
+                                                         Date and time when the
+
+17       started_at       -            DATETIME          Inspector started the assigned
+
+                                                         inspection.
+
+                                                         Date and time when the
+
+18       completed_at     -            DATETIME          assigned inspection was
+
+                                                         completed.
+
+19       created_at       -            DATETIME          Date and time when the record
+
+                                                         was created.
+
+20       updated_at       -            DATETIME          Date and time when the record
+
+                                                         was last updated.
+
+Table name: inspection_record
+
+Description: Stores inspection findings and       verification results for inspected
+
+assets.
+
+Field    Fieldname        Reference    Data Type  Width  Description
+
+                          Table
+
+1        inspection_id    -            INT        11     Unique identifier for each
+
+         (PK)                                            inspection record record.
+
+2        asset_id (FK)    asset        INT        11     References the related asset
+
+                                                         record.
+
+3        inspector_us     user         INT        11     References the related user
+
+         er_id (FK)                                      record.
+
+         inspection_as    inspection_                    References the related
+
+4        signment_id      assignment   INT        11     inspection assignment record.
+
+         (FK)
+
+5        inspection_da    -            DATE              Stores the date of inspection.
+
+         te
+
+6        observed_loc     -            VARCHAR    255    Stores the physical location
+
+         ation                                           observed by the Inspector.
+
+         observed_co      condition_r                    References the related condition
+
+7        ndition_rate_i   ate          INT        11     rate record.
+
+         d (FK)
+
+         identity_verifi                                 Indicates whether the asset
+
+8        ed               -            TINYINT    1      identity was verified during
+
+                                                         inspection.
+
+         location_verifi                                 Indicates whether the asset
+
+9        ed               -            TINYINT    1      location was verified during
+
+                                                         inspection.
+
+         condition_veri                                  Indicates whether the asset
+
+10       fied             -            TINYINT    1      condition was verified during
+
+                                                         inspection.

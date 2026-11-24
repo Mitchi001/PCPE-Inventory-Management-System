@@ -112,3 +112,5 @@
   .inspector-shell .inspection-actions { justify-content: flex-start; }
   .inspector-shell :is(.inspector-search, .inventory-search, .inspection-search) { flex: 0 1 auto; width: 100%; }
 }
+.inspector-report-context { margin: 16px 0; padding: 16px; border: 1px solid #ddd6ed; border-radius: 10px; background: #f6f3fb; color: #493967; }
+.inspector-report-context p { margin: 8px 0 12px; line-height: 1.5; }

@@ -1,0 +1,97 @@
+                                                                              147
+
+Table name: replacement_rule_latest
+
+Description: Stores the latest computed rule-based lifecycle and replacement
+
+assessment values for each asset.
+
+Field Fieldname     Reference      Data Type Width  Description
+                       Table
+
+1   asset_id (PK,   asset            INT    11      References the related asset
+          FK)                                                     record.
+
+2   property_num    -              VARCHAR            Stores the official property or
+           ber                              100 inventory number assigned to
+
+                                                                   the asset.
+
+                                                    Stores the display name or
+
+3 asset_name        -              VARCHAR  255     description used for the asset
+                                                        in lifecycle assessment
+
+                                                    results.
+
+    useful_life_ye                                  Stores the useful life in years
+           ars
+4                   -                INT    11      used by the lifecycle
+
+                                                    assessment.
+
+5   age_years       -                INT    11      Stores the calculated age of
+                                                          the asset in years.
+
+                                                    Stores the calculated
+
+6 life_percent      -                INT    11      percentage of useful life
+
+                                                    already consumed.
+
+7   risk_score      -                INT    11      Stores the total rule-based
+                                                         lifecycle risk score.
+
+                                                    Stores the risk score
+
+8   age_score       -                INT    11 contribution based on asset
+
+                                                    age.
+
+    condition_sco                                   Stores the risk score
+           re
+9                   -                INT    11 contribution based on asset
+
+                                                    condition.
+
+    maintenance                                     Stores the risk score
+        _score
+10                  -                INT    11      contribution based on
+
+                                                    maintenance history.
+
+    downtime_sc                                     Stores the risk score
+          ore
+11                  -                INT    11      contribution based on
+
+                                                    recorded downtime.
+
+                                                    Stores the number of
+
+12  maintenance     -                INT    11      maintenance records within
+    _count_12m                                        the configured 12-month
+
+                                                    assessment window.
+
+                                                    Stores the number of
+
+13  repeated_faul   -                INT    11      repeated faults within the
+    t_count_12m                                       configured 12-month
+
+                                                    assessment window.
+
+    repair_cost_1                                   Stores the total repair cost
+           2m
+14                  -              DECIMAL  12,2    within the configured 12-
+
+                                                    month assessment window.
+
+                                                    Stores the total downtime
+
+15  downtime_ho     -              DECIMAL  10,2    hours within the configured
+       urs_12m                                         12-month assessment
+
+                                                    window.
+
+16  last_physical   -                DATE           Stores the date of the asset’s
+    _count_date                                      most recent physical count.

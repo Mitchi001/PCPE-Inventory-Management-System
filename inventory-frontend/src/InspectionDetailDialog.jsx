@@ -32,7 +32,7 @@ function Result({ record }) {
   </article>;
 }
 
-export default function InspectionDetailDialog({ detail, busy, onClose, canManage, onClarify, returnFocus, children }) {
+export default function InspectionDetailDialog({ detail, busy, submitDisabled = false, onClose, canManage, onClarify, returnFocus, children }) {
   const dialog = useRef(null);
   const returnDetails = useRef(null);
   const titleId = useId();
@@ -121,7 +121,7 @@ export default function InspectionDetailDialog({ detail, busy, onClose, canManag
     </div>
     <footer className="inspection-report-footer">
       {isReturn && linkedReturn && <button type="button" className="btn btn-gray" disabled={busy} onClick={openReturn}>View linked return</button>}
-      <div><button type="button" className="btn btn-gray" disabled={busy} onClick={onClose}>Close</button>{!canManage && !closed && <button type="submit" form="inspector-inspection-form" className="btn btn-green" disabled={busy}>{busy ? 'Submitting...' : 'Submit inspection'}</button>}</div>
+      <div><button type="button" className="btn btn-gray" disabled={busy} onClick={onClose}>Close</button>{!canManage && !closed && <button type="submit" form="inspector-inspection-form" className="btn btn-green" disabled={busy || submitDisabled}>{busy ? 'Submitting...' : 'Submit inspection'}</button>}</div>
     </footer>
   </dialog>, document.body);
 }

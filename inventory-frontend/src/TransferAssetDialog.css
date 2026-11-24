@@ -1,0 +1,75 @@
+.transfer-asset-dialog {
+  width: min(960px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  box-sizing: border-box;
+  color: #183153;
+  background: #fff;
+  box-shadow: 0 24px 64px #0f172a47;
+}
+.transfer-asset-dialog::backdrop { background: #0f172a88; }
+.transfer-asset-dialog form { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); }
+.transfer-asset-dialog .modal-header,
+.transfer-asset-dialog .modal-footer { flex-shrink: 0; padding: 18px 24px; }
+.transfer-asset-dialog .modal-header { align-items: flex-start; }
+.transfer-asset-dialog .modal-header p { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: #526378; }
+.transfer-asset-dialog .modal-body { min-height: 0; max-height: none; padding: 20px 24px; overflow-y: auto; }
+.transfer-asset-dialog .modal-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.transfer-asset-dialog .btn { min-height: 42px; margin: 0; white-space: normal; }
+.transfer-asset-dialog :is(input, select, textarea, button):focus-visible { outline: 3px solid #426c9a; outline-offset: 2px; }
+.transfer-asset-dialog .close-btn { min-width: 32px; min-height: 32px; }
+.transfer-dialog-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); grid-template-areas: "asset form"; gap: 24px; align-items: start; }
+.transfer-main-panel { grid-area: form; min-width: 0; }
+.transfer-asset-panel { grid-area: asset; min-width: 0; position: sticky; top: 0; }
+.transfer-asset-photo { height: 200px; margin-bottom: 16px; overflow: hidden; border: 1px solid #dbe4f0; border-radius: 8px; box-sizing: border-box; background: #f8fafc; }
+.transfer-asset-image { display: block; width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.transfer-photo-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; height: 100%; padding: 16px; box-sizing: border-box; color: #526378; font-size: 14px; }
+.transfer-asset-summary { min-width: 0; padding: 16px; margin: 0; border: 1px solid #dbe4f0; border-radius: 8px; background: #f8fafc; }
+.transfer-asset-summary h4 { margin: 0; font-size: 16px; }
+.transfer-asset-summary h4 span { display: block; margin-top: 4px; color: #4b617a; font-size: 13px; }
+.transfer-asset-summary p { margin: 10px 0; line-height: 1.5; }
+.transfer-asset-dialog dl { display: grid; gap: 12px; margin: 14px 0 0; }
+.transfer-asset-summary dl { grid-template-columns: minmax(0, 1fr); }
+.transfer-asset-dialog dt { margin-bottom: 4px; font-size: 12px; color: #526378; }
+.transfer-asset-dialog dd { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.transfer-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.transfer-fields .form-group { margin: 0 0 18px; }
+.transfer-fields .form-group:last-child { margin-bottom: 0; }
+.transfer-asset-dialog label { display: block; margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+.transfer-fields .form-control { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; }
+.transfer-fields input[type="search"] { margin-bottom: 14px; }
+.transfer-fields textarea { resize: vertical; }
+.transfer-fields small { display: block; margin-top: 6px; line-height: 1.5; color: #526378; }
+.transfer-fields .transfer-field-error { color: #a52727; }
+.transfer-fields [aria-invalid="true"] { border-color: #a52727; }
+.transfer-reference-row { display: flex; align-items: stretch; gap: 8px; }
+.transfer-reference-row input { min-width: 0; flex: 1; }
+.transfer-reference-row button { flex: 0 0 140px; }
+.transfer-message { margin-bottom: 16px; padding: 12px 14px; border: 1px solid #e5bd8a; border-radius: 6px; background: #fff7ed; color: #783d11; font-size: 14px; line-height: 1.5; }
+.transfer-message .btn { margin-top: 10px; }
+.transfer-text-button { padding: 2px 4px; border: 0; background: transparent; color: #245aa0; text-decoration: underline; cursor: pointer; }
+.transfer-holders { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; align-items: center; padding: 16px; border: 1px solid #dbe4f0; border-radius: 8px; }
+.transfer-holders strong,
+.transfer-holders small { display: block; overflow-wrap: anywhere; }
+.transfer-holders small { color: #526378; font-size: 12px; margin: 4px 0; }
+.transfer-review p { font-size: 14px; line-height: 1.6; }
+.transfer-reason-text { white-space: pre-wrap; }
+.transfer-asset-dialog .transfer-handover { display: flex; align-items: flex-start; gap: 10px; padding: 14px; margin: 16px 0 0; border: 1px solid #cbd5e1; border-radius: 8px; line-height: 1.6; }
+.transfer-handover input { flex-shrink: 0; width: 18px; height: 18px; margin: 2px 0 0; }
+@media (max-width: 760px) {
+  .transfer-dialog-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "form" "asset"; gap: 20px; }
+  .transfer-asset-panel { position: static; }
+}
+@media (max-width: 540px) {
+  .transfer-asset-dialog .modal-header,
+  .transfer-asset-dialog .modal-body,
+  .transfer-asset-dialog .modal-footer { padding: 16px; }
+  .transfer-asset-summary dl { grid-template-columns: minmax(0, 1fr); }
+  .transfer-reference-row { flex-wrap: wrap; }
+  .transfer-reference-row button { flex-basis: 100%; }
+  .transfer-asset-dialog .modal-footer .btn { flex: 1 1 100%; }
+}

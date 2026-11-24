@@ -7,16 +7,17 @@ import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import IssuanceFormPreview from './IssuanceFormPreview';
 import IssuanceConfirmation from './IssuanceConfirmation';
+import TransferAssetDialog from './TransferAssetDialog';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 
-const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = false }) => {
+const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = false, refreshKey = 0, onOpenTransferRequest }) => {
   const [issuanceReview, setIssuanceReview] = useState(null);
   const [showHistory, setShowHistory] = useState(false);
   const [detailsAsset, setDetailsAsset] = useState(null);
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formDocumentIds, setFormDocumentIds] = useState(null);
-  const [activeTab, setActiveTab] = useState('issued'); // 'issued' or 'available'
+  const [activeTab, setActiveTab] = useState('issued');
   const [data, setData] = useState({ issued: [], available: [], users: [], offices: [], condition_rates: [], classifications: [] });
   const [search, setSearch] = useState('');
   const [classificationFilter, setClassificationFilter] = useState('');
@@ -34,7 +35,6 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
     accountability_reference_number: '',
     accountability_reference_number_ics: '',
     accountability_reference_number_par: '',
-    accountability_reference_number_transfer: '',
     issued_condition_rate_id: ''
   });
   const [referenceLoading, setReferenceLoading] = useState({
@@ -45,6 +45,10 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
 
   const API_URL = LARAVEL_API_URLS.issuance;
+  const loadAssetPhoto = useCallback(async (assetId, signal) => {
+    const response = await axios.get(API_URL, { withCredentials: true, signal, params: { mode: 'asset_photo', asset_id: assetId } });
+    return response.data;
+  }, [API_URL]);
   const searchableText = (value) => String(value ?? '').toLowerCase();
   const getReferenceTypeFromValue = (assetValue) => {
     const numericValue = parseFloat(assetValue);
@@ -58,7 +62,6 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
     accountability_reference_number: '',
     accountability_reference_number_ics: '',
     accountability_reference_number_par: '',
-    accountability_reference_number_transfer: '',
     issued_condition_rate_id: ''
   });
 
@@ -82,8 +85,9 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
   }, [API_URL]);
 
   useEffect(() => { void fetchData(); }, [fetchData]);
+  useEffect(() => { if (refreshKey) void fetchData(false); }, [fetchData, refreshKey]);
   useEffect(() => {
-    if (initialTab === 'issued' || initialTab === 'available') {
+    if (['issued', 'available'].includes(initialTab)) {
       setActiveTab(initialTab);
       setOverdueOnly(initialOverdue);
     }
@@ -105,10 +109,11 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
     setToast({ show: true, message, type });
   };
 
-  const generateReference = async (referenceType, userId) => {
+  const generateReference = async (referenceType, userId, signal) => {
     if (!userId) return '';
     const response = await axios.get(API_URL, {
       withCredentials: true,
+      signal,
       params: {
         mode: 'generate_reference',
         reference_type: referenceType,
@@ -277,12 +282,6 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
         return;
       }
     }
-    if (modalType === 'transfer') {
-      if (!formData.accountability_reference_number_transfer || !formData.accountability_reference_number_transfer.trim()) {
-        showToast('New accountability reference number is required for transfer.', 'error');
-        return;
-      }
-    }
 
     const payload = {
         action: modalType,
@@ -293,10 +292,6 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
         payload.asset_id = selectedAsset.asset_id;
       } else if (modalType === 'issue_bulk') {
         payload.asset_ids = selectedAssetIds;
-      } else if (modalType === 'transfer') {
-        payload.asset_id = selectedAsset.asset_id;
-        payload.current_user_id = selectedAsset.user_id;
-        payload.new_user_id = formData.user_id;
       }
 
     if (modalType === 'issue' || modalType === 'issue_bulk') {
@@ -341,6 +336,7 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
       invalidateApiCache(API_URL);
       fetchData(false);
     } catch (error) {
+      if (payload.action === 'transfer') throw error;
       showToast(error?.response?.data?.message || 'Action failed.', 'error');
     } finally {
       setSubmitting(false);
@@ -431,6 +427,7 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
 
           </div>
           <div className="issuance-filter-actions">
+          <button type="button" className="btn-reset-light" onClick={() => fetchData(false)}><i className="fas fa-sync-alt" aria-hidden="true"></i> Refresh records</button>
           <button 
             className="btn-reset-light"
             onClick={() => {setSearch(''); setClassificationFilter(''); setFundFilter(''); setOfficeFilter(''); setSelectedAssetIds([]);}}
@@ -575,17 +572,19 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
         </PaginatedTable>
       </div>
 
+      {modalType === 'transfer' && selectedAsset && <TransferAssetDialog key={selectedAsset.asset_id}
+        asset={selectedAsset} users={data.users} onGenerateReference={generateReference} onLoadPhoto={loadAssetPhoto} onSubmit={saveIssuance}
+        onClose={() => { setModalType(null); setSelectedAsset(null); }}
+        onOpenRequest={onOpenTransferRequest ? requestId => { setModalType(null); setSelectedAsset(null); onOpenTransferRequest(requestId); } : undefined}
+      />}
+
       {/* MODAL (Reused logic) */}
-      {modalType && !issuanceReview && (
+      {(modalType === 'issue' || modalType === 'issue_bulk') && !issuanceReview && (
         <div className="modal-overlay">
           <div className={`modal-card ${(modalType === 'issue' || modalType === 'issue_bulk') ? 'issue-modal-card' : ''}`}>
             <div className="modal-header">
                <h3>
-                 {modalType === 'issue'
-                   ? 'Issue Asset'
-                   : modalType === 'issue_bulk'
-                   ? 'Bulk Issue Assets'
-                   : 'Transfer Asset'}
+                 {modalType === 'issue' ? 'Issue Asset' : 'Bulk Issue Assets'}
                </h3>
                <button onClick={() => setModalType(null)} className="close-btn">&times;</button>
             </div>
@@ -599,7 +598,7 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
                 <p style={{marginBottom:'15px'}}><strong>Article:</strong> {selectedAsset?.asset_name}</p>
               )}
 
-              {(modalType === 'issue' || modalType === 'issue_bulk') ? (
+              {(
                 <div className="issue-form-grid">
                   <div className="form-group">
                       <label>Select User</label>
@@ -695,41 +694,11 @@ const Issuance = ({ initialTab = 'issued', initialTabKey = 0, initialOverdue = f
                     <textarea required className="form-control" rows="3" value={formData.remarks} onChange={(e) => setFormData({...formData, remarks: e.target.value})} />
                   </div>
                 </div>
-              ) : (
-                <>
-                  {(modalType === 'transfer') && (
-                    <>
-                      <div className="form-group">
-                        <label>Select User</label>
-                        <select required className="form-control" value={formData.user_id} onChange={(e) => setFormData({...formData, user_id: e.target.value})}>
-                          <option value="">-- Select Person --</option>
-                          {data.users.map(u => <option key={u.user_id} value={u.user_id}>{u.last_name}, {u.first_name}</option>)}
-                        </select>
-                      </div>
-                      <div className="form-group">
-                        <label>New Accountability Reference #</label>
-                        <input
-                          type="text"
-                          className="form-control"
-                          required
-                          placeholder="Enter new ICS/PAR number"
-                          value={formData.accountability_reference_number_transfer}
-                          onChange={(e) => setFormData({ ...formData, accountability_reference_number_transfer: e.target.value })}
-                        />
-                      </div>
-                    </>
-                  )}
-
-                  <div className="form-group">
-                    <label>Remarks</label>
-                    <textarea required className="form-control" rows="3" value={formData.remarks} onChange={(e) => setFormData({...formData, remarks: e.target.value})} />
-                  </div>
-                </>
               )}
 
               <div className="modal-footer">
                 <button type="button" onClick={() => setModalType(null)} className="btn btn-gray">Cancel</button>
-                <button type="submit" className="btn btn-green" disabled={submitting}>{submitting ? 'Saving...' : modalType === 'transfer' ? 'Confirm & View Form' : 'Review Issuance'}</button>
+                <button type="submit" className="btn btn-green" disabled={submitting}>{submitting ? 'Saving...' : 'Review Issuance'}</button>
               </div>
             </form>
           </div>

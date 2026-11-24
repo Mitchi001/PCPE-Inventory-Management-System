@@ -1,0 +1,107 @@
+                                                                                     125
+
+Table name: asset
+
+Description: Stores the master record     of each property and equipment item
+
+managed by the system.
+
+Fiel  Fieldname             Reference     Data Type  Width  Description
+
+d                           Table
+
+1     asset_id (PK)         -             INT        11     Unique identifier for each
+
+                                                            asset.
+
+                                                            Official property or
+
+2     property_number       -             VARCHAR    100    inventory number
+
+                                                            assigned to the asset.
+
+3     description           -             TEXT              Detailed description of the
+
+                                                            asset.
+
+4     date_acquired         -             DATE              Date when the asset was
+
+                                                            acquired.
+
+5     asset_value           -             DECIMAL    15,2   Acquisition or appraised
+
+                                                            value of the asset.
+
+6     unit_of_measure       -             VARCHAR    50     Text representation of the
+
+                                                            unit of measure.
+
+7     unit_of_measure_i     unit_of_meas  INT        10     References the standard
+
+      d (FK)                ure                             unit of measure.
+
+8     actual_useful_life    -             INT        11     Estimated useful life of
+
+                                                            the asset in years.
+
+                                                            Estimated residual value
+
+9     residual_value        -             DECIMAL    15,2   of the asset after useful
+
+                                                            life.
+
+10    qr_code_string        -             VARCHAR    255    Encoded QR string
+
+                                                            assigned to the asset.
+
+11    po_number             -             VARCHAR    100    Purchase order number
+
+                                                            related to the asset.
+
+12    invoice_number        -             VARCHAR    100    Invoice number related to
+
+                                                            the asset.
+
+                                                            Manufacturer or device
+
+13    serial_number         -             VARCHAR    150    serial number of the
+
+                                                            asset.
+
+14    last_verified_date    -             DATE              Date when the asset was
+
+                                                            last physically verified.
+
+15    location_id (FK)      location      INT        11     References the current
+
+                                                            asset location.
+
+16    status_id (FK)        status        INT        11     References the current
+
+                                                            asset status.
+
+                                                            Stores the current status
+
+17    registration_status   -             VARCHAR    40     of the asset registration
+
+                                                            and review process.
+
+      registration_reques                                   References the user who
+
+18    ted_by_user_id        user          INT        11     submitted the asset for
+
+      (FK)                                                  registration review.
+
+      registration_inspect                                  References the inspection
+
+19    ion_assignment_id     inspection_a  INT        11     assignment associated
+
+      (FK)                  ssignment                       with asset registration
+
+                                                            verification.
+
+      registration_submitt                                  Date and time when the
+
+20    ed_at                 -             DATETIME          asset registration was
+
+                                                            submitted for review.

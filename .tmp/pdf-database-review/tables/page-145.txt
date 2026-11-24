@@ -1,0 +1,93 @@
+                                                                                    131
+
+Table name: inventory_user_session_join
+
+Description: Links users to inventory count sessions for   participation or
+
+assignment.
+
+Field  Fieldname         Reference    Data Type   Width    Description
+
+                         Table
+
+1      user_id (PK, FK)  user            INT      11       References the assigned or
+
+                                                           participating user.
+
+       inventory_count   inventory_c                       References the related
+
+2      _session_id       ount_sessi      INT      11       inventory count session.
+
+             (FK)        on
+
+3      created_at        -            TIMESTAMP            Date and time when the
+
+                                                           record was created.
+
+4      updated_at        -            TIMESTAMP            Date and time when the
+
+                                                           record was last updated.
+
+Table name: inventory_helper_invitation
+
+Description: Stores temporary helper invitations  created  for physical inventory
+
+count activities.
+
+Field  Fieldname         Reference    Data Type   Width    Description
+
+                         Table
+
+                                                           Unique identifier for each
+
+1            id (PK)     -               BIGINT   20       inventory helper invitation
+
+                                                           record.
+
+       inventory_count   inventory_c                       References the related
+
+2      _session_id       ount_sessi      INT      11       inventory count session
+
+             (FK)        on                                record.
+
+3      office_id (FK)    office          INT      11       References the related
+
+                                                           office record.
+
+4      helper_name       -            VARCHAR     120      Stores the name of the
+
+                                                           temporary inventory helper.
+
+                                                           Stores the hashed token
+
+5      token_hash        -            VARCHAR     64       used to validate the
+
+                                                           temporary helper invitation.
+
+6      created_by_use    user            INT      11       References the user who
+
+       r_id (FK)                                           created the record.
+
+       inventory_sessi   inventory_s                       References the related
+
+7      on_helper_id      ession_hel      INT      11       inventory session helper
+
+             (FK)        per                               record.
+
+8      expires_at        -            TIMESTAMP            Date and time when the
+
+                                                           helper invitation expires.
+
+                                                           Date and time when the
+
+9      revoked_at        -            TIMESTAMP            helper invitation was
+
+                                                           revoked.
+
+10     created_at        -            TIMESTAMP            Date and time when the
+
+                                                           record was created.
+
+11     updated_at        -            TIMESTAMP            Date and time when the
+
+                                                           record was last updated.

@@ -1,0 +1,86 @@
+                                                                                 138
+
+Field      Fieldname     Reference    Data Type  Width  Description
+  8                          Table    DATETIME
+  9      approved_at            -                       Stores the date and time
+ 10    received_by_us        user          INT
+ 11                             -     DATETIME          associated with approved.
+           er_id (FK)
+ 12       received_at           -     VARCHAR    11      References the user who
+ 13                                                     received the returned asset.
+ 14    received_locatio         -        TEXT
+ 15              n       inspection_                    Stores the date and time
+                         assignment        INT
+         receipt_notes                TIMESTAM          associated with received.
+
+       inspection_assig                     P           Stores the location where the
+        nment_id (FK)                 TIMESTAM
+           created_at                            255 returned asset was physically
+                                            P
+          updated_at                                    received.
+
+                                                        Stores notes recorded during
+
+                                                        physical receipt of the
+
+                                                        returned asset.
+
+                                                 11         References the related
+                                                        inspection assignment record.
+
+                                                        Date and time when the
+
+                                                        record was created.
+
+                                                        Date and time when the
+
+                                                        record was last updated.
+
+Table name: return_receipts
+
+Description: Stores generated receipt information for completed asset returns.
+
+Field  Fieldname         Reference    Data Type  Width  Description
+                            Table
+
+1      id (PK)               -        BIGINT     20     Unique identifier for each
+                                                          return receipts record.
+
+2      asset_return_id asset_retur    INT        10     References the related asset
+                                                                  return record.
+       (FK)              n
+
+3      maintenance_lo    asset_main   INT        11     References the related asset
+           g_id (FK)     tenance_lo                        maintenance log record.
+
+                               g
+
+                                                        Stores the generated
+
+4 receipt_number             -        VARCHAR 40        reference number of the
+
+                                                        return receipt.
+
+                                                        Stores the related Inventory
+
+5      ics_number            -        VARCHAR 255       Custodian Slip reference
+
+                                                        number, when applicable.
+
+                                                        Stores the name of the end
+
+6      end_user              -        VARCHAR 255       user associated with the
+
+                                                        returned asset.
+
+7      property_numbe        -        VARCHAR 255       Stores the property number
+                 r                                          of the returned asset.
+
+8      receipt_date          -        DATE              Stores the date of receipt.
+
+9      payload               -        LONGTEX           Stores the generated return
+                                            T             receipt data as a saved
+                                                                    snapshot.
+
+10     created_at            -        TIMESTAM          Date and time when the
+                                            P             record was created.

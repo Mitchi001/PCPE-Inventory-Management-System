@@ -1034,7 +1034,7 @@ const Reports = ({ userType, userInfo, isActive = true, navigationTarget = null,
         </div>
       </div>
 
-      {activeTab === 'unserviceable_reports' && <UnserviceableReportLibrary key={navigationTarget?.key || 'default'} role={userType} initialTarget={navigationTarget} onBack={navigationTarget?.returnTo === 'disposal-summary' && onNavigate ? () => onNavigate('disposalVerification', { tab: 'summary' }) : undefined} />}
+      {activeTab === 'unserviceable_reports' && <UnserviceableReportLibrary key={navigationTarget?.key || 'default'} role={userType} initialTarget={navigationTarget} onNavigate={onNavigate} onBack={navigationTarget?.returnTo === 'disposal-summary' && onNavigate ? () => onNavigate('disposalVerification', { tab: 'summary' }) : undefined} />}
 
       {pdfError && <div className="report-error-inline" role="alert">{pdfError}</div>}
 

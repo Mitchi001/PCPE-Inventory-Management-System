@@ -32,20 +32,24 @@ erDiagram
         int inspector_user_id FK "NOT NULL"
         int inspection_assignment_id FK "NULL allowed"
         int observed_condition_rate_id FK "NULL allowed"
+        int observed_location_id FK "NULL allowed"
     }
     inventory_count {
         int inventory_count_id PK "NOT NULL"
+    }
+    location {
+        int location_id PK "NOT NULL"
     }
     report_inspection_assignment {
         bigint id PK "NOT NULL"
         bigint report_id FK "NOT NULL"
         int inspection_assignment_id FK,UK "NOT NULL; unique-key member, see catalog"
     }
-    shared_unserviceable_reports {
-        bigint id PK "NOT NULL"
-    }
     supplier {
         int supplier_id PK "NOT NULL"
+    }
+    unserviceable_reports {
+        bigint id PK "NOT NULL"
     }
     user {
         int user_id PK "NOT NULL"
@@ -66,5 +70,6 @@ erDiagram
     asset ||..o{ inspection_record : "fk_final_6bdd4d3c84466d6789fe"
     inspection_assignment |o..o{ inspection_record : "fk_final_c8d7247960f91a5df8d8"
     condition_rate |o..o{ inspection_record : "fk_final_fd798de344948f3a2fc0"
+    location |o..o{ inspection_record : "fk_inspection_record_observed_location"
     inspection_assignment ||..o| report_inspection_assignment : "fk_final_dbe0d93f63d8c52ab5f8"
-    shared_unserviceable_reports ||..o{ report_inspection_assignment : "fk_final_ea0c65df0bd1f71570f3"
+    unserviceable_reports ||..o{ report_inspection_assignment : "fk_final_ea0c65df0bd1f71570f3"

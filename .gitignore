@@ -18,3 +18,7 @@ inventory-frontend/build/
 
 # Optional: ignore user-uploaded files
 # uploads/
+
+# Private database backups for unit normalization
+/.tmp/unit-of-measure-cleanup-*/
+/.tmp/phpmyadmin-connection-*/

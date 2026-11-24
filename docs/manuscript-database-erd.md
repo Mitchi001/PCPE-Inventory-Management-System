@@ -1,6 +1,6 @@
 # Current database ERD — Phase 1B-7
 
-Baseline **pcpe-phase1a-v1**, baseline plus downtime cleanup, live-verified October 9, 2026. **58 business tables / 540 columns / 148 FKs**. The migration registry is separate.
+Baseline **pcpe-phase1a-v1**, baseline plus downtime cleanup, unit normalization, transfer log timestamps, disposal type descriptions, normalized inventory sessions, single-clerk assignments, the corrected account status default, duplicate inventory index cleanup, removal of the legacy asset registration-inspection link, the unified unserviceable-report workflow, registered inspection observation locations and lifecycle assessment simplification, live-verified October 18, 2026. **57 business tables / 526 columns / 148 FKs**. The migration registry is separate.
 
 [Verification and architecture](database-current.md) · [Concise dictionary](database-data-dictionary.md) · [Detailed dictionary](manuscript-database-schema.md) · [FK catalog](database-relationships-current.md) · [Old ERD differences](erd-comparison-2026-10-08.md)
 
@@ -36,7 +36,6 @@ erDiagram
         int location_id FK "NULL allowed"
         int status_id FK "NULL allowed"
         int registration_requested_by_user_id FK "NULL allowed"
-        int registration_inspection_assignment_id FK "NULL allowed"
         int office_id FK "NULL allowed"
         int classification_id FK "NULL allowed"
         int article_id FK "NULL allowed"
@@ -53,6 +52,11 @@ erDiagram
         int article_id FK "NULL allowed"
         varchar fund_source FK "NULL allowed"
         int unit_of_measure_id FK "NULL allowed"
+    }
+    asset_lifecycle_assessment {
+        int asset_id PK,FK "NOT NULL"
+        int condition_rate_id FK "NULL allowed"
+        int status_id FK "NULL allowed"
     }
     classification {
         int classification_id PK "NOT NULL"
@@ -77,6 +81,7 @@ erDiagram
         int inventory_count_session_id PK "NOT NULL"
         int status_id FK "NULL allowed"
         int started_by_user_id FK "NULL allowed"
+        int department_id FK "NULL allowed"
         int created_by_user_id FK "NOT NULL"
         int assigned_clerk_user_id FK "NULL allowed"
         int assigned_inspector_user_id FK "NULL allowed"
@@ -112,11 +117,6 @@ erDiagram
         int head_of_office FK "NULL allowed"
         int department_id FK "NULL allowed"
     }
-    replacement_rule_latest {
-        int asset_id PK,FK "NOT NULL"
-        int condition_rate_id FK "NULL allowed"
-        int status_id FK "NULL allowed"
-    }
     user {
         int user_id PK "NOT NULL"
         varchar username UK "NOT NULL; unique-key member, see catalog"
@@ -136,6 +136,7 @@ erDiagram
     user |o..o{ asset : "fk_final_875cafd7987d2b2a905a"
     article |o..o{ asset_batch : "fk_asset_batch_article"
     classification |o..o{ asset_batch : "fk_asset_batch_classification_direct"
+    asset ||--o| asset_lifecycle_assessment : "fk_rrl_asset"
     user |o..o{ department : "fk_dept_head"
     asset |o..o{ inventory_count : "fk_final_260f425ed10146160484"
     inventory_count_session ||..o{ inventory_count : "fk_final_2c960a4bf542f4519947"
@@ -149,6 +150,7 @@ erDiagram
     user |o..o{ inventory_count_session : "fk_final_819b091e87cb7d03fcda"
     inventory_count_session |o..o{ inventory_count_session : "fk_final_d89d3071305ecdbb8dec"
     user ||..o{ inventory_count_session : "fk_final_e15ab7b5abcfc239361f"
+    department |o..o{ inventory_count_session : "fk_session_scope_department"
     inventory_count ||..o{ inventory_rescan : "inventory_rescan_inventory_count_id_foreign"
     inventory_count |o..o| inventory_rescan : "inventory_rescan_open_inventory_count_id_foreign"
     user |o..o{ inventory_rescan : "inventory_rescan_reviewed_by_user_id_foreign"
@@ -161,7 +163,6 @@ erDiagram
     office |o..o{ location : "fk_location_office"
     department |o..o{ office : "fk_office_department"
     user |o..o{ office : "fk_office_head"
-    asset ||--o| replacement_rule_latest : "fk_rrl_asset"
     department |o..o{ user : "fk_user_department"
     office |o..o{ user : "user_ibfk_2"
 ```
@@ -245,7 +246,6 @@ erDiagram
         int location_id FK "NULL allowed"
         int status_id FK "NULL allowed"
         int registration_requested_by_user_id FK "NULL allowed"
-        int registration_inspection_assignment_id FK "NULL allowed"
         int office_id FK "NULL allowed"
         int classification_id FK "NULL allowed"
         int article_id FK "NULL allowed"
@@ -282,9 +282,6 @@ erDiagram
         int fund_source_id PK "NOT NULL"
         varchar fund_code UK "NOT NULL; unique-key member, see catalog"
     }
-    inspection_assignment {
-        int inspection_assignment_id PK "NOT NULL"
-    }
     location {
         int location_id PK "NOT NULL"
     }
@@ -316,7 +313,6 @@ erDiagram
     unit_of_measure |o..o{ asset : "fk_final_34290ffef64e3ff3077d"
     fund_source |o..o{ asset : "fk_final_3eb8366409e3eb107044"
     user |o..o{ asset : "fk_final_875cafd7987d2b2a905a"
-    inspection_assignment |o..o{ asset : "fk_final_964c209a193b4eda800b"
     article |o..o{ asset_batch : "fk_asset_batch_article"
     classification |o..o{ asset_batch : "fk_asset_batch_classification_direct"
     delivery ||..o{ asset_batch : "fk_asset_batch_delivery"
@@ -451,7 +447,7 @@ erDiagram
 
 ### Inventory
 
-Owned tables (12): `inventory_count_session`, `inventory_count`, `inventory_rescan`, `inventory_session_clerk`, `inventory_session_helper`, `inventory_user_session_join`, `inventory_helper_invitation`, `inventory_helper_scope_member`, `inventory_helper_session_scope`, `inventory_physical_verification`, `inventory_report_snapshots`, `inventory_year_count`.
+Owned tables (12): `inventory_count_session`, `inventory_count`, `inventory_rescan`, `inventory_session_office`, `inventory_session_helper`, `inventory_user_session_join`, `inventory_helper_invitation`, `inventory_helper_scope_member`, `inventory_helper_session_scope`, `inventory_physical_verification`, `inventory_report_snapshots`, `inventory_year_count`.
 
 [Mermaid source](erd/d-inventory.mmd) · [Zoomable SVG](erd/rendered/d-inventory.svg)
 
@@ -462,6 +458,9 @@ erDiagram
     }
     condition_rate {
         int condition_rate_id PK "NOT NULL"
+    }
+    department {
+        int department_id PK "NOT NULL"
     }
     inventory_count {
         int inventory_count_id PK "NOT NULL"
@@ -479,6 +478,7 @@ erDiagram
         int inventory_count_session_id PK "NOT NULL"
         int status_id FK "NULL allowed"
         int started_by_user_id FK "NULL allowed"
+        int department_id FK "NULL allowed"
         int created_by_user_id FK "NOT NULL"
         int assigned_clerk_user_id FK "NULL allowed"
         int assigned_inspector_user_id FK "NULL allowed"
@@ -519,14 +519,14 @@ erDiagram
         int submitted_by_user_id FK "NOT NULL"
         int reviewed_by_user_id FK "NULL allowed"
     }
-    inventory_session_clerk {
-        int inventory_count_session_id PK,FK "NOT NULL"
-        int user_id PK,FK "NOT NULL"
-    }
     inventory_session_helper {
         int inventory_session_helper_id PK "NOT NULL"
         int inventory_count_session_id FK,UK "NOT NULL; unique-key member, see catalog"
         varchar device_id UK "NOT NULL; unique-key member, see catalog"
+    }
+    inventory_session_office {
+        int inventory_count_session_id PK,FK "NOT NULL"
+        int office_id PK,FK "NOT NULL"
     }
     inventory_user_session_join {
         int user_id PK,FK "NOT NULL"
@@ -563,6 +563,7 @@ erDiagram
     status |o..o{ inventory_count_session : "fk_final_d671954ef9b9a600788e"
     inventory_count_session |o..o{ inventory_count_session : "fk_final_d89d3071305ecdbb8dec"
     user ||..o{ inventory_count_session : "fk_final_e15ab7b5abcfc239361f"
+    department |o..o{ inventory_count_session : "fk_session_scope_department"
     inventory_count_session ||..o{ inventory_helper_invitation : "fk_final_2b953881d3240a90b59a"
     user ||..o{ inventory_helper_invitation : "fk_final_4a99c8b6b4b4106d7188"
     office ||..o{ inventory_helper_invitation : "fk_final_961ed854f5234263afad"
@@ -581,9 +582,9 @@ erDiagram
     inventory_count |o..o| inventory_rescan : "inventory_rescan_open_inventory_count_id_foreign"
     user |o..o{ inventory_rescan : "inventory_rescan_reviewed_by_user_id_foreign"
     user ||..o{ inventory_rescan : "inventory_rescan_submitted_by_user_id_foreign"
-    inventory_count_session ||--o{ inventory_session_clerk : "fk_final_2a3cae88f90c3a6c4ae6"
-    user ||--o{ inventory_session_clerk : "fk_final_53714beb66c93c8ba092"
     inventory_count_session ||..o{ inventory_session_helper : "fk_final_9eaa784b630aad9c4060"
+    office ||--o{ inventory_session_office : "fk_session_office_office"
+    inventory_count_session ||--o{ inventory_session_office : "fk_session_office_session"
     user ||--o| inventory_user_session_join : "fk_final_4b051714fc170545303d"
     inventory_count_session ||..o{ inventory_user_session_join : "fk_final_ab7fbd2138e5912921bf"
     inventory_count_session |o..o| inventory_year_count : "fk_final_778ef62158af44b1cc0e"
@@ -630,20 +631,24 @@ erDiagram
         int inspector_user_id FK "NOT NULL"
         int inspection_assignment_id FK "NULL allowed"
         int observed_condition_rate_id FK "NULL allowed"
+        int observed_location_id FK "NULL allowed"
     }
     inventory_count {
         int inventory_count_id PK "NOT NULL"
+    }
+    location {
+        int location_id PK "NOT NULL"
     }
     report_inspection_assignment {
         bigint id PK "NOT NULL"
         bigint report_id FK "NOT NULL"
         int inspection_assignment_id FK,UK "NOT NULL; unique-key member, see catalog"
     }
-    shared_unserviceable_reports {
-        bigint id PK "NOT NULL"
-    }
     supplier {
         int supplier_id PK "NOT NULL"
+    }
+    unserviceable_reports {
+        bigint id PK "NOT NULL"
     }
     user {
         int user_id PK "NOT NULL"
@@ -664,13 +669,14 @@ erDiagram
     asset ||..o{ inspection_record : "fk_final_6bdd4d3c84466d6789fe"
     inspection_assignment |o..o{ inspection_record : "fk_final_c8d7247960f91a5df8d8"
     condition_rate |o..o{ inspection_record : "fk_final_fd798de344948f3a2fc0"
+    location |o..o{ inspection_record : "fk_inspection_record_observed_location"
     inspection_assignment ||..o| report_inspection_assignment : "fk_final_dbe0d93f63d8c52ab5f8"
-    shared_unserviceable_reports ||..o{ report_inspection_assignment : "fk_final_ea0c65df0bd1f71570f3"
+    unserviceable_reports ||..o{ report_inspection_assignment : "fk_final_ea0c65df0bd1f71570f3"
 ```
 
 ### Disposal / Unserviceable
 
-Owned tables (7): `disposal`, `disposal_case`, `disposal_type`, `asset_disposal_plan`, `unserviceable_reports`, `shared_unserviceable_reports`, `shared_unserviceable_report_versions`.
+Owned tables (6): `disposal`, `disposal_case`, `disposal_type`, `asset_disposal_plan`, `unserviceable_reports`, `unserviceable_report_versions`.
 
 [Mermaid source](erd/f-disposal.mmd) · [Zoomable SVG](erd/rendered/f-disposal.svg)
 
@@ -707,16 +713,11 @@ erDiagram
     inventory_count {
         int inventory_count_id PK "NOT NULL"
     }
-    shared_unserviceable_report_versions {
+    unserviceable_report_versions {
         bigint id PK "NOT NULL"
         bigint report_id FK,UK "NOT NULL; unique-key member, see catalog"
         int version UK "NOT NULL; unique-key member, see catalog"
         int actor_id FK "NOT NULL"
-    }
-    shared_unserviceable_reports {
-        bigint id PK "NOT NULL"
-        varchar report_number UK "NOT NULL; unique-key member, see catalog"
-        int created_by FK "NOT NULL"
     }
     unserviceable_reports {
         bigint id PK "NOT NULL"
@@ -737,15 +738,14 @@ erDiagram
     disposal |o..o{ disposal_case : "fk_final_4ee9cfd92487df2c7ae1"
     asset ||..o{ disposal_case : "fk_final_67a7dd5b86ba502128fb"
     user |o..o{ disposal_case : "fk_final_cf13d068ba103a45e605"
-    user ||..o{ shared_unserviceable_reports : "fk_final_e381b1070affc50428e4"
-    shared_unserviceable_reports ||..o{ shared_unserviceable_report_versions : "fk_final_b508870e10fe373a4637"
-    user ||..o{ shared_unserviceable_report_versions : "fk_final_eb90eecf1ee0ccc8fbe2"
-    user ||..o{ unserviceable_reports : "fk_final_dfcedde82004649490bb"
+    user ||..o{ unserviceable_reports : "fk_final_e381b1070affc50428e4"
+    unserviceable_reports ||..o{ unserviceable_report_versions : "fk_final_b508870e10fe373a4637"
+    user ||..o{ unserviceable_report_versions : "fk_final_eb90eecf1ee0ccc8fbe2"
 ```
 
 ### Lifecycle / Notifications
 
-Owned tables (5): `lifecycle_rule_version`, `replacement_rule_latest`, `asset_lifecycle_review`, `lifecycle_notification`, `notification`.
+Owned tables (5): `lifecycle_rule_version`, `asset_lifecycle_assessment`, `asset_lifecycle_review`, `lifecycle_notification`, `notification`.
 
 [Mermaid source](erd/g-lifecycle.mmd) · [Zoomable SVG](erd/rendered/g-lifecycle.svg)
 
@@ -753,6 +753,11 @@ Owned tables (5): `lifecycle_rule_version`, `replacement_rule_latest`, `asset_li
 erDiagram
     asset {
         int asset_id PK "NOT NULL"
+    }
+    asset_lifecycle_assessment {
+        int asset_id PK,FK "NOT NULL"
+        int condition_rate_id FK "NULL allowed"
+        int status_id FK "NULL allowed"
     }
     asset_lifecycle_review {
         bigint review_id PK "NOT NULL"
@@ -784,17 +789,15 @@ erDiagram
         int notification_id PK "NOT NULL"
         int user_id FK "NOT NULL"
     }
-    replacement_rule_latest {
-        int asset_id PK,FK "NOT NULL"
-        int condition_rate_id FK "NULL allowed"
-        int status_id FK "NULL allowed"
-    }
     status {
         int status_id PK "NOT NULL"
     }
     user {
         int user_id PK "NOT NULL"
     }
+    condition_rate |o..o{ asset_lifecycle_assessment : "fk_final_3dfde4e8f684e97c1b17"
+    status |o..o{ asset_lifecycle_assessment : "fk_final_4e62a88072d71e54a7d5"
+    asset ||--o| asset_lifecycle_assessment : "fk_rrl_asset"
     inspection_assignment |o..o{ asset_lifecycle_review : "fk_final_a16a46d011ffde68d312"
     asset ||..o{ asset_lifecycle_review : "fk_final_cf94ed1ac34fa92d84a3"
     disposal_case |o..o{ asset_lifecycle_review : "fk_final_d587db41df406e4bbc7f"
@@ -803,9 +806,6 @@ erDiagram
     asset ||..o{ lifecycle_notification : "fk_final_cfed99666c8c8a6ed08f"
     user |o..o{ lifecycle_rule_version : "fk_final_61feaf19ae51741cf084"
     user ||..o{ notification : "fk_notif_user"
-    condition_rate |o..o{ replacement_rule_latest : "fk_final_3dfde4e8f684e97c1b17"
-    status |o..o{ replacement_rule_latest : "fk_final_4e62a88072d71e54a7d5"
-    asset ||--o| replacement_rule_latest : "fk_rrl_asset"
 ```
 
 ### System / Audit
@@ -839,4 +839,4 @@ erDiagram
 
 ## Complete physical ERD
 
-[All 58 entities and 148 exact FK labels](manuscript-database-erd.mmd). Use module diagrams for reading/printing; the full source supports import/cross-checking. The migrations registry is not mixed into business diagrams.
+[All 57 entities and 148 exact FK labels](manuscript-database-erd.mmd). Use module diagrams for reading/printing; the full source supports import/cross-checking. The migrations registry is not mixed into business diagrams.

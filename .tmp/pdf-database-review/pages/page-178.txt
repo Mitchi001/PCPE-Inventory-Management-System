@@ -1,0 +1,43 @@
+                                                             164
+
+                   RESEARCHER’S BIODATA
+
+PERSONAL DATA:
+
+Name                : Dominic P. Datahan
+Date of Birth       : November 19, 2002
+Place of Birth      : Quezon City, Manila
+Age                 : 23
+Sex                 : Male
+Religion            : IFI
+Civil Status        : Single
+Citizenship         : Filipino
+Height              : 5’3
+Weight              : 60kg
+Language Spoken     : Cebuano, Tagalog, English
+
+FAMILY BACKGROUND:
+
+Father’s Name       : Marcial T. Datahan
+Occupation          : Farmer
+Mother’s Name       : Rosita P. Datahan
+Occupation          : Office Staff
+
+EDUCATIONAL DATA:
+
+Tertiary            : Bachelor of Science in Computer Science
+                     Bohol Island State University-Candijay
+                     Campus
+
+                    : Cogtong, Candijay, Bohol (2023-present)
+
+Secondary           : Mayuga National High School
+                    : Mayuga, Guindulman, Bohol (2015-2021)
+
+Elementary          : Biabas Elementary School
+                    : Biabas, Guindulman, Bohol (2009-2015)
+
+WORK EXPERIENCE:
+
+Internship          : GECKOSOLUTIONS INC., 5-Y Archbishop
+                    Reyes, Barrio Luz, Cebu City, Philippines

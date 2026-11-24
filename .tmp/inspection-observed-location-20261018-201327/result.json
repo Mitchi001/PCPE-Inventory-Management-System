@@ -1,0 +1,43 @@
+{
+    "status": "passed",
+    "source_database": "pcpe_phase1b2_clean_production_20261007",
+    "migration_sha256": "ffd07aab6be18ba21a0f8c721d7bfeadfe045ec16487944c40fb2d87bb78499e",
+    "operator_sha256": "6238a7958cecc78cb05963c7fa35a01f53157601c7bf4e7afe7bd7a7a758677f",
+    "source_business_sha256": "fb87be23252acbd5014831269fac1e200cdcf6f2105ef79313e3f5bed5f89046",
+    "backup_path": "C:\\xampp\\htdocs\\PCPE-Inventory-Management-System/.tmp/inspection-observed-location-20261018-201327",
+    "backup_sha256": "9d2beb86674438ebb5291d2cfc6025238887131d0f9b5de6a30b22fa1d782480",
+    "business_tables_preserved": 57,
+    "inspection_records_preserved": 16,
+    "registered_locations": 16,
+    "checks": [
+        "exact_schema_and_ddl_delta",
+        "every_existing_business_value_preserved",
+        "all_ids_and_auto_increment_preserved",
+        "historical_location_ids_left_null",
+        "migration_retry",
+        "invalid_location_fk_rejected",
+        "location_update_cascade",
+        "location_delete_sets_null",
+        "historical_text_unchanged_by_location_rename_or_delete",
+        "read_only_inspection_access"
+    ],
+    "runtime": {
+        "all_business_schema_contracts": 57,
+        "inspection_reads": {
+            "property custodian": {
+                "assignments": 15,
+                "details_verified": 15,
+                "history_records": 16,
+                "registered_locations": 16
+            },
+            "inspector": {
+                "assignments": 15,
+                "details_verified": 15,
+                "history_records": 16,
+                "registered_locations": 16
+            }
+        },
+        "disposal_summary": "passed"
+    },
+    "verified_at": "2026-10-18T20:13:40+08:00"
+}

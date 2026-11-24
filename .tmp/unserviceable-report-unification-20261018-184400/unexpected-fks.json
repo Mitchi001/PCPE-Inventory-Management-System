@@ -1,0 +1,2946 @@
+{
+    "expected": [
+        {
+            "TABLE_NAME": "accountability_document",
+            "CONSTRAINT_NAME": "fk_acc_doc_issued_by_user",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "issued_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "accountability_document",
+            "CONSTRAINT_NAME": "fk_acc_doc_issued_to_user",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "issued_to_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "article",
+            "CONSTRAINT_NAME": "fk_article_classification",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "classification_id",
+            "REFERENCED_TABLE_NAME": "classification",
+            "REFERENCED_COLUMN_NAME": "classification_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset",
+            "CONSTRAINT_NAME": "asset_ibfk_2",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "location_id",
+            "REFERENCED_TABLE_NAME": "location",
+            "REFERENCED_COLUMN_NAME": "location_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset",
+            "CONSTRAINT_NAME": "asset_ibfk_3",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "status_id",
+            "REFERENCED_TABLE_NAME": "status",
+            "REFERENCED_COLUMN_NAME": "status_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset",
+            "CONSTRAINT_NAME": "asset_ibfk_4",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "office_id",
+            "REFERENCED_TABLE_NAME": "office",
+            "REFERENCED_COLUMN_NAME": "office_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset",
+            "CONSTRAINT_NAME": "asset_ibfk_6",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "supplier_id",
+            "REFERENCED_TABLE_NAME": "supplier",
+            "REFERENCED_COLUMN_NAME": "supplier_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset",
+            "CONSTRAINT_NAME": "asset_ibfk_7",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "condition_rate_id",
+            "REFERENCED_TABLE_NAME": "condition_rate",
+            "REFERENCED_COLUMN_NAME": "condition_rate_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset",
+            "CONSTRAINT_NAME": "fk_asset_article",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "article_id",
+            "REFERENCED_TABLE_NAME": "article",
+            "REFERENCED_COLUMN_NAME": "article_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset",
+            "CONSTRAINT_NAME": "fk_asset_batch",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_batch_id",
+            "REFERENCED_TABLE_NAME": "asset_batch",
+            "REFERENCED_COLUMN_NAME": "asset_batch_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "asset",
+            "CONSTRAINT_NAME": "fk_asset_classification_direct",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "classification_id",
+            "REFERENCED_TABLE_NAME": "classification",
+            "REFERENCED_COLUMN_NAME": "classification_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "asset",
+            "CONSTRAINT_NAME": "fk_final_34290ffef64e3ff3077d",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "unit_of_measure_id",
+            "REFERENCED_TABLE_NAME": "unit_of_measure",
+            "REFERENCED_COLUMN_NAME": "unit_of_measure_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset",
+            "CONSTRAINT_NAME": "fk_final_3eb8366409e3eb107044",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "fund_source",
+            "REFERENCED_TABLE_NAME": "fund_source",
+            "REFERENCED_COLUMN_NAME": "fund_code",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset",
+            "CONSTRAINT_NAME": "fk_final_875cafd7987d2b2a905a",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "registration_requested_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_batch",
+            "CONSTRAINT_NAME": "fk_asset_batch_article",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "article_id",
+            "REFERENCED_TABLE_NAME": "article",
+            "REFERENCED_COLUMN_NAME": "article_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_batch",
+            "CONSTRAINT_NAME": "fk_asset_batch_classification_direct",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "classification_id",
+            "REFERENCED_TABLE_NAME": "classification",
+            "REFERENCED_COLUMN_NAME": "classification_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "asset_batch",
+            "CONSTRAINT_NAME": "fk_asset_batch_delivery",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "delivery_id",
+            "REFERENCED_TABLE_NAME": "delivery",
+            "REFERENCED_COLUMN_NAME": "delivery_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_batch",
+            "CONSTRAINT_NAME": "fk_final_7953f47cd948ddc05f0b",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "fund_source",
+            "REFERENCED_TABLE_NAME": "fund_source",
+            "REFERENCED_COLUMN_NAME": "fund_code",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_batch",
+            "CONSTRAINT_NAME": "fk_final_b9aa84aef2258c2c33f9",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "unit_of_measure_id",
+            "REFERENCED_TABLE_NAME": "unit_of_measure",
+            "REFERENCED_COLUMN_NAME": "unit_of_measure_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_component",
+            "CONSTRAINT_NAME": "fk_asset_component_asset",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "CASCADE"
+        },
+        {
+            "TABLE_NAME": "asset_disposal_plan",
+            "CONSTRAINT_NAME": "fk_final_60350e50043090f263da",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_disposal_plan",
+            "CONSTRAINT_NAME": "fk_final_a5f2a77d2a917d409d91",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "recorded_by",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_lifecycle_review",
+            "CONSTRAINT_NAME": "fk_final_a16a46d011ffde68d312",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inspection_assignment_id",
+            "REFERENCED_TABLE_NAME": "inspection_assignment",
+            "REFERENCED_COLUMN_NAME": "inspection_assignment_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_lifecycle_review",
+            "CONSTRAINT_NAME": "fk_final_cf94ed1ac34fa92d84a3",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_lifecycle_review",
+            "CONSTRAINT_NAME": "fk_final_d587db41df406e4bbc7f",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "disposal_case_id",
+            "REFERENCED_TABLE_NAME": "disposal_case",
+            "REFERENCED_COLUMN_NAME": "disposal_case_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_lifecycle_review",
+            "CONSTRAINT_NAME": "fk_final_d755e44a11675048d85e",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "reviewed_by",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_maintenance_log",
+            "CONSTRAINT_NAME": "fk_aml_requested_by_user",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "requested_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "asset_maintenance_log",
+            "CONSTRAINT_NAME": "fk_asset_maintenance_log_technician_user",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "technician_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "asset_maintenance_log",
+            "CONSTRAINT_NAME": "fk_final_1b1a85ae78074fada909",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "resulting_condition_rate_id",
+            "REFERENCED_TABLE_NAME": "condition_rate",
+            "REFERENCED_COLUMN_NAME": "condition_rate_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_maintenance_log",
+            "CONSTRAINT_NAME": "fk_final_3228d51bb9e06c8d4b6a",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_maintenance_log",
+            "CONSTRAINT_NAME": "fk_final_878dc413c658d4b39a06",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "completed_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_return",
+            "CONSTRAINT_NAME": "fk_final_218c56d754b30c2f5e57",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "issuance_id",
+            "REFERENCED_TABLE_NAME": "issuance",
+            "REFERENCED_COLUMN_NAME": "issuance_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_return",
+            "CONSTRAINT_NAME": "fk_final_aef7e65b4e0e81ff5d75",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "accountability_document_id",
+            "REFERENCED_TABLE_NAME": "accountability_document",
+            "REFERENCED_COLUMN_NAME": "accountability_document_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_return",
+            "CONSTRAINT_NAME": "fk_final_c5d0e474e35e0a06819a",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "approved_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_return",
+            "CONSTRAINT_NAME": "fk_final_c66ec08a89ed0d31b25c",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_return",
+            "CONSTRAINT_NAME": "fk_final_dbb24df4b0679c9735f1",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "maintenance_log_id",
+            "REFERENCED_TABLE_NAME": "asset_maintenance_log",
+            "REFERENCED_COLUMN_NAME": "maintenance_log_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_return",
+            "CONSTRAINT_NAME": "fk_final_e5b426ea4ea223eda3ce",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inspection_assignment_id",
+            "REFERENCED_TABLE_NAME": "inspection_assignment",
+            "REFERENCED_COLUMN_NAME": "inspection_assignment_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_return",
+            "CONSTRAINT_NAME": "fk_final_eaf14730dcb8c50c260a",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "received_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_logs",
+            "CONSTRAINT_NAME": "asset_transfer_logs_ibfk_1",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_logs",
+            "CONSTRAINT_NAME": "fk_final_0d85ea9fdb3e21790789",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "transfer_from",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_logs",
+            "CONSTRAINT_NAME": "fk_final_5193e42782e4425fe6fc",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "approved_by",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_logs",
+            "CONSTRAINT_NAME": "fk_final_5a13f59edc7fff3e77f3",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "transfer_to",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_request",
+            "CONSTRAINT_NAME": "fk_final_6be7ba90536b07f56193",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "proposed_recipient_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_request",
+            "CONSTRAINT_NAME": "fk_final_7a1b696ee2f7d3f485bb",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "reviewed_by",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_request",
+            "CONSTRAINT_NAME": "fk_final_7c2c0d7318306bd51127",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "requested_by",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_request",
+            "CONSTRAINT_NAME": "fk_final_b0a23e0b4ecdb7d85f7b",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "current_issuance_id",
+            "REFERENCED_TABLE_NAME": "issuance",
+            "REFERENCED_COLUMN_NAME": "issuance_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_request",
+            "CONSTRAINT_NAME": "fk_final_b253421084f0a25660ce",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "completed_transfer_id",
+            "REFERENCED_TABLE_NAME": "asset_transfer_logs",
+            "REFERENCED_COLUMN_NAME": "asset_transfer_logs_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_request",
+            "CONSTRAINT_NAME": "fk_final_b292d72bb64460bb3495",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_request",
+            "CONSTRAINT_NAME": "fk_final_c687fca27f9c5983b739",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "open_asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_request",
+            "CONSTRAINT_NAME": "fk_final_ccffbcc2601a7e22f5c3",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "completed_document_id",
+            "REFERENCED_TABLE_NAME": "accountability_document",
+            "REFERENCED_COLUMN_NAME": "accountability_document_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_request",
+            "CONSTRAINT_NAME": "fk_final_ec3f34e5de2ecb9139d3",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "legacy_maintenance_log_id",
+            "REFERENCED_TABLE_NAME": "asset_maintenance_log",
+            "REFERENCED_COLUMN_NAME": "maintenance_log_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "audit_trail",
+            "CONSTRAINT_NAME": "audit_trail_ibfk_1",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "delivery",
+            "CONSTRAINT_NAME": "fk_delivery_supplier",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "supplier_id",
+            "REFERENCED_TABLE_NAME": "supplier",
+            "REFERENCED_COLUMN_NAME": "supplier_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "department",
+            "CONSTRAINT_NAME": "fk_dept_head",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "department_head",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "disposal",
+            "CONSTRAINT_NAME": "fk_final_371d60cbf8a932c27c37",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "disposal",
+            "CONSTRAINT_NAME": "fk_final_5c88197a25896bc3d973",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_count_id",
+            "REFERENCED_TABLE_NAME": "inventory_count",
+            "REFERENCED_COLUMN_NAME": "inventory_count_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "disposal",
+            "CONSTRAINT_NAME": "fk_final_6f24934a5978eb611c25",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "disposal_type_id",
+            "REFERENCED_TABLE_NAME": "disposal_type",
+            "REFERENCED_COLUMN_NAME": "disposal_type_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "disposal",
+            "CONSTRAINT_NAME": "fk_final_eae5070540fee2deee7a",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "finalized_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "disposal_case",
+            "CONSTRAINT_NAME": "fk_final_1d0f2610985e3ad56727",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "finalized_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "disposal_case",
+            "CONSTRAINT_NAME": "fk_final_3518bcafa26865080869",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "recommended_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "disposal_case",
+            "CONSTRAINT_NAME": "fk_final_4ee9cfd92487df2c7ae1",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "disposal_id",
+            "REFERENCED_TABLE_NAME": "disposal",
+            "REFERENCED_COLUMN_NAME": "disposal_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "disposal_case",
+            "CONSTRAINT_NAME": "fk_final_67a7dd5b86ba502128fb",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "disposal_case",
+            "CONSTRAINT_NAME": "fk_final_cf13d068ba103a45e605",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "reviewed_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inspection_assignment",
+            "CONSTRAINT_NAME": "fk_final_0720cbf89f97ad97d050",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "delivery_id",
+            "REFERENCED_TABLE_NAME": "delivery",
+            "REFERENCED_COLUMN_NAME": "delivery_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inspection_assignment",
+            "CONSTRAINT_NAME": "fk_final_44420747c6eabde528ba",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "assigned_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inspection_assignment",
+            "CONSTRAINT_NAME": "fk_final_5455712d6b02069a1659",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_count_id",
+            "REFERENCED_TABLE_NAME": "inventory_count",
+            "REFERENCED_COLUMN_NAME": "inventory_count_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inspection_assignment",
+            "CONSTRAINT_NAME": "fk_final_56c7bf1b69ac53a93d85",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "clarification_requested_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inspection_assignment",
+            "CONSTRAINT_NAME": "fk_final_57ef47bd1d766dd36e2b",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inspection_assignment",
+            "CONSTRAINT_NAME": "fk_final_cc245de99144d0f098b1",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "assigned_to_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inspection_assignment",
+            "CONSTRAINT_NAME": "fk_final_f8ebc6c5d70351e66312",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "supplier_id",
+            "REFERENCED_TABLE_NAME": "supplier",
+            "REFERENCED_COLUMN_NAME": "supplier_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inspection_record",
+            "CONSTRAINT_NAME": "fk_final_14ffc56e245a806adddf",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inspector_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inspection_record",
+            "CONSTRAINT_NAME": "fk_final_6bdd4d3c84466d6789fe",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inspection_record",
+            "CONSTRAINT_NAME": "fk_final_c8d7247960f91a5df8d8",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inspection_assignment_id",
+            "REFERENCED_TABLE_NAME": "inspection_assignment",
+            "REFERENCED_COLUMN_NAME": "inspection_assignment_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inspection_record",
+            "CONSTRAINT_NAME": "fk_final_fd798de344948f3a2fc0",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "observed_condition_rate_id",
+            "REFERENCED_TABLE_NAME": "condition_rate",
+            "REFERENCED_COLUMN_NAME": "condition_rate_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count",
+            "CONSTRAINT_NAME": "fk_final_260f425ed10146160484",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count",
+            "CONSTRAINT_NAME": "fk_final_2c960a4bf542f4519947",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_count_session_id",
+            "REFERENCED_TABLE_NAME": "inventory_count_session",
+            "REFERENCED_COLUMN_NAME": "inventory_count_session_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count",
+            "CONSTRAINT_NAME": "fk_final_a35eb2f94038eb6f3f3b",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "discrepancy_verified_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count",
+            "CONSTRAINT_NAME": "fk_final_c42c16d239589d4949f6",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_session_helper_id",
+            "REFERENCED_TABLE_NAME": "inventory_session_helper",
+            "REFERENCED_COLUMN_NAME": "inventory_session_helper_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count",
+            "CONSTRAINT_NAME": "fk_final_d47d05b4c2da47fb5317",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "disposal_verified_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count",
+            "CONSTRAINT_NAME": "fk_final_e9f77980b554700d3b46",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "condition_verified_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count",
+            "CONSTRAINT_NAME": "fk_ic_condition",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "observed_condition_rate_id",
+            "REFERENCED_TABLE_NAME": "condition_rate",
+            "REFERENCED_COLUMN_NAME": "condition_rate_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "inventory_count",
+            "CONSTRAINT_NAME": "fk_ic_location",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "scanned_location_id",
+            "REFERENCED_TABLE_NAME": "location",
+            "REFERENCED_COLUMN_NAME": "location_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "inventory_count",
+            "CONSTRAINT_NAME": "fk_ic_user",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "scanned_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "inventory_count_session",
+            "CONSTRAINT_NAME": "fk_final_08928bf484935ad99b8e",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "started_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count_session",
+            "CONSTRAINT_NAME": "fk_final_5e75ef144d53bd7f3d86",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "assigned_clerk_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count_session",
+            "CONSTRAINT_NAME": "fk_final_819b091e87cb7d03fcda",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "assigned_inspector_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count_session",
+            "CONSTRAINT_NAME": "fk_final_d671954ef9b9a600788e",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "status_id",
+            "REFERENCED_TABLE_NAME": "status",
+            "REFERENCED_COLUMN_NAME": "status_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count_session",
+            "CONSTRAINT_NAME": "fk_final_d89d3071305ecdbb8dec",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "parent_inventory_session_id",
+            "REFERENCED_TABLE_NAME": "inventory_count_session",
+            "REFERENCED_COLUMN_NAME": "inventory_count_session_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count_session",
+            "CONSTRAINT_NAME": "fk_final_e15ab7b5abcfc239361f",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "created_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count_session",
+            "CONSTRAINT_NAME": "fk_session_scope_department",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "department_id",
+            "REFERENCED_TABLE_NAME": "department",
+            "REFERENCED_COLUMN_NAME": "department_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_helper_invitation",
+            "CONSTRAINT_NAME": "fk_final_2b953881d3240a90b59a",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_count_session_id",
+            "REFERENCED_TABLE_NAME": "inventory_count_session",
+            "REFERENCED_COLUMN_NAME": "inventory_count_session_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_helper_invitation",
+            "CONSTRAINT_NAME": "fk_final_4a99c8b6b4b4106d7188",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "created_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_helper_invitation",
+            "CONSTRAINT_NAME": "fk_final_961ed854f5234263afad",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "office_id",
+            "REFERENCED_TABLE_NAME": "office",
+            "REFERENCED_COLUMN_NAME": "office_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_helper_invitation",
+            "CONSTRAINT_NAME": "fk_final_c7d50385e716f012000c",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_session_helper_id",
+            "REFERENCED_TABLE_NAME": "inventory_session_helper",
+            "REFERENCED_COLUMN_NAME": "inventory_session_helper_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_helper_scope_member",
+            "CONSTRAINT_NAME": "fk_final_444aacd2fc7e647f6587",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_session_helper_id",
+            "REFERENCED_TABLE_NAME": "inventory_session_helper",
+            "REFERENCED_COLUMN_NAME": "inventory_session_helper_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_helper_scope_member",
+            "CONSTRAINT_NAME": "fk_final_801fefc9aa06d4d0c251",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "invitation_id",
+            "REFERENCED_TABLE_NAME": "inventory_helper_invitation",
+            "REFERENCED_COLUMN_NAME": "id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_helper_session_scope",
+            "CONSTRAINT_NAME": "fk_final_334d22c1a21c1df42d33",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "invitation_id",
+            "REFERENCED_TABLE_NAME": "inventory_helper_invitation",
+            "REFERENCED_COLUMN_NAME": "id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_helper_session_scope",
+            "CONSTRAINT_NAME": "fk_final_8bac09b9a57b5a1f6ff0",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "scope_session_id",
+            "REFERENCED_TABLE_NAME": "inventory_count_session",
+            "REFERENCED_COLUMN_NAME": "inventory_count_session_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_physical_verification",
+            "CONSTRAINT_NAME": "fk_final_6e3c7269d202176a34bf",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "recorded_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_physical_verification",
+            "CONSTRAINT_NAME": "fk_final_72317657c7d9b97927fb",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "observed_condition_rate_id",
+            "REFERENCED_TABLE_NAME": "condition_rate",
+            "REFERENCED_COLUMN_NAME": "condition_rate_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_physical_verification",
+            "CONSTRAINT_NAME": "fk_final_7b2195187c9efb968da3",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_count_session_id",
+            "REFERENCED_TABLE_NAME": "inventory_count_session",
+            "REFERENCED_COLUMN_NAME": "inventory_count_session_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_physical_verification",
+            "CONSTRAINT_NAME": "fk_final_ed76338fd8a1bfc5c06f",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_report_snapshots",
+            "CONSTRAINT_NAME": "fk_final_4feab55199e7745ea55b",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_count_session_id",
+            "REFERENCED_TABLE_NAME": "inventory_count_session",
+            "REFERENCED_COLUMN_NAME": "inventory_count_session_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_report_snapshots",
+            "CONSTRAINT_NAME": "fk_final_bdc3f47cebed4271efaa",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "created_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_rescan",
+            "CONSTRAINT_NAME": "inventory_rescan_inventory_count_id_foreign",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_count_id",
+            "REFERENCED_TABLE_NAME": "inventory_count",
+            "REFERENCED_COLUMN_NAME": "inventory_count_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_rescan",
+            "CONSTRAINT_NAME": "inventory_rescan_open_inventory_count_id_foreign",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "open_inventory_count_id",
+            "REFERENCED_TABLE_NAME": "inventory_count",
+            "REFERENCED_COLUMN_NAME": "inventory_count_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_rescan",
+            "CONSTRAINT_NAME": "inventory_rescan_reviewed_by_user_id_foreign",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "reviewed_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_rescan",
+            "CONSTRAINT_NAME": "inventory_rescan_submitted_by_user_id_foreign",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "submitted_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_session_helper",
+            "CONSTRAINT_NAME": "fk_final_9eaa784b630aad9c4060",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_count_session_id",
+            "REFERENCED_TABLE_NAME": "inventory_count_session",
+            "REFERENCED_COLUMN_NAME": "inventory_count_session_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_session_office",
+            "CONSTRAINT_NAME": "fk_session_office_office",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "office_id",
+            "REFERENCED_TABLE_NAME": "office",
+            "REFERENCED_COLUMN_NAME": "office_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_session_office",
+            "CONSTRAINT_NAME": "fk_session_office_session",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_count_session_id",
+            "REFERENCED_TABLE_NAME": "inventory_count_session",
+            "REFERENCED_COLUMN_NAME": "inventory_count_session_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_user_session_join",
+            "CONSTRAINT_NAME": "fk_final_4b051714fc170545303d",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "CASCADE"
+        },
+        {
+            "TABLE_NAME": "inventory_user_session_join",
+            "CONSTRAINT_NAME": "fk_final_ab7fbd2138e5912921bf",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_count_session_id",
+            "REFERENCED_TABLE_NAME": "inventory_count_session",
+            "REFERENCED_COLUMN_NAME": "inventory_count_session_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "CASCADE"
+        },
+        {
+            "TABLE_NAME": "inventory_year_count",
+            "CONSTRAINT_NAME": "fk_final_778ef62158af44b1cc0e",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_count_session_id",
+            "REFERENCED_TABLE_NAME": "inventory_count_session",
+            "REFERENCED_COLUMN_NAME": "inventory_count_session_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "issuance",
+            "CONSTRAINT_NAME": "fk_final_175a82f8937bdcad1d33",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "return_requested_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "issuance",
+            "CONSTRAINT_NAME": "fk_final_2d9c0022d6250b7f5d46",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inspected_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "issuance",
+            "CONSTRAINT_NAME": "fk_issuance_acc_doc",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "accountability_document_id",
+            "REFERENCED_TABLE_NAME": "accountability_document",
+            "REFERENCED_COLUMN_NAME": "accountability_document_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "issuance",
+            "CONSTRAINT_NAME": "fk_issuance_issued_condition",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "issued_condition_rate_id",
+            "REFERENCED_TABLE_NAME": "condition_rate",
+            "REFERENCED_COLUMN_NAME": "condition_rate_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "issuance",
+            "CONSTRAINT_NAME": "fk_issuance_returned_condition",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "returned_condition_rate_id",
+            "REFERENCED_TABLE_NAME": "condition_rate",
+            "REFERENCED_COLUMN_NAME": "condition_rate_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "issuance",
+            "CONSTRAINT_NAME": "fk_issuance_status",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "status_id",
+            "REFERENCED_TABLE_NAME": "status",
+            "REFERENCED_COLUMN_NAME": "status_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "issuance",
+            "CONSTRAINT_NAME": "fk_trans_type",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "transaction_type_id",
+            "REFERENCED_TABLE_NAME": "transaction_type",
+            "REFERENCED_COLUMN_NAME": "transaction_type_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "issuance",
+            "CONSTRAINT_NAME": "issuance_ibfk_2",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "issuance_form_snapshots",
+            "CONSTRAINT_NAME": "fk_final_5daa9d9e2e5088c14c06",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "accountability_document_id",
+            "REFERENCED_TABLE_NAME": "accountability_document",
+            "REFERENCED_COLUMN_NAME": "accountability_document_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "lifecycle_notification",
+            "CONSTRAINT_NAME": "fk_final_24c3580bf2af2a05da5e",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "lifecycle_notification",
+            "CONSTRAINT_NAME": "fk_final_cfed99666c8c8a6ed08f",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "lifecycle_rule_version",
+            "CONSTRAINT_NAME": "fk_final_61feaf19ae51741cf084",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "created_by",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "location",
+            "CONSTRAINT_NAME": "fk_location_office",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "office_id",
+            "REFERENCED_TABLE_NAME": "office",
+            "REFERENCED_COLUMN_NAME": "office_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "notification",
+            "CONSTRAINT_NAME": "fk_notif_user",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "office",
+            "CONSTRAINT_NAME": "fk_office_department",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "department_id",
+            "REFERENCED_TABLE_NAME": "department",
+            "REFERENCED_COLUMN_NAME": "department_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "office",
+            "CONSTRAINT_NAME": "fk_office_head",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "head_of_office",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "replacement_rule_latest",
+            "CONSTRAINT_NAME": "fk_final_3dfde4e8f684e97c1b17",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "condition_rate_id",
+            "REFERENCED_TABLE_NAME": "condition_rate",
+            "REFERENCED_COLUMN_NAME": "condition_rate_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "replacement_rule_latest",
+            "CONSTRAINT_NAME": "fk_final_4e62a88072d71e54a7d5",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "status_id",
+            "REFERENCED_TABLE_NAME": "status",
+            "REFERENCED_COLUMN_NAME": "status_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "replacement_rule_latest",
+            "CONSTRAINT_NAME": "fk_rrl_asset",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "CASCADE"
+        },
+        {
+            "TABLE_NAME": "report_inspection_assignment",
+            "CONSTRAINT_NAME": "fk_final_dbe0d93f63d8c52ab5f8",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inspection_assignment_id",
+            "REFERENCED_TABLE_NAME": "inspection_assignment",
+            "REFERENCED_COLUMN_NAME": "inspection_assignment_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "report_inspection_assignment",
+            "CONSTRAINT_NAME": "fk_final_ea0c65df0bd1f71570f3",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "report_id",
+            "REFERENCED_TABLE_NAME": "unserviceable_reports",
+            "REFERENCED_COLUMN_NAME": "id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "return_receipts",
+            "CONSTRAINT_NAME": "fk_final_7ee501301a30c03ffee4",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "maintenance_log_id",
+            "REFERENCED_TABLE_NAME": "asset_maintenance_log",
+            "REFERENCED_COLUMN_NAME": "maintenance_log_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "return_receipts",
+            "CONSTRAINT_NAME": "fk_final_8dc78abde09ee8de1f10",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_return_id",
+            "REFERENCED_TABLE_NAME": "asset_return",
+            "REFERENCED_COLUMN_NAME": "asset_return_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "scanner_api_token",
+            "CONSTRAINT_NAME": "fk_final_5f6d3f175375d1478836",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "CASCADE"
+        },
+        {
+            "TABLE_NAME": "unserviceable_report_versions",
+            "CONSTRAINT_NAME": "fk_final_b508870e10fe373a4637",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "report_id",
+            "REFERENCED_TABLE_NAME": "unserviceable_reports",
+            "REFERENCED_COLUMN_NAME": "id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "unserviceable_report_versions",
+            "CONSTRAINT_NAME": "fk_final_eb90eecf1ee0ccc8fbe2",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "actor_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "unserviceable_reports",
+            "CONSTRAINT_NAME": "fk_final_e381b1070affc50428e4",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "created_by",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "user",
+            "CONSTRAINT_NAME": "fk_user_department",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "department_id",
+            "REFERENCED_TABLE_NAME": "department",
+            "REFERENCED_COLUMN_NAME": "department_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "user",
+            "CONSTRAINT_NAME": "fk_user_status",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "status_id",
+            "REFERENCED_TABLE_NAME": "status",
+            "REFERENCED_COLUMN_NAME": "status_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "user",
+            "CONSTRAINT_NAME": "user_ibfk_1",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "user_type_id",
+            "REFERENCED_TABLE_NAME": "user_type",
+            "REFERENCED_COLUMN_NAME": "user_type_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "user",
+            "CONSTRAINT_NAME": "user_ibfk_2",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "office_id",
+            "REFERENCED_TABLE_NAME": "office",
+            "REFERENCED_COLUMN_NAME": "office_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "user_feature_permission",
+            "CONSTRAINT_NAME": "fk_final_f89f52f91fb7f6d93b9f",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "CASCADE"
+        },
+        {
+            "TABLE_NAME": "user_type_feature_permission",
+            "CONSTRAINT_NAME": "fk_final_e1e8051b6b8d4b5f6085",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "user_type_id",
+            "REFERENCED_TABLE_NAME": "user_type",
+            "REFERENCED_COLUMN_NAME": "user_type_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "CASCADE"
+        }
+    ],
+    "actual": [
+        {
+            "TABLE_NAME": "accountability_document",
+            "CONSTRAINT_NAME": "fk_acc_doc_issued_by_user",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "issued_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "accountability_document",
+            "CONSTRAINT_NAME": "fk_acc_doc_issued_to_user",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "issued_to_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "article",
+            "CONSTRAINT_NAME": "fk_article_classification",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "classification_id",
+            "REFERENCED_TABLE_NAME": "classification",
+            "REFERENCED_COLUMN_NAME": "classification_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset",
+            "CONSTRAINT_NAME": "asset_ibfk_2",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "location_id",
+            "REFERENCED_TABLE_NAME": "location",
+            "REFERENCED_COLUMN_NAME": "location_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset",
+            "CONSTRAINT_NAME": "asset_ibfk_3",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "status_id",
+            "REFERENCED_TABLE_NAME": "status",
+            "REFERENCED_COLUMN_NAME": "status_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset",
+            "CONSTRAINT_NAME": "asset_ibfk_4",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "office_id",
+            "REFERENCED_TABLE_NAME": "office",
+            "REFERENCED_COLUMN_NAME": "office_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset",
+            "CONSTRAINT_NAME": "asset_ibfk_6",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "supplier_id",
+            "REFERENCED_TABLE_NAME": "supplier",
+            "REFERENCED_COLUMN_NAME": "supplier_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset",
+            "CONSTRAINT_NAME": "asset_ibfk_7",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "condition_rate_id",
+            "REFERENCED_TABLE_NAME": "condition_rate",
+            "REFERENCED_COLUMN_NAME": "condition_rate_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset",
+            "CONSTRAINT_NAME": "fk_asset_article",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "article_id",
+            "REFERENCED_TABLE_NAME": "article",
+            "REFERENCED_COLUMN_NAME": "article_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset",
+            "CONSTRAINT_NAME": "fk_asset_batch",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_batch_id",
+            "REFERENCED_TABLE_NAME": "asset_batch",
+            "REFERENCED_COLUMN_NAME": "asset_batch_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "asset",
+            "CONSTRAINT_NAME": "fk_asset_classification_direct",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "classification_id",
+            "REFERENCED_TABLE_NAME": "classification",
+            "REFERENCED_COLUMN_NAME": "classification_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "asset",
+            "CONSTRAINT_NAME": "fk_final_34290ffef64e3ff3077d",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "unit_of_measure_id",
+            "REFERENCED_TABLE_NAME": "unit_of_measure",
+            "REFERENCED_COLUMN_NAME": "unit_of_measure_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset",
+            "CONSTRAINT_NAME": "fk_final_3eb8366409e3eb107044",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "fund_source",
+            "REFERENCED_TABLE_NAME": "fund_source",
+            "REFERENCED_COLUMN_NAME": "fund_code",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset",
+            "CONSTRAINT_NAME": "fk_final_875cafd7987d2b2a905a",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "registration_requested_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_batch",
+            "CONSTRAINT_NAME": "fk_asset_batch_article",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "article_id",
+            "REFERENCED_TABLE_NAME": "article",
+            "REFERENCED_COLUMN_NAME": "article_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_batch",
+            "CONSTRAINT_NAME": "fk_asset_batch_classification_direct",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "classification_id",
+            "REFERENCED_TABLE_NAME": "classification",
+            "REFERENCED_COLUMN_NAME": "classification_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "asset_batch",
+            "CONSTRAINT_NAME": "fk_asset_batch_delivery",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "delivery_id",
+            "REFERENCED_TABLE_NAME": "delivery",
+            "REFERENCED_COLUMN_NAME": "delivery_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_batch",
+            "CONSTRAINT_NAME": "fk_final_7953f47cd948ddc05f0b",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "fund_source",
+            "REFERENCED_TABLE_NAME": "fund_source",
+            "REFERENCED_COLUMN_NAME": "fund_code",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_batch",
+            "CONSTRAINT_NAME": "fk_final_b9aa84aef2258c2c33f9",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "unit_of_measure_id",
+            "REFERENCED_TABLE_NAME": "unit_of_measure",
+            "REFERENCED_COLUMN_NAME": "unit_of_measure_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_component",
+            "CONSTRAINT_NAME": "fk_asset_component_asset",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "CASCADE"
+        },
+        {
+            "TABLE_NAME": "asset_disposal_plan",
+            "CONSTRAINT_NAME": "fk_final_60350e50043090f263da",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_disposal_plan",
+            "CONSTRAINT_NAME": "fk_final_a5f2a77d2a917d409d91",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "recorded_by",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_lifecycle_review",
+            "CONSTRAINT_NAME": "fk_final_a16a46d011ffde68d312",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inspection_assignment_id",
+            "REFERENCED_TABLE_NAME": "inspection_assignment",
+            "REFERENCED_COLUMN_NAME": "inspection_assignment_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_lifecycle_review",
+            "CONSTRAINT_NAME": "fk_final_cf94ed1ac34fa92d84a3",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_lifecycle_review",
+            "CONSTRAINT_NAME": "fk_final_d587db41df406e4bbc7f",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "disposal_case_id",
+            "REFERENCED_TABLE_NAME": "disposal_case",
+            "REFERENCED_COLUMN_NAME": "disposal_case_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_lifecycle_review",
+            "CONSTRAINT_NAME": "fk_final_d755e44a11675048d85e",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "reviewed_by",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_maintenance_log",
+            "CONSTRAINT_NAME": "fk_aml_requested_by_user",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "requested_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "asset_maintenance_log",
+            "CONSTRAINT_NAME": "fk_asset_maintenance_log_technician_user",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "technician_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "asset_maintenance_log",
+            "CONSTRAINT_NAME": "fk_final_1b1a85ae78074fada909",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "resulting_condition_rate_id",
+            "REFERENCED_TABLE_NAME": "condition_rate",
+            "REFERENCED_COLUMN_NAME": "condition_rate_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_maintenance_log",
+            "CONSTRAINT_NAME": "fk_final_3228d51bb9e06c8d4b6a",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_maintenance_log",
+            "CONSTRAINT_NAME": "fk_final_878dc413c658d4b39a06",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "completed_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_return",
+            "CONSTRAINT_NAME": "fk_final_218c56d754b30c2f5e57",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "issuance_id",
+            "REFERENCED_TABLE_NAME": "issuance",
+            "REFERENCED_COLUMN_NAME": "issuance_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_return",
+            "CONSTRAINT_NAME": "fk_final_aef7e65b4e0e81ff5d75",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "accountability_document_id",
+            "REFERENCED_TABLE_NAME": "accountability_document",
+            "REFERENCED_COLUMN_NAME": "accountability_document_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_return",
+            "CONSTRAINT_NAME": "fk_final_c5d0e474e35e0a06819a",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "approved_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_return",
+            "CONSTRAINT_NAME": "fk_final_c66ec08a89ed0d31b25c",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_return",
+            "CONSTRAINT_NAME": "fk_final_dbb24df4b0679c9735f1",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "maintenance_log_id",
+            "REFERENCED_TABLE_NAME": "asset_maintenance_log",
+            "REFERENCED_COLUMN_NAME": "maintenance_log_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_return",
+            "CONSTRAINT_NAME": "fk_final_e5b426ea4ea223eda3ce",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inspection_assignment_id",
+            "REFERENCED_TABLE_NAME": "inspection_assignment",
+            "REFERENCED_COLUMN_NAME": "inspection_assignment_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_return",
+            "CONSTRAINT_NAME": "fk_final_eaf14730dcb8c50c260a",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "received_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_logs",
+            "CONSTRAINT_NAME": "asset_transfer_logs_ibfk_1",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_logs",
+            "CONSTRAINT_NAME": "fk_final_0d85ea9fdb3e21790789",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "transfer_from",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_logs",
+            "CONSTRAINT_NAME": "fk_final_5193e42782e4425fe6fc",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "approved_by",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_logs",
+            "CONSTRAINT_NAME": "fk_final_5a13f59edc7fff3e77f3",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "transfer_to",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_request",
+            "CONSTRAINT_NAME": "fk_final_6be7ba90536b07f56193",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "proposed_recipient_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_request",
+            "CONSTRAINT_NAME": "fk_final_7a1b696ee2f7d3f485bb",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "reviewed_by",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_request",
+            "CONSTRAINT_NAME": "fk_final_7c2c0d7318306bd51127",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "requested_by",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_request",
+            "CONSTRAINT_NAME": "fk_final_b0a23e0b4ecdb7d85f7b",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "current_issuance_id",
+            "REFERENCED_TABLE_NAME": "issuance",
+            "REFERENCED_COLUMN_NAME": "issuance_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_request",
+            "CONSTRAINT_NAME": "fk_final_b253421084f0a25660ce",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "completed_transfer_id",
+            "REFERENCED_TABLE_NAME": "asset_transfer_logs",
+            "REFERENCED_COLUMN_NAME": "asset_transfer_logs_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_request",
+            "CONSTRAINT_NAME": "fk_final_b292d72bb64460bb3495",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_request",
+            "CONSTRAINT_NAME": "fk_final_c687fca27f9c5983b739",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "open_asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_request",
+            "CONSTRAINT_NAME": "fk_final_ccffbcc2601a7e22f5c3",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "completed_document_id",
+            "REFERENCED_TABLE_NAME": "accountability_document",
+            "REFERENCED_COLUMN_NAME": "accountability_document_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "asset_transfer_request",
+            "CONSTRAINT_NAME": "fk_final_ec3f34e5de2ecb9139d3",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "legacy_maintenance_log_id",
+            "REFERENCED_TABLE_NAME": "asset_maintenance_log",
+            "REFERENCED_COLUMN_NAME": "maintenance_log_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "audit_trail",
+            "CONSTRAINT_NAME": "audit_trail_ibfk_1",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "delivery",
+            "CONSTRAINT_NAME": "fk_delivery_supplier",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "supplier_id",
+            "REFERENCED_TABLE_NAME": "supplier",
+            "REFERENCED_COLUMN_NAME": "supplier_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "department",
+            "CONSTRAINT_NAME": "fk_dept_head",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "department_head",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "disposal",
+            "CONSTRAINT_NAME": "fk_final_371d60cbf8a932c27c37",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "disposal",
+            "CONSTRAINT_NAME": "fk_final_5c88197a25896bc3d973",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_count_id",
+            "REFERENCED_TABLE_NAME": "inventory_count",
+            "REFERENCED_COLUMN_NAME": "inventory_count_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "disposal",
+            "CONSTRAINT_NAME": "fk_final_6f24934a5978eb611c25",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "disposal_type_id",
+            "REFERENCED_TABLE_NAME": "disposal_type",
+            "REFERENCED_COLUMN_NAME": "disposal_type_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "disposal",
+            "CONSTRAINT_NAME": "fk_final_eae5070540fee2deee7a",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "finalized_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "disposal_case",
+            "CONSTRAINT_NAME": "fk_final_1d0f2610985e3ad56727",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "finalized_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "disposal_case",
+            "CONSTRAINT_NAME": "fk_final_3518bcafa26865080869",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "recommended_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "disposal_case",
+            "CONSTRAINT_NAME": "fk_final_4ee9cfd92487df2c7ae1",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "disposal_id",
+            "REFERENCED_TABLE_NAME": "disposal",
+            "REFERENCED_COLUMN_NAME": "disposal_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "disposal_case",
+            "CONSTRAINT_NAME": "fk_final_67a7dd5b86ba502128fb",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "disposal_case",
+            "CONSTRAINT_NAME": "fk_final_cf13d068ba103a45e605",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "reviewed_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inspection_assignment",
+            "CONSTRAINT_NAME": "fk_final_0720cbf89f97ad97d050",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "delivery_id",
+            "REFERENCED_TABLE_NAME": "delivery",
+            "REFERENCED_COLUMN_NAME": "delivery_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inspection_assignment",
+            "CONSTRAINT_NAME": "fk_final_44420747c6eabde528ba",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "assigned_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inspection_assignment",
+            "CONSTRAINT_NAME": "fk_final_5455712d6b02069a1659",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_count_id",
+            "REFERENCED_TABLE_NAME": "inventory_count",
+            "REFERENCED_COLUMN_NAME": "inventory_count_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inspection_assignment",
+            "CONSTRAINT_NAME": "fk_final_56c7bf1b69ac53a93d85",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "clarification_requested_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inspection_assignment",
+            "CONSTRAINT_NAME": "fk_final_57ef47bd1d766dd36e2b",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inspection_assignment",
+            "CONSTRAINT_NAME": "fk_final_cc245de99144d0f098b1",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "assigned_to_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inspection_assignment",
+            "CONSTRAINT_NAME": "fk_final_f8ebc6c5d70351e66312",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "supplier_id",
+            "REFERENCED_TABLE_NAME": "supplier",
+            "REFERENCED_COLUMN_NAME": "supplier_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inspection_record",
+            "CONSTRAINT_NAME": "fk_final_14ffc56e245a806adddf",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inspector_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inspection_record",
+            "CONSTRAINT_NAME": "fk_final_6bdd4d3c84466d6789fe",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inspection_record",
+            "CONSTRAINT_NAME": "fk_final_c8d7247960f91a5df8d8",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inspection_assignment_id",
+            "REFERENCED_TABLE_NAME": "inspection_assignment",
+            "REFERENCED_COLUMN_NAME": "inspection_assignment_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inspection_record",
+            "CONSTRAINT_NAME": "fk_final_fd798de344948f3a2fc0",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "observed_condition_rate_id",
+            "REFERENCED_TABLE_NAME": "condition_rate",
+            "REFERENCED_COLUMN_NAME": "condition_rate_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count",
+            "CONSTRAINT_NAME": "fk_final_260f425ed10146160484",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count",
+            "CONSTRAINT_NAME": "fk_final_2c960a4bf542f4519947",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_count_session_id",
+            "REFERENCED_TABLE_NAME": "inventory_count_session",
+            "REFERENCED_COLUMN_NAME": "inventory_count_session_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count",
+            "CONSTRAINT_NAME": "fk_final_a35eb2f94038eb6f3f3b",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "discrepancy_verified_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count",
+            "CONSTRAINT_NAME": "fk_final_c42c16d239589d4949f6",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_session_helper_id",
+            "REFERENCED_TABLE_NAME": "inventory_session_helper",
+            "REFERENCED_COLUMN_NAME": "inventory_session_helper_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count",
+            "CONSTRAINT_NAME": "fk_final_d47d05b4c2da47fb5317",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "disposal_verified_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count",
+            "CONSTRAINT_NAME": "fk_final_e9f77980b554700d3b46",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "condition_verified_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count",
+            "CONSTRAINT_NAME": "fk_ic_condition",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "observed_condition_rate_id",
+            "REFERENCED_TABLE_NAME": "condition_rate",
+            "REFERENCED_COLUMN_NAME": "condition_rate_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "inventory_count",
+            "CONSTRAINT_NAME": "fk_ic_location",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "scanned_location_id",
+            "REFERENCED_TABLE_NAME": "location",
+            "REFERENCED_COLUMN_NAME": "location_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "inventory_count",
+            "CONSTRAINT_NAME": "fk_ic_user",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "scanned_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "inventory_count_session",
+            "CONSTRAINT_NAME": "fk_final_08928bf484935ad99b8e",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "started_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count_session",
+            "CONSTRAINT_NAME": "fk_final_5e75ef144d53bd7f3d86",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "assigned_clerk_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count_session",
+            "CONSTRAINT_NAME": "fk_final_819b091e87cb7d03fcda",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "assigned_inspector_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count_session",
+            "CONSTRAINT_NAME": "fk_final_d671954ef9b9a600788e",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "status_id",
+            "REFERENCED_TABLE_NAME": "status",
+            "REFERENCED_COLUMN_NAME": "status_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count_session",
+            "CONSTRAINT_NAME": "fk_final_d89d3071305ecdbb8dec",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "parent_inventory_session_id",
+            "REFERENCED_TABLE_NAME": "inventory_count_session",
+            "REFERENCED_COLUMN_NAME": "inventory_count_session_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count_session",
+            "CONSTRAINT_NAME": "fk_final_e15ab7b5abcfc239361f",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "created_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_count_session",
+            "CONSTRAINT_NAME": "fk_session_scope_department",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "department_id",
+            "REFERENCED_TABLE_NAME": "department",
+            "REFERENCED_COLUMN_NAME": "department_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_helper_invitation",
+            "CONSTRAINT_NAME": "fk_final_2b953881d3240a90b59a",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_count_session_id",
+            "REFERENCED_TABLE_NAME": "inventory_count_session",
+            "REFERENCED_COLUMN_NAME": "inventory_count_session_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_helper_invitation",
+            "CONSTRAINT_NAME": "fk_final_4a99c8b6b4b4106d7188",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "created_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_helper_invitation",
+            "CONSTRAINT_NAME": "fk_final_961ed854f5234263afad",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "office_id",
+            "REFERENCED_TABLE_NAME": "office",
+            "REFERENCED_COLUMN_NAME": "office_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_helper_invitation",
+            "CONSTRAINT_NAME": "fk_final_c7d50385e716f012000c",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_session_helper_id",
+            "REFERENCED_TABLE_NAME": "inventory_session_helper",
+            "REFERENCED_COLUMN_NAME": "inventory_session_helper_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_helper_scope_member",
+            "CONSTRAINT_NAME": "fk_final_444aacd2fc7e647f6587",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_session_helper_id",
+            "REFERENCED_TABLE_NAME": "inventory_session_helper",
+            "REFERENCED_COLUMN_NAME": "inventory_session_helper_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_helper_scope_member",
+            "CONSTRAINT_NAME": "fk_final_801fefc9aa06d4d0c251",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "invitation_id",
+            "REFERENCED_TABLE_NAME": "inventory_helper_invitation",
+            "REFERENCED_COLUMN_NAME": "id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_helper_session_scope",
+            "CONSTRAINT_NAME": "fk_final_334d22c1a21c1df42d33",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "invitation_id",
+            "REFERENCED_TABLE_NAME": "inventory_helper_invitation",
+            "REFERENCED_COLUMN_NAME": "id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_helper_session_scope",
+            "CONSTRAINT_NAME": "fk_final_8bac09b9a57b5a1f6ff0",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "scope_session_id",
+            "REFERENCED_TABLE_NAME": "inventory_count_session",
+            "REFERENCED_COLUMN_NAME": "inventory_count_session_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_physical_verification",
+            "CONSTRAINT_NAME": "fk_final_6e3c7269d202176a34bf",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "recorded_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_physical_verification",
+            "CONSTRAINT_NAME": "fk_final_72317657c7d9b97927fb",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "observed_condition_rate_id",
+            "REFERENCED_TABLE_NAME": "condition_rate",
+            "REFERENCED_COLUMN_NAME": "condition_rate_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_physical_verification",
+            "CONSTRAINT_NAME": "fk_final_7b2195187c9efb968da3",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_count_session_id",
+            "REFERENCED_TABLE_NAME": "inventory_count_session",
+            "REFERENCED_COLUMN_NAME": "inventory_count_session_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_physical_verification",
+            "CONSTRAINT_NAME": "fk_final_ed76338fd8a1bfc5c06f",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_report_snapshots",
+            "CONSTRAINT_NAME": "fk_final_4feab55199e7745ea55b",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_count_session_id",
+            "REFERENCED_TABLE_NAME": "inventory_count_session",
+            "REFERENCED_COLUMN_NAME": "inventory_count_session_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_report_snapshots",
+            "CONSTRAINT_NAME": "fk_final_bdc3f47cebed4271efaa",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "created_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_rescan",
+            "CONSTRAINT_NAME": "inventory_rescan_inventory_count_id_foreign",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_count_id",
+            "REFERENCED_TABLE_NAME": "inventory_count",
+            "REFERENCED_COLUMN_NAME": "inventory_count_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_rescan",
+            "CONSTRAINT_NAME": "inventory_rescan_open_inventory_count_id_foreign",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "open_inventory_count_id",
+            "REFERENCED_TABLE_NAME": "inventory_count",
+            "REFERENCED_COLUMN_NAME": "inventory_count_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_rescan",
+            "CONSTRAINT_NAME": "inventory_rescan_reviewed_by_user_id_foreign",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "reviewed_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_rescan",
+            "CONSTRAINT_NAME": "inventory_rescan_submitted_by_user_id_foreign",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "submitted_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_session_helper",
+            "CONSTRAINT_NAME": "fk_final_9eaa784b630aad9c4060",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_count_session_id",
+            "REFERENCED_TABLE_NAME": "inventory_count_session",
+            "REFERENCED_COLUMN_NAME": "inventory_count_session_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_session_office",
+            "CONSTRAINT_NAME": "fk_session_office_office",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "office_id",
+            "REFERENCED_TABLE_NAME": "office",
+            "REFERENCED_COLUMN_NAME": "office_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_session_office",
+            "CONSTRAINT_NAME": "fk_session_office_session",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_count_session_id",
+            "REFERENCED_TABLE_NAME": "inventory_count_session",
+            "REFERENCED_COLUMN_NAME": "inventory_count_session_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "inventory_user_session_join",
+            "CONSTRAINT_NAME": "fk_final_4b051714fc170545303d",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "CASCADE"
+        },
+        {
+            "TABLE_NAME": "inventory_user_session_join",
+            "CONSTRAINT_NAME": "fk_final_ab7fbd2138e5912921bf",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_count_session_id",
+            "REFERENCED_TABLE_NAME": "inventory_count_session",
+            "REFERENCED_COLUMN_NAME": "inventory_count_session_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "CASCADE"
+        },
+        {
+            "TABLE_NAME": "inventory_year_count",
+            "CONSTRAINT_NAME": "fk_final_778ef62158af44b1cc0e",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inventory_count_session_id",
+            "REFERENCED_TABLE_NAME": "inventory_count_session",
+            "REFERENCED_COLUMN_NAME": "inventory_count_session_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "issuance",
+            "CONSTRAINT_NAME": "fk_final_175a82f8937bdcad1d33",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "return_requested_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "issuance",
+            "CONSTRAINT_NAME": "fk_final_2d9c0022d6250b7f5d46",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inspected_by_user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "issuance",
+            "CONSTRAINT_NAME": "fk_issuance_acc_doc",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "accountability_document_id",
+            "REFERENCED_TABLE_NAME": "accountability_document",
+            "REFERENCED_COLUMN_NAME": "accountability_document_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "issuance",
+            "CONSTRAINT_NAME": "fk_issuance_issued_condition",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "issued_condition_rate_id",
+            "REFERENCED_TABLE_NAME": "condition_rate",
+            "REFERENCED_COLUMN_NAME": "condition_rate_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "issuance",
+            "CONSTRAINT_NAME": "fk_issuance_returned_condition",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "returned_condition_rate_id",
+            "REFERENCED_TABLE_NAME": "condition_rate",
+            "REFERENCED_COLUMN_NAME": "condition_rate_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "issuance",
+            "CONSTRAINT_NAME": "fk_issuance_status",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "status_id",
+            "REFERENCED_TABLE_NAME": "status",
+            "REFERENCED_COLUMN_NAME": "status_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "issuance",
+            "CONSTRAINT_NAME": "fk_trans_type",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "transaction_type_id",
+            "REFERENCED_TABLE_NAME": "transaction_type",
+            "REFERENCED_COLUMN_NAME": "transaction_type_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "issuance",
+            "CONSTRAINT_NAME": "issuance_ibfk_2",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "issuance_form_snapshots",
+            "CONSTRAINT_NAME": "fk_final_5daa9d9e2e5088c14c06",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "accountability_document_id",
+            "REFERENCED_TABLE_NAME": "accountability_document",
+            "REFERENCED_COLUMN_NAME": "accountability_document_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "lifecycle_notification",
+            "CONSTRAINT_NAME": "fk_final_24c3580bf2af2a05da5e",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "lifecycle_notification",
+            "CONSTRAINT_NAME": "fk_final_cfed99666c8c8a6ed08f",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "lifecycle_rule_version",
+            "CONSTRAINT_NAME": "fk_final_61feaf19ae51741cf084",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "created_by",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "location",
+            "CONSTRAINT_NAME": "fk_location_office",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "office_id",
+            "REFERENCED_TABLE_NAME": "office",
+            "REFERENCED_COLUMN_NAME": "office_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "notification",
+            "CONSTRAINT_NAME": "fk_notif_user",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "office",
+            "CONSTRAINT_NAME": "fk_office_department",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "department_id",
+            "REFERENCED_TABLE_NAME": "department",
+            "REFERENCED_COLUMN_NAME": "department_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "office",
+            "CONSTRAINT_NAME": "fk_office_head",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "head_of_office",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "SET NULL"
+        },
+        {
+            "TABLE_NAME": "replacement_rule_latest",
+            "CONSTRAINT_NAME": "fk_final_3dfde4e8f684e97c1b17",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "condition_rate_id",
+            "REFERENCED_TABLE_NAME": "condition_rate",
+            "REFERENCED_COLUMN_NAME": "condition_rate_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "replacement_rule_latest",
+            "CONSTRAINT_NAME": "fk_final_4e62a88072d71e54a7d5",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "status_id",
+            "REFERENCED_TABLE_NAME": "status",
+            "REFERENCED_COLUMN_NAME": "status_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "replacement_rule_latest",
+            "CONSTRAINT_NAME": "fk_rrl_asset",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_id",
+            "REFERENCED_TABLE_NAME": "asset",
+            "REFERENCED_COLUMN_NAME": "asset_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "CASCADE"
+        },
+        {
+            "TABLE_NAME": "report_inspection_assignment",
+            "CONSTRAINT_NAME": "fk_final_dbe0d93f63d8c52ab5f8",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "inspection_assignment_id",
+            "REFERENCED_TABLE_NAME": "inspection_assignment",
+            "REFERENCED_COLUMN_NAME": "inspection_assignment_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "report_inspection_assignment",
+            "CONSTRAINT_NAME": "fk_final_ea0c65df0bd1f71570f3",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "report_id",
+            "REFERENCED_TABLE_NAME": "unserviceable_reports",
+            "REFERENCED_COLUMN_NAME": "id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "return_receipts",
+            "CONSTRAINT_NAME": "fk_final_7ee501301a30c03ffee4",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "maintenance_log_id",
+            "REFERENCED_TABLE_NAME": "asset_maintenance_log",
+            "REFERENCED_COLUMN_NAME": "maintenance_log_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "return_receipts",
+            "CONSTRAINT_NAME": "fk_final_8dc78abde09ee8de1f10",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "asset_return_id",
+            "REFERENCED_TABLE_NAME": "asset_return",
+            "REFERENCED_COLUMN_NAME": "asset_return_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "scanner_api_token",
+            "CONSTRAINT_NAME": "fk_final_5f6d3f175375d1478836",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "CASCADE"
+        },
+        {
+            "TABLE_NAME": "unserviceable_reports",
+            "CONSTRAINT_NAME": "fk_final_e381b1070affc50428e4",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "created_by",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "unserviceable_report_versions",
+            "CONSTRAINT_NAME": "fk_final_b508870e10fe373a4637",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "report_id",
+            "REFERENCED_TABLE_NAME": "unserviceable_reports",
+            "REFERENCED_COLUMN_NAME": "id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "unserviceable_report_versions",
+            "CONSTRAINT_NAME": "fk_final_eb90eecf1ee0ccc8fbe2",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "actor_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "user",
+            "CONSTRAINT_NAME": "fk_user_department",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "department_id",
+            "REFERENCED_TABLE_NAME": "department",
+            "REFERENCED_COLUMN_NAME": "department_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "user",
+            "CONSTRAINT_NAME": "fk_user_status",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "status_id",
+            "REFERENCED_TABLE_NAME": "status",
+            "REFERENCED_COLUMN_NAME": "status_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "user",
+            "CONSTRAINT_NAME": "user_ibfk_1",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "user_type_id",
+            "REFERENCED_TABLE_NAME": "user_type",
+            "REFERENCED_COLUMN_NAME": "user_type_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "user",
+            "CONSTRAINT_NAME": "user_ibfk_2",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "office_id",
+            "REFERENCED_TABLE_NAME": "office",
+            "REFERENCED_COLUMN_NAME": "office_id",
+            "UPDATE_RULE": "RESTRICT",
+            "DELETE_RULE": "RESTRICT"
+        },
+        {
+            "TABLE_NAME": "user_feature_permission",
+            "CONSTRAINT_NAME": "fk_final_f89f52f91fb7f6d93b9f",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "user_id",
+            "REFERENCED_TABLE_NAME": "user",
+            "REFERENCED_COLUMN_NAME": "user_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "CASCADE"
+        },
+        {
+            "TABLE_NAME": "user_type_feature_permission",
+            "CONSTRAINT_NAME": "fk_final_e1e8051b6b8d4b5f6085",
+            "ORDINAL_POSITION": 1,
+            "COLUMN_NAME": "user_type_id",
+            "REFERENCED_TABLE_NAME": "user_type",
+            "REFERENCED_COLUMN_NAME": "user_type_id",
+            "UPDATE_RULE": "CASCADE",
+            "DELETE_RULE": "CASCADE"
+        }
+    ]
+}
