@@ -1,0 +1,54 @@
+{
+  "format_version": 1,
+  "baseline_id": "pcpe-phase1a-v1",
+  "generated_at": "2026-10-07T00:01:09.665107+08:00",
+  "strategy": "B: verified baseline SQL plus future incremental migrations",
+  "mariadb_version": "10.4.32-MariaDB",
+  "expected_counts": {
+    "tables": 58,
+    "columns": 542,
+    "primary_keys": 58,
+    "unique_indexes": 30,
+    "ordinary_indexes": 144,
+    "foreign_keys": 148,
+    "check_constraints": 4
+  },
+  "source_provenance": {
+    "source_database": "pcpe_inventory_db",
+    "verified_current_capture_at": "2026-10-06T23:58:02+08:00",
+    "original_schema_capture_at": "2026-10-01T13:52:38+08:00",
+    "original_schema_sha256": "3164baa2cec1f3caa04b541a431901581a132bf4a3cc0bb1b2f5376c7ac34621",
+    "production_metadata_matches_approved_baseline": true,
+    "generation_method": "Verified current SHOW CREATE TABLE plus information_schema; no migration replay. Remove only table-level AUTO_INCREMENT next counters; add import-session settings.",
+    "server_modes": {
+      "version": "10.4.32-MariaDB",
+      "explicit_defaults_for_timestamp": 0,
+      "sql_mode": "NO_ZERO_IN_DATE,NO_ZERO_DATE,NO_ENGINE_SUBSTITUTION"
+    }
+  },
+  "historical_migrations_part_of_execution": false,
+  "historical_migrations_exclusion": "All 51 historical migration files are not part of baseline execution; no file is executed, moved or archived in Phase 1B-1.",
+  "contains_production_business_rows": false,
+  "contains_credentials_or_token_values": false,
+  "creates_migration_registry": false,
+  "executes_automatically": false,
+  "reference_data_is_declarative_only": true,
+  "files": {
+    "schema.sql": {
+      "sha256": "bad4526f1ea42a2b52b1fa63f20d784d940a107811913ba3a68217bdccd00880",
+      "bytes": 64306
+    },
+    "schema.json": {
+      "sha256": "ce0f609cd28c02156da31012fc0c17067aa90a011ba32b8c619f4e285f370173",
+      "bytes": 407022
+    },
+    "reference-data.json": {
+      "sha256": "571c94d96edc687cd31ade0390e196ba338d63935ef7fc8f950a548a2e46ebf8",
+      "bytes": 21784
+    },
+    "README.md": {
+      "sha256": "9475d6d4531b983a705f3962134a9aa27318535ca1912f5b480f783c94091f5b",
+      "bytes": 7169
+    }
+  }
+}

@@ -1,6 +1,19 @@
 # PCPE-Inventory-Management-System
 Physical Count of Property &amp; Equipment Inventory Management System
 
+## Repository structure
+
+This repository contains the system's source code together:
+
+- `inventory-frontend/`: web frontend.
+- `backend-laravel/`: Laravel backend, API, database schema, and migrations.
+- `pcpe_scanner_app/`: mobile scanner application.
+- `docs/`: system documentation.
+
+Clone this repository normally; `backend-laravel/` is a regular tracked folder and requires no separate repository or submodule initialization. Commit frontend, backend, and mobile changes from this repository.
+
+For a new checkout, install each application's dependencies and configure its local environment. The backend's `.env.example` is included as a configuration template; actual `.env` files, Composer dependencies, and generated storage files remain local.
+
 
 Current database documentation: [verified schema and architecture](docs/database-current.md), [ERD](docs/manuscript-database-erd.md), and [data dictionary](docs/database-data-dictionary.md).
 

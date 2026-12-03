@@ -1,3 +1,0 @@
-[submodule "backend-laravel"]
-	path = backend-laravel
-	url = https://github.com/Mitchi001/PCPE-Inventory-Backend.git

@@ -1,0 +1,770 @@
+{
+  "format_version": 1,
+  "baseline_id": "pcpe-phase1a-v1",
+  "policy": {
+    "execution": "Declarative reference manifest only; no seed code is included or run.",
+    "safe_to_seed_meaning": "Approved for a later controlled fresh-install seeder, never permission to rewrite an existing deployment.",
+    "immutable_meaning": "Fixed compatibility identifier/value for this baseline; does not impose a new application restriction.",
+    "configurable_meaning": "Administrators can manage these catalog values; preserve existing values on upgrade.",
+    "descriptions": "Descriptions accompany approved reference rows; no user or business records are included."
+  },
+  "entries": [
+    {
+      "table": "status",
+      "identifier": {
+        "status_id": 1
+      },
+      "value": {
+        "status_label": "In Stock",
+        "description": "Item is in the Supply Office and available for issuance."
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "status",
+      "identifier": {
+        "status_id": 2
+      },
+      "value": {
+        "status_label": "Issued",
+        "description": "Item is currently assigned to an End User (Faculty/Staff)."
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "status",
+      "identifier": {
+        "status_id": 3
+      },
+      "value": {
+        "status_label": "Under Inspection",
+        "description": "Item was returned by End User and is awaiting inspection."
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "status",
+      "identifier": {
+        "status_id": 4
+      },
+      "value": {
+        "status_label": "Maintenance",
+        "description": "Item is damaged or currently under repair."
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "status",
+      "identifier": {
+        "status_id": 5
+      },
+      "value": {
+        "status_label": "Condemned",
+        "description": "Item is beyond repair and ready for disposal."
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "status",
+      "identifier": {
+        "status_id": 6
+      },
+      "value": {
+        "status_label": "Lost",
+        "description": "Item cannot be located or was reported lost."
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "status",
+      "identifier": {
+        "status_id": 7
+      },
+      "value": {
+        "status_label": "Disposed",
+        "description": "Item has been permanently removed via auction, destruction, or donation."
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "status",
+      "identifier": {
+        "status_id": 8
+      },
+      "value": {
+        "status_label": "Pending",
+        "description": "Request has been submitted but not yet approved by Supply Officer."
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "status",
+      "identifier": {
+        "status_id": 9
+      },
+      "value": {
+        "status_label": "Approved",
+        "description": "Request is approved; item is ready for pickup."
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "status",
+      "identifier": {
+        "status_id": 11
+      },
+      "value": {
+        "status_label": "Rejected",
+        "description": "Request was denied by the Supply Officer."
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "status",
+      "identifier": {
+        "status_id": 12
+      },
+      "value": {
+        "status_label": "Cancelled",
+        "description": "Request was cancelled by the End User."
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "status",
+      "identifier": {
+        "status_id": 13
+      },
+      "value": {
+        "status_label": "Ongoing",
+        "description": "The physical count is currently happening."
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "status",
+      "identifier": {
+        "status_id": 14
+      },
+      "value": {
+        "status_label": "Completed",
+        "description": "The physical count is finished and reports are generated."
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "status",
+      "identifier": {
+        "status_id": 15
+      },
+      "value": {
+        "status_label": "Discrepancy Found",
+        "description": "Count finished but numbers do not match records."
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "status",
+      "identifier": {
+        "status_id": 16
+      },
+      "value": {
+        "status_label": "Active",
+        "description": "User can log in and access the system."
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "status",
+      "identifier": {
+        "status_id": 17
+      },
+      "value": {
+        "status_label": "Disabled",
+        "description": "User account is locked. Cannot log in (e.g. Resigned/Suspended)."
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "status",
+      "identifier": {
+        "status_id": 18
+      },
+      "value": {
+        "status_label": "Match",
+        "description": "Physical count result matches system records."
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "status",
+      "identifier": {
+        "status_id": 19
+      },
+      "value": {
+        "status_label": "Mismatch",
+        "description": "Physical count result does not match system records."
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "status",
+      "identifier": {
+        "status_id": 20
+      },
+      "value": {
+        "status_label": "Missing",
+        "description": "Item was not found during physical count."
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "status",
+      "identifier": {
+        "status_id": 21
+      },
+      "value": {
+        "status_label": "Unverified",
+        "description": "Item has not yet been physically verified."
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "user_type",
+      "identifier": {
+        "user_type_id": 1
+      },
+      "value": {
+        "role": "Admin"
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "user_type",
+      "identifier": {
+        "user_type_id": 2
+      },
+      "value": {
+        "role": "Property Custodian"
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "user_type",
+      "identifier": {
+        "user_type_id": 3
+      },
+      "value": {
+        "role": "End User"
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "user_type",
+      "identifier": {
+        "user_type_id": 4
+      },
+      "value": {
+        "role": "Clerk Inventory"
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "user_type",
+      "identifier": {
+        "user_type_id": 6
+      },
+      "value": {
+        "role": "Technician"
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "user_type",
+      "identifier": {
+        "user_type_id": 7
+      },
+      "value": {
+        "role": "Inspector"
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "user_type",
+      "identifier": {
+        "user_type_id": 8
+      },
+      "value": {
+        "role": "Head Technician - IT"
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "user_type",
+      "identifier": {
+        "user_type_id": 9
+      },
+      "value": {
+        "role": "Head Technician - Non-IT"
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "condition_rate",
+      "identifier": {
+        "condition_rate_id": 1
+      },
+      "value": {
+        "condition_label": "New",
+        "description": null
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "condition_rate",
+      "identifier": {
+        "condition_rate_id": 2
+      },
+      "value": {
+        "condition_label": "Good",
+        "description": null
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "condition_rate",
+      "identifier": {
+        "condition_rate_id": 3
+      },
+      "value": {
+        "condition_label": "Fair",
+        "description": null
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "condition_rate",
+      "identifier": {
+        "condition_rate_id": 4
+      },
+      "value": {
+        "condition_label": "Poor",
+        "description": null
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "condition_rate",
+      "identifier": {
+        "condition_rate_id": 5
+      },
+      "value": {
+        "condition_label": "Unserviceable",
+        "description": null
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "transaction_type",
+      "identifier": {
+        "transaction_type_id": 1
+      },
+      "value": {
+        "type_name": "Issuance",
+        "description": "Releasing item to end user"
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "transaction_type",
+      "identifier": {
+        "transaction_type_id": 2
+      },
+      "value": {
+        "type_name": "Return",
+        "description": "Receiving item from end user"
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "transaction_type",
+      "identifier": {
+        "transaction_type_id": 3
+      },
+      "value": {
+        "type_name": "Disposal",
+        "description": "Removing item from inventory"
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "transaction_type",
+      "identifier": {
+        "transaction_type_id": 4
+      },
+      "value": {
+        "type_name": "Transfer",
+        "description": "Moving item between users"
+      },
+      "required": true,
+      "mutability": "immutable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "fund_source",
+      "identifier": {
+        "fund_source_id": 1
+      },
+      "value": {
+        "fund_code": "GF",
+        "fund_name": "General Fund"
+      },
+      "required": true,
+      "mutability": "configurable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "fund_source",
+      "identifier": {
+        "fund_source_id": 2
+      },
+      "value": {
+        "fund_code": "STF",
+        "fund_name": "Special Trust Fund"
+      },
+      "required": true,
+      "mutability": "configurable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "disposal_type",
+      "identifier": {
+        "disposal_type_id": 1
+      },
+      "value": {
+        "mode_of_disposal": "Auction"
+      },
+      "required": true,
+      "mutability": "configurable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "disposal_type",
+      "identifier": {
+        "disposal_type_id": 2
+      },
+      "value": {
+        "mode_of_disposal": "Destruction"
+      },
+      "required": true,
+      "mutability": "configurable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "disposal_type",
+      "identifier": {
+        "disposal_type_id": 3
+      },
+      "value": {
+        "mode_of_disposal": "Donation"
+      },
+      "required": true,
+      "mutability": "configurable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "disposal_type",
+      "identifier": {
+        "disposal_type_id": 4
+      },
+      "value": {
+        "mode_of_disposal": "Transfer"
+      },
+      "required": true,
+      "mutability": "configurable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    },
+    {
+      "table": "disposal_type",
+      "identifier": {
+        "disposal_type_id": 5
+      },
+      "value": {
+        "mode_of_disposal": "Other"
+      },
+      "required": true,
+      "mutability": "configurable",
+      "identifier_mutability": "immutable",
+      "safe_to_seed": true,
+      "seed_scope": "fresh-install-only",
+      "preserve_existing": true,
+      "on_conflict": "abort-without-overwrite"
+    }
+  ],
+  "deferred_decisions": [
+    {
+      "category": "unit_of_measure",
+      "included": false,
+      "reason": "Current catalog is administrator-managed. Explicit approval to distribute its values as baseline reference rows is not established by the conditional scope; no unit rows exported."
+    },
+    {
+      "category": "disposal_type custom modes",
+      "included": false,
+      "reason": "Only five runtime defaults are included. The observed Sale entry is not an approved default and is preserved only in existing deployments."
+    },
+    {
+      "category": "lifecycle_rule_version",
+      "included": false,
+      "reason": "Version history is not reference seed data. A future fresh-install rule bootstrap needs a separate reviewed policy; do not copy live history."
+    },
+    {
+      "category": "organization catalogs and application settings",
+      "included": false,
+      "reason": "Office, department, location, supplier, article/classification and stored settings are installation-specific and excluded."
+    }
+  ]
+}

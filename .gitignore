@@ -10,6 +10,7 @@ Thumbs.db
 # Env files
 .env
 .env.*
+!/backend-laravel/.env.example
 
 # Node / frontend
 inventory-frontend/node_modules/
@@ -22,3 +23,6 @@ inventory-frontend/build/
 # Private database backups for unit normalization
 /.tmp/unit-of-measure-cleanup-*/
 /.tmp/phpmyadmin-connection-*/
+
+# Local repository-conversion backups (include private Git metadata)
+/.tmp/repository-conversion/
