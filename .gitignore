@@ -17,12 +17,22 @@ inventory-frontend/node_modules/
 inventory-frontend/dist/
 inventory-frontend/build/
 
-# Optional: ignore user-uploaded files
-# uploads/
+# Local browser, rendering, and maintenance artifacts
+/.vite/
+/.tmp/*
+!/.tmp/.htaccess
+/cookies.txt
 
-# Private database backups for unit normalization
-/.tmp/unit-of-measure-cleanup-*/
-/.tmp/phpmyadmin-connection-*/
+# Private recovery backups; keep Apache access protection
+/backups/*
+!/backups/.htaccess
 
-# Local repository-conversion backups (include private Git metadata)
-/.tmp/repository-conversion/
+# Retired PHP prototype sources kept only as local archives
+/api_legacy_backup/*
+!/api_legacy_backup/.htaccess
+/archive_legacy_php/*
+!/archive_legacy_php/.htaccess
+/includes/*
+!/includes/.htaccess
+/CSS/
+/img/

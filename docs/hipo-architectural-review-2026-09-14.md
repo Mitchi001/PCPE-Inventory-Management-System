@@ -90,7 +90,7 @@ These identifiers refer to actual code, not manuscript assumptions:
 | **RETURN** | [AssetReturnWorkflow](../backend-laravel/app/Services/AssetReturnWorkflow.php): `sendForInspection`, `approve`, `decline`, receipt processing; [ReturnReceiptDialog.jsx](../inventory-frontend/src/ReturnReceiptDialog.jsx) |
 | **INSPECT** | [InspectionsController](../backend-laravel/app/Http/Controllers/Api/InspectionsController.php): retrieval, assignment, scanning, submission, history |
 | **REPORT** | [ReportsController](../backend-laravel/app/Http/Controllers/Api/ReportsController.php): `index`, `physicalCountPpeReport`; [Reports.jsx](../inventory-frontend/src/Reports.jsx), [RpcspReport.jsx](../inventory-frontend/src/RpcspReport.jsx), [reportPdf.js](../inventory-frontend/src/reportPdf.js) |
-| **DB** | Direct inspection of `SHOW FULL TABLES`, `information_schema.COLUMNS`, and `KEY_COLUMN_USAGE`. [September 9 schema backup](../backups/mysql/pcpe_inventory_db-schema-20260909.sql) provides supporting historical DDL, but is not the complete current schema. |
+| **DB** | Direct inspection of `SHOW FULL TABLES`, `information_schema.COLUMNS`, and `KEY_COLUMN_USAGE`. The September 9 schema backup, `backups/mysql/pcpe_inventory_db-schema-20260909.sql` (private local archive, excluded from Git), provides supporting historical DDL, but is not the complete current schema. |
 
 ## SECTION 2 – HIPO TOP-LEVEL HIERARCHY
 

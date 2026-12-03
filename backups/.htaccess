@@ -1,0 +1,2 @@
+# Private recovery material is never a public endpoint.
+Require all denied

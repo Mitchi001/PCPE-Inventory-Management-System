@@ -14,6 +14,14 @@ Clone this repository normally; `backend-laravel/` is a regular tracked folder a
 
 For a new checkout, install each application's dependencies and configure its local environment. The backend's `.env.example` is included as a configuration template; actual `.env` files, Composer dependencies, and generated storage files remain local.
 
+## Repository housekeeping
+
+The current system uses the React frontend, Laravel API, and Flutter scanner. The retired PHP prototype in `api_legacy_backup/`, `archive_legacy_php/`, `includes/`, `CSS/`, and `img/` is excluded from Git. Existing local copies are retained as historical material; Apache protection files remain tracked for the retired paths.
+
+Browser caches, test screenshots, maintenance scratch files, cookie jars, and private recovery backups under `.tmp/`, `.vite/`, and `backups/` are also excluded. Local backup paths mentioned in dated reports remain private references and are not downloadable from GitHub. Preserve those local copies when they are needed for recovery.
+
+Current application source, database migrations and schema packages, dependency lockfiles, active `uploads/` images, report templates, thesis documents, and documentation remain tracked. Removing a file from Git tracking does not remove its existing local copy or erase earlier commits.
+
 
 Current database documentation: [verified schema and architecture](docs/database-current.md), [ERD](docs/manuscript-database-erd.md), and [data dictionary](docs/database-data-dictionary.md).
 
