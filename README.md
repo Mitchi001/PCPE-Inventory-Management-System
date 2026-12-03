@@ -52,3 +52,9 @@ Admin account counts, Access Permissions drafts, account confirmation dialogs, s
 ## Head technician workspace
 
 IT and Non-IT heads have team dashboards, matching queue filters, technician workload tables, clearer assignment dialogs and daily/monthly maintenance planning. See the [behavior and verification notes](docs/head-technician-improvements-2026-12-01.md). No database migration is required.
+
+## Database structure export
+
+A [schema-only SQL snapshot from the supplied export](backend-laravel/database/exports/pcpe-schema.sql) contains 59 tables and their indexes and constraints. It excludes application records, login accounts, scanner tokens, and migration-history rows; the migration registry is empty. This is a structure reference for a new empty development database. A usable installation still needs the documented baseline/migration workflow and separately prepared reference or demo data.
+
+The original full export is retained privately under the Git-ignored `backups/mysql/` directory. The immutable baseline and existing migrations remain unchanged.
