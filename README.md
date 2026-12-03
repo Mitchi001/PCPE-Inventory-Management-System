@@ -202,10 +202,6 @@ PCPE-Inventory-Management-System/
 │   └── tests/                      Backend and baseline checks
 ├── pcpe_scanner_app/               Flutter scanner application
 ├── uploads/                        Asset and profile images used by the app
-├── docs/                           Documentation on branch_1
-│   ├── forms/                      Spreadsheet report templates
-│   ├── thesis/                     Manuscripts and testing questionnaire
-│   └── reference/                  Original ERD reference image
 └── README.md
 ```
 
@@ -348,7 +344,7 @@ Deploy the generated `dist/` directory. Configure `VITE_LARAVEL_API_BASE_URL` fo
 
 ## Demo Credentials
 
-The following development accounts match the **Demo Accounts** shown on the login screen:
+The following development credentials are provided for a prepared demo environment:
 
 | Role | Username | Password |
 | --- | --- | --- |
@@ -356,6 +352,8 @@ The following development accounts match the **Demo Accounts** shown on the logi
 | Clerk Inventory | `clerk_inventory` | `password123` |
 | End User | `maria_clara` | `password123` |
 | Admin | `admin` | `admin123` |
+| Technician | `tech_legacy_3` | `password123` |
+| Head Technician | `headtech` | `password123` |
 
 These credentials work only in a demo database where the corresponding accounts and role/reference records have been provisioned. **The shared schema-only SQL export does not create these accounts.** Available sample seeders depend on existing PCPE data and are not a complete first-admin installer. Use these accounts for a prepared development/demo environment.
 
@@ -386,26 +384,11 @@ npm.cmd run build
 
 These check transfer validation/photo URL behavior and build the frontend into `inventory-frontend/dist/`. They do not replace device testing or verification of a provisioned MariaDB installation.
 
-## Documentation and Branch Workflow
+## Branch Workflow
 
 | Branch | Purpose |
 | --- | --- |
 | [main](https://github.com/Mitchi001/PCPE-Inventory-Management-System/tree/main) | Integrated application source without the top-level docs folder |
 | [branch_1](https://github.com/Mitchi001/PCPE-Inventory-Management-System/tree/branch_1) | Working source plus the complete documentation |
 
-Documentation links point to `branch_1` so they also work from `main`. Review documentation changes and conflicts when merging future work; the top-level docs folder is intentionally excluded from `main`.
-
-| Reference | Link |
-| --- | --- |
-| Database architecture and deployment boundaries | [Database guide](https://github.com/Mitchi001/PCPE-Inventory-Management-System/blob/branch_1/docs/database-current.md) |
-| ER diagrams | [ERD guide](https://github.com/Mitchi001/PCPE-Inventory-Management-System/blob/branch_1/docs/manuscript-database-erd.md) |
-| Data dictionary | [Database dictionary](https://github.com/Mitchi001/PCPE-Inventory-Management-System/blob/branch_1/docs/database-data-dictionary.md) |
-| Report templates | [Spreadsheet forms](https://github.com/Mitchi001/PCPE-Inventory-Management-System/tree/branch_1/docs/forms) |
-| Thesis and questionnaire | [Thesis documents](https://github.com/Mitchi001/PCPE-Inventory-Management-System/tree/branch_1/docs/thesis) |
-| Original ERD | [Reference image](https://github.com/Mitchi001/PCPE-Inventory-Management-System/blob/branch_1/docs/reference/Copy%20of%20ERD.png) |
-| Unserviceable asset list | [Workflow and deployment checks](https://github.com/Mitchi001/PCPE-Inventory-Management-System/blob/branch_1/docs/unserviceable-asset-list-2026-11-24.md) |
-| Notification read synchronization | [Notification notes](https://github.com/Mitchi001/PCPE-Inventory-Management-System/blob/branch_1/docs/notification-improvements-2026-12-01.md) |
-| Admin workspace | [Admin notes](https://github.com/Mitchi001/PCPE-Inventory-Management-System/blob/branch_1/docs/admin-workspace-improvements-2026-12-01.md) |
-| Head technician workspace | [Technician notes](https://github.com/Mitchi001/PCPE-Inventory-Management-System/blob/branch_1/docs/head-technician-improvements-2026-12-01.md) |
-
-Unserviceable flags and synchronized notification reads require their corresponding additive migrations on older installations; the linked deployment notes identify them. Schema changes belong to the controlled deployment workflow, using schema-deployment credentials rather than the normal runtime account. Dated reports remain historical records.
+The top-level documentation stays on `branch_1` and is excluded from `main`. Preserve this separation when merging future changes.
