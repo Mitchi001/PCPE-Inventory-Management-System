@@ -10,6 +10,8 @@ This repository contains the system's source code together:
 - `pcpe_scanner_app/`: mobile scanner application.
 - `docs/`: system documentation.
 
+Supporting documents are organized into [spreadsheet report forms](docs/forms/), [thesis manuscripts and the testing questionnaire](docs/thesis/), and [the original ERD reference image](docs/reference/Copy%20of%20ERD.png). These retain their original filenames and contents.
+
 Clone this repository normally; `backend-laravel/` is a regular tracked folder and requires no separate repository or submodule initialization. Commit frontend, backend, and mobile changes from this repository.
 
 For a new checkout, install each application's dependencies and configure its local environment. The backend's `.env.example` is included as a configuration template; actual `.env` files, Composer dependencies, and generated storage files remain local.

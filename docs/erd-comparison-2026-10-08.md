@@ -4,7 +4,7 @@ Documentation corrections only. No database tables, columns or constraints were 
 
 ## Sources and limits
 
-The original `Copy of ERD.png` was visually inspected. It contains 25 entity boxes, 24 current counterparts after the maintenance alias correction, and one absent entity. Dense unlabeled image connectors cannot establish exact constraint names; the final physical graph is derived from verified metadata. The September 16 Mermaid source and 47-table metadata are retained under [database-history/2026-09-16](database-history/2026-09-16/). Current authority is the live-verified frozen baseline, not either older diagram.
+The original [Copy of ERD.png](reference/Copy%20of%20ERD.png) was visually inspected. It contains 25 entity boxes, 24 current counterparts after the maintenance alias correction, and one absent entity. Dense unlabeled image connectors cannot establish exact constraint names; the final physical graph is derived from verified metadata. The September 16 Mermaid source and 47-table metadata are retained under [database-history/2026-09-16](database-history/2026-09-16/). Current authority is the live-verified frozen baseline, not either older diagram.
 
 ## Compared with the 47-table Mermaid/dictionary
 

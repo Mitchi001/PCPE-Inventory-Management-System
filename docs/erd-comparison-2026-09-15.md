@@ -4,7 +4,7 @@
 
 Date: September 15, 2026.
 
-Compared [Copy of ERD.png](../Copy%20of%20ERD.png) with the configured live database using read-only SHOW CREATE TABLE queries. All 46 live table definitions match the captured manuscript schema, ignoring changing AUTO_INCREMENT counters. The PNG was visually transcribed; labels such as `technician [user_id (FK)]` are interpreted as aliases and called out below.
+Compared [Copy of ERD.png](reference/Copy%20of%20ERD.png) with the configured live database using read-only SHOW CREATE TABLE queries. All 46 live table definitions match the captured manuscript schema, ignoring changing AUTO_INCREMENT counters. The PNG was visually transcribed; labels such as `technician [user_id (FK)]` are interpreted as aliases and called out below.
 
 ## Conclusion
 
@@ -89,7 +89,7 @@ The retained `delivery` table and PO/invoice columns document references; their 
 
 ## Sources
 
-- [Original ERD image](../Copy%20of%20ERD.png)
+- [Original ERD image](reference/Copy%20of%20ERD.png)
 - [Complete data dictionary](manuscript-database-schema.md)
 - [Current database-enforced ER diagrams](manuscript-database-erd.md)
 - [Captured schema metadata](manuscript-schema-metadata.json)
