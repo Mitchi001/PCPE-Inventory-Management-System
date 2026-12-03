@@ -40,3 +40,6 @@ inventory-frontend/build/
 !/includes/.htaccess
 /CSS/
 /img/
+
+# Top-level documentation is retained on branch_1
+/docs/

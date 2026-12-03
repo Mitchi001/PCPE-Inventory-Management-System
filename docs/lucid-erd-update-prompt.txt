@@ -1,5 +1,0 @@
-Documentation/diagram edits only. Authority: pcpe-phase1a-v1, verified 2026-10-18.
-Use manuscript-database-erd.mmd (57 entities, 148 FKs), erd/*.mmd for module views, manuscript-schema-metadata.json (526 columns), and database-relationships-current.json for exact endpoints/cardinalities/actions.
-Show PK/FK and UK members; preserve composite key groups. Parent optionality follows FK nullability. No parent must have children. Do not invent relationships from names. migrations is separate technical infrastructure.
-Copy of ERD.png is historical: maintenance_log maps to asset_maintenance_log; chat_message is absent. See erd-comparison-2026-10-08.md for additions and attribute corrections. Keep asset_lifecycle_assessment, exclude asset_lifecycle_snapshot, include inventory_rescan.
-Do not apply future-normalization proposals to current diagrams. No SQL execution or application/schema/data/privilege changes are authorized by this diagram specification.

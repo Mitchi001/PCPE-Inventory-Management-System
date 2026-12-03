@@ -1,8 +1,0 @@
-{
-  "migration": "2026_09_26_000001_create_return_receipts",
-  "installed_at": "2026-09-26T05:30:03+00:00",
-  "return_receipts": true,
-  "return_receipt_sequences": true,
-  "existing_receipts_at_install": 0,
-  "method": "Idempotent migration up; existing migrations tablespace error 1813 prevents artisan migrate."
-}

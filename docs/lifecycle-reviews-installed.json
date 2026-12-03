@@ -1,8 +1,0 @@
-{
-    "installed_at": "2026-09-27T11:23:00+00:00",
-    "migration": "2026_09_27_000001_create_asset_lifecycle_reviews",
-    "method": "Targeted up() because existing migration registry has MariaDB tablespace error 1813",
-    "review_table_installed": true,
-    "existing_records_unchanged": true,
-    "review_count": 0
-}
