@@ -1,19 +1,8 @@
 # PCPE Inventory Management System
 
-A web and mobile system for the Physical Count of Property and Equipment. PCPE supports asset registration, accountability and issuance, physical inventory, inspections, maintenance, unserviceable property, disposal, and asset lifecycle review.
+A web and mobile system for the Physical Count of Property and Equipment. It supports asset registration, accountability and issuance, physical inventory, QR scanning, inspections, maintenance, unserviceable property, disposal, and asset lifecycle review.
 
-The React frontend, Laravel backend, and Flutter scanner are maintained in this repository. The backend is a regular tracked folder; a separate backend repository or submodule checkout is no longer required.
-
-## Main features
-
-- Asset records, property tags, accountability documents, issuance, transfers, and returns.
-- Annual physical inventory, QR scanning, helper invitations, findings, discrepancies, and rechecks.
-- Inspection assignments, technician work, IT and Non-IT head workspaces, and maintenance planning.
-- Unserviceable asset flags, shared report review, disposal planning, and completion checks.
-- Lifecycle assessments, review history, notifications, and optional AI narrative explanations.
-- User management, role and feature permissions, reference data, audit history, and printable reports.
-
-## Tech stack
+## Tech Stack
 
 | Layer | Technology |
 | --- | --- |
@@ -27,145 +16,177 @@ The React frontend, Laravel backend, and Flutter scanner are maintained in this 
 
 ## Prerequisites
 
-- Git and access to this private repository.
-- PHP 8.2+ and Composer, available from the terminal. Enable Composer's required PHP extensions, including PDO MySQL; PDO SQLite is also needed for the backend tests below.
-- Node.js satisfying `^20.19.0 || >=22.12.0`, with npm, as required by the installed Vite package.
-- A compatible MariaDB server. The database baseline was verified with MariaDB 10.4.32; compatibility with a different server version needs validation.
-- Apache/XAMPP for the local upload URLs used by the web frontend.
-- Optional: Flutter with Dart compatible with `^3.12.0`, plus the platform tools needed for the target device.
+- **Git** and access to this private repository.
+- **PHP 8.2+ and Composer**, available from the terminal. Enable Composer's required PHP extensions, including PDO MySQL; PDO SQLite is also needed for the backend tests below.
+- **Node.js and npm**, with Node.js satisfying `^20.19.0 || >=22.12.0`, as required by the installed Vite package.
+- **MariaDB** compatible with the supplied schema. The database baseline was verified with MariaDB 10.4.32; compatibility with a different server version needs validation.
+- **Apache/XAMPP** for the local upload URLs used by the web frontend.
+- Optional: **Flutter** with Dart compatible with `^3.12.0`, plus the platform tools needed for the target device.
 
 The commands below use PowerShell and a Windows/XAMPP checkout under `C:\xampp\htdocs`. Adjust paths for your computer. If PHP is absent from PATH, use `& C:\xampp\php\php.exe` in place of `php`. The `npm.cmd` spelling avoids PowerShell's npm script execution-policy issue.
 
 ## Setup
 
-These instructions are for a new development checkout. Existing installations should retain their environment files, application key, database, and uploads.
+These steps use a new Windows/XAMPP development checkout. Existing installations should retain their environment files, application key, database, and uploads.
 
-### 1. Clone the project
+Clone the complete working branch:
 
-~~~powershell
+```powershell
 cd C:\xampp\htdocs
 git clone --branch branch_1 https://github.com/Mitchi001/PCPE-Inventory-Management-System.git
 cd PCPE-Inventory-Management-System
-~~~
+```
 
-`branch_1` contains the full working project and top-level documentation. `main` contains the integrated application code without the top-level `docs/` folder.
+### 1. Database
 
-### 2. Install and configure the backend
+1. Start your intended MariaDB service. Confirm its host and port; the examples below use `127.0.0.1:3306`.
 
-~~~powershell
-cd backend-laravel
-composer install
-Copy-Item .env.example .env
-php artisan key:generate
-~~~
+2. Open the SQL client using an authorized schema-deployment account. Replace `YOUR_SCHEMA_ACCOUNT` with that account's username:
 
-The supplied Laravel environment template defaults to SQLite. Configure the new `backend-laravel/.env` for the PCPE MariaDB database instead:
+   ```powershell
+   & C:\xampp\mysql\bin\mysql.exe --host=127.0.0.1 --port=3306 --user=YOUR_SCHEMA_ACCOUNT --password
+   ```
 
-~~~dotenv
-APP_NAME="PCPE Inventory"
-APP_ENV=local
-APP_DEBUG=true
-APP_URL=http://127.0.0.1:8000
+3. For a structure-only review, create a **new empty development database**:
 
-DB_CONNECTION=mysql
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=pcpe_inventory_dev
-DB_USERNAME=pcpe_app
-DB_PASSWORD=your_local_database_password
+   ```sql
+   CREATE DATABASE pcpe_inventory_dev CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   USE pcpe_inventory_dev;
+   ```
 
-SESSION_DRIVER=file
-CACHE_STORE=file
-QUEUE_CONNECTION=sync
+4. Import the shared [schema snapshot](backend-laravel/database/exports/pcpe-schema.sql) from the SQL client:
 
-FRONTEND_URLS=https://localhost:5173,https://127.0.0.1:5173
-~~~
+   ```sql
+   SOURCE C:/xampp/htdocs/PCPE-Inventory-Management-System/backend-laravel/database/exports/pcpe-schema.sql;
+   ```
 
-Use your actual database port and an existing authorized application account. The file session/cache drivers and synchronous queue avoid requiring Laravel's default framework tables in the local example. Keep schema-deployment credentials separate from the normal application account.
+5. Provision the approved reference data, settings, permissions, and development accounts before testing login or business workflows. Configure an authorized runtime application account separately from the schema-deployment account.
 
-### 3. Prepare the database and accounts
+**Database scope:** the snapshot contains **59 tables**, indexes, and constraints, with no application rows, reference data, user accounts, or scanner tokens. Its migration registry is empty. Importing it alone does not create a working demo login.
 
-For an existing provisioned development database, configure its approved connection and confirm that its schema and migration registry match the application.
+The snapshot already includes changes newer than the immutable baseline. Establish the correct migration history through the documented deployment workflow before running migrations. The existing `composer setup` script invokes migrations automatically; the backend steps below use `composer install` instead.
 
-For a structure-only review database, the shareable export is [pcpe-schema.sql](backend-laravel/database/exports/pcpe-schema.sql). It contains **59 tables**, their indexes and constraints, and an **empty migration registry**. It contains no application records, reference rows, user accounts, or scanner tokens.
+For an existing provisioned database, use its approved connection and reviewed upgrade plan. Keep the [frozen baseline](backend-laravel/database/baseline/pcpe-phase1a-v1/README.md) intact. See the [database architecture](https://github.com/Mitchi001/PCPE-Inventory-Management-System/blob/branch_1/docs/database-current.md) and [baseline/adoption history](https://github.com/Mitchi001/PCPE-Inventory-Management-System/blob/branch_1/docs/database-baseline-adoption.md) for installation boundaries.
 
-Open the MariaDB/MySQL client using an authorized schema account:
+### 2. Backend (Laravel API)
 
-~~~powershell
-& C:\xampp\mysql\bin\mysql.exe --host=127.0.0.1 --port=3306 --user=YOUR_SCHEMA_ACCOUNT --password
-~~~
+1. Navigate to the backend directory:
 
-In that SQL client, create a new empty development database and import the snapshot:
+   ```powershell
+   cd backend-laravel
+   ```
 
-~~~sql
-CREATE DATABASE pcpe_inventory_dev CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE pcpe_inventory_dev;
-SOURCE C:/xampp/htdocs/PCPE-Inventory-Management-System/backend-laravel/database/exports/pcpe-schema.sql;
-~~~
+2. Install the backend dependencies:
 
-**Importing the snapshot alone does not produce a working login.** A usable installation also needs approved role, status, organization, settings and permission records, plus securely provisioned accounts. Arrange a sanitized development dataset and first-admin provisioning before testing those workflows.
+   ```powershell
+   composer install
+   ```
 
-The current snapshot already contains schema changes newer than the immutable baseline, but excludes the migration-history rows. Establish the correct migration registry through the documented deployment workflow before running migrations. The existing `composer setup` script invokes migrations automatically, so this guide uses `composer install` instead.
+3. Copy the environment template for this new checkout:
 
-Keep the frozen [baseline package](backend-laravel/database/baseline/pcpe-phase1a-v1/README.md) and existing migrations intact. See the [current database architecture](https://github.com/Mitchi001/PCPE-Inventory-Management-System/blob/branch_1/docs/database-current.md) and [baseline/adoption history](https://github.com/Mitchi001/PCPE-Inventory-Management-System/blob/branch_1/docs/database-baseline-adoption.md) for their scope and limits. Existing databases require a reviewed upgrade plan rather than importing either schema over their data.
+   ```powershell
+   Copy-Item .env.example .env
+   ```
 
-### 4. Start the backend
+4. Edit `backend-laravel/.env` with your local database connection. The supplied Laravel template defaults to SQLite; PCPE uses MariaDB through the MySQL driver:
 
-In a terminal inside `backend-laravel`:
+   ```dotenv
+   APP_NAME="PCPE Inventory"
+   APP_ENV=local
+   APP_DEBUG=true
+   APP_URL=http://127.0.0.1:8000
 
-~~~powershell
-php artisan serve --host=127.0.0.1 --port=8000
-~~~
+   DB_CONNECTION=mysql
+   DB_HOST=127.0.0.1
+   DB_PORT=3306
+   DB_DATABASE=pcpe_inventory_dev
+   DB_USERNAME=pcpe_app
+   DB_PASSWORD=your_local_database_password
 
-Check [http://127.0.0.1:8000/api/health](http://127.0.0.1:8000/api/health). This reports API reachability; it does not validate database contents or confirm that an account can sign in.
+   SESSION_DRIVER=file
+   CACHE_STORE=file
+   QUEUE_CONNECTION=sync
 
-### 5. Start the web frontend
+   FRONTEND_URLS=https://localhost:5173,https://127.0.0.1:5173
+   ```
 
-Open another terminal:
+   Use your actual database port and an existing authorized application account. These local file session/cache drivers and the synchronous queue avoid requiring Laravel's default framework tables.
 
-~~~powershell
-cd C:\xampp\htdocs\PCPE-Inventory-Management-System\inventory-frontend
-npm.cmd ci
-~~~
+5. Generate the application key for the new checkout:
 
-Create `inventory-frontend/.env.local` with:
+   ```powershell
+   php artisan key:generate
+   ```
 
-~~~dotenv
-VITE_LARAVEL_API_BASE_URL=/api
-~~~
+6. Optional: configure `AI_NARRATIVE_PROVIDER` and the matching provider's key/token fields in the private `.env`. Gemini, OpenAI, and GitHub Models configuration is defined in [config/services.php](backend-laravel/config/services.php). AI narratives supplement the recorded evidence and rule-based lifecycle assessment.
 
-Then start Vite:
+7. Start the development API:
 
-~~~powershell
-npm.cmd run dev
-~~~
+   ```powershell
+   php artisan serve --host=127.0.0.1 --port=8000
+   ```
 
-Open the HTTPS address printed by Vite, normally [https://localhost:5173](https://localhost:5173). Trust the local development certificate and allow camera access when testing scanning.
+8. Check [http://127.0.0.1:8000/api/health](http://127.0.0.1:8000/api/health). This confirms API reachability, not database readiness or successful account provisioning.
 
-The existing Vite configuration proxies `/api` to `http://127.0.0.1:8000` and `/PCPE-Inventory-Management-System/uploads` to Apache at `http://127.0.0.1`. Start Apache and keep the checkout at the corresponding XAMPP path for the supplied local image URLs. This development proxy is separate from production hosting.
+### 3. Frontend (React)
 
-### 6. Run the Flutter scanner (optional)
+1. Open a new terminal in the frontend directory:
 
-~~~powershell
-cd C:\xampp\htdocs\PCPE-Inventory-Management-System\pcpe_scanner_app
-flutter pub get
-flutter devices
-flutter run
-~~~
+   ```powershell
+   cd C:\xampp\htdocs\PCPE-Inventory-Management-System\inventory-frontend
+   ```
 
-For a phone on the local network, restart the backend with:
+2. Install dependencies from the lockfile:
 
-~~~powershell
-php artisan serve --host=0.0.0.0 --port=8000
-~~~
+   ```powershell
+   npm.cmd ci
+   ```
 
-Run that command from `backend-laravel`. In the scanner login screen, open **Server settings** and enter the server computer's actual URL, such as `http://192.168.1.50:8000/api`, then select **Test** and **Save**. The example IP is a placeholder. The phone must be able to reach the server and its API port.
+3. Create `inventory-frontend/.env.local` with:
+
+   ```dotenv
+   VITE_LARAVEL_API_BASE_URL=/api
+   ```
+
+4. Start the development server:
+
+   ```powershell
+   npm.cmd run dev
+   ```
+
+5. Open the HTTPS address printed by Vite, normally [https://localhost:5173](https://localhost:5173). Trust the local development certificate and allow camera access when testing scanning.
+
+Vite proxies `/api` to `http://127.0.0.1:8000` and `/PCPE-Inventory-Management-System/uploads` to Apache at `http://127.0.0.1`. Start Apache and retain the corresponding XAMPP checkout path for the supplied local image URLs. The development proxy is separate from production hosting.
+
+### 4. Mobile Scanner (Flutter, Optional)
+
+1. Open a terminal in the scanner project:
+
+   ```powershell
+   cd C:\xampp\htdocs\PCPE-Inventory-Management-System\pcpe_scanner_app
+   ```
+
+2. Install dependencies, select a connected device, and run:
+
+   ```powershell
+   flutter pub get
+   flutter devices
+   flutter run
+   ```
+
+3. For a phone on the local network, restart the API from `backend-laravel` with:
+
+   ```powershell
+   php artisan serve --host=0.0.0.0 --port=8000
+   ```
+
+4. In the scanner login screen, open **Server settings**. Enter the server computer's actual URL, such as `http://192.168.1.50:8000/api`, then select **Test** and **Save**. The example IP is a placeholder; the phone must be able to reach the server's API port.
 
 See the [scanner guide](pcpe_scanner_app/README.md) for clerk, helper, inspector, technician, and network behavior.
 
-## Project structure
+## Project Structure
 
-~~~text
+```text
 PCPE-Inventory-Management-System/
 ├── inventory-frontend/             React web application
 │   ├── src/                        Screens, workflows, and frontend tests
@@ -186,89 +207,186 @@ PCPE-Inventory-Management-System/
 │   ├── thesis/                     Manuscripts and testing questionnaire
 │   └── reference/                  Original ERD reference image
 └── README.md
-~~~
+```
+
+The backend is a regular tracked folder in this repository; no separate backend checkout or submodule initialization is required.
 
 Local recovery material under `backups/`, scratch files under `.tmp/`, browser caches, environment files, dependencies, and retired PHP prototype sources are excluded from Git. Existing local copies can remain on disk. Apache protection files for private and retired paths remain tracked.
 
-## API endpoints
+## API Endpoints
 
-All paths below include Laravel's `/api` prefix. Many POST endpoints select an operation through an `action` field; consult the corresponding controller for its payload and permission requirements.
+All paths include Laravel's `/api` prefix. Many POST endpoints select operations through an `action` field; consult the corresponding controller for the accepted payload and permission checks.
 
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| GET | `/api/health` | API reachability |
-| GET | `/api/auth` | Current authentication state |
-| POST | `/api/auth` | Login with username/password; logout with `action=logout` |
-| GET | `/api/dashboard` | Role-specific dashboard |
-| GET, POST | `/api/assets` | Asset records and actions |
-| GET, POST | `/api/issuance` | Issuance, return, and related accountability actions |
-| GET, POST | `/api/transfer-requests` | Asset transfer requests |
-| GET, POST | `/api/inventory-sessions` | Inventory sessions and assignments |
-| GET, POST | `/api/inventory-counts` | Inventory scans and findings |
-| GET, POST | `/api/inventory-rescans` | Recheck requests and decisions |
-| GET, POST | `/api/physical-verifications` | Physical verification records |
-| GET, POST | `/api/inspections` | Inspection assignments and results |
-| GET, POST | `/api/alerts` | Lifecycle and maintenance actions |
-| GET, POST | `/api/unserviceable-assets` | Flagged assets and inspection queue |
-| GET, POST | `/api/unserviceable-reports` | Unified unserviceable report workflow |
-| GET, POST | `/api/reports` | Reports and saved versions |
-| GET | `/api/return-receipts` | Return receipt records |
-| GET, POST | `/api/users`, `/api/end-users` | Account management |
-| GET, POST | `/api/data-management`, `/api/settings` | Reference data and settings |
-| GET, POST | `/api/lifecycle-rules`, `/api/lifecycle-reviews` | Lifecycle configuration and review |
-| GET | `/api/lifecycle-notifications` | Lifecycle notices |
-| GET, POST | `/api/notification-read-state` | Account-level notification read state |
+### Authentication and Dashboard
+
+- `GET /api/health` - API reachability.
+- `GET /api/auth` - Current authentication state.
+- `POST /api/auth` - Login with `username` and `password`.
+- `POST /api/auth` - Logout with `action=logout`.
+- `GET /api/dashboard` - Role-specific dashboard.
+
+### Assets and Accountability
+
+- `GET, POST /api/assets` - Asset records and actions.
+- `GET, POST /api/issuance` - Issuance, returns, and accountability actions.
+- `GET, POST /api/transfer-requests` - Asset transfer requests.
+
+### Inventory and Scanning
+
+- `GET, POST /api/inventory-sessions` - Inventory sessions and assignments.
+- `GET, POST /api/inventory-counts` - Scans and findings.
+- `GET, POST /api/inventory-rescans` - Recheck requests and decisions.
+- `GET, POST /api/physical-verifications` - Physical verification records.
+
+### Inspection, Maintenance, and Lifecycle
+
+- `GET, POST /api/inspections` - Inspection assignments and results.
+- `GET, POST /api/alerts` - Lifecycle and maintenance actions.
+- `GET, POST /api/lifecycle-rules` - Lifecycle configuration.
+- `GET, POST /api/lifecycle-reviews` - Lifecycle reviews.
+- `GET /api/lifecycle-notifications` - Lifecycle notices.
+
+### Unserviceable Property and Reports
+
+- `GET, POST /api/unserviceable-assets` - Flagged assets and inspection queue.
+- `GET, POST /api/unserviceable-reports` - Unified report workflow.
+- `GET, POST /api/reports` - Reports and saved versions.
+- `GET /api/return-receipts` - Return receipt records.
+
+### Administration and Notifications
+
+- `GET, POST /api/users` - User account management.
+- `GET, POST /api/end-users` - End-user account management.
+- `GET, POST /api/data-management` - Reference data.
+- `GET, POST /api/settings` - System and profile settings.
+- `GET, POST /api/notification-read-state` - Account-level notification read state.
 
 View the complete registered route list from `backend-laravel`:
 
-~~~powershell
+```powershell
 php artisan route:list --path=api
-~~~
+```
 
-## Roles and authentication
+## Security Features
 
-The application provides workspaces for Admin, Property Custodian, Clerk Inventory, Inspector, Technician, Head Technician - IT, Head Technician - Non-IT, and End User. Invited helpers use their assigned scanner scope.
+- Backend role and feature-permission checks for protected operations.
+- Active-account checks and login throttling at 10 requests per minute.
+- Session regeneration at login, with HttpOnly and SameSite=Lax cookie defaults.
+- Hashed scanner tokens with expiration checks.
+- Laravel password hashing and successful-login upgrades for supported legacy credentials.
+- Asset-image MIME checks for JPG, PNG, GIF, and WebP, with a 5 MB application limit.
+- Profile-picture MIME validation and request-field validation in the corresponding controllers.
+- Apache deny files for private backup directories and retired maintenance paths.
 
-Web requests use sessions; scanner clients can use the returned API token. Login checks account status, regenerates the session, and is throttled to 10 requests per minute. Scanner tokens are stored as hashes and checked for expiration. Backend role and feature checks govern access to protected operations.
+Workspaces include Admin, Property Custodian, Clerk Inventory, Inspector, Technician, Head Technician - IT, Head Technician - Non-IT, and End User. Invited helpers use their assigned scanner scope.
 
-### Demo accounts
+## Production Deployment
 
-The shared SQL export contains no login accounts. Development hints on the login screen and sample seeders do not establish that those accounts exist in a new database. The sample seeders depend on existing PCPE reference data and records; they are not a complete first-admin installer. Use credentials issued for a separately provisioned demo environment.
+### 1. Environment
 
-## Optional AI narratives
+Configure the backend's private production `.env` using your actual deployment values:
 
-Configure the provider in the backend's private `.env` using `AI_NARRATIVE_PROVIDER` and its corresponding key/token fields from `.env.example`. Provider configuration is defined in [config/services.php](backend-laravel/config/services.php).
+```dotenv
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://api.inventory.example
 
-AI narratives supplement the recorded lifecycle evidence and rule-based assessment. Keep provider keys in local configuration; the environment template leaves provider secrets empty.
+DB_CONNECTION=mysql
+DB_HOST=your_database_host
+DB_PORT=3306
+DB_DATABASE=your_database_name
+DB_USERNAME=your_runtime_account
+DB_PASSWORD=your_runtime_password
+
+SESSION_SECURE_COOKIE=true
+SESSION_HTTP_ONLY=true
+SESSION_SAME_SITE=lax
+
+FRONTEND_URLS=https://inventory.example
+```
+
+These example frontend/API domains are same-site. Match cookie and CORS settings to your actual origin layout. Retain the installation's application key and keep provider keys in private configuration.
+
+### 2. PHP Configuration
+
+Enable the required PHP extensions, including PDO MySQL and Fileinfo. Configure PHP upload limits for the intended request sizes. For example:
+
+```ini
+file_uploads = On
+upload_max_filesize = 5M
+post_max_size = 16M
+```
+
+The application caps each asset picture at 5 MB. Adjust the total POST limit for batch uploads; profile uploads also depend on PHP and web-server limits.
+
+### 3. Web Server (Apache/Nginx)
+
+- Point the backend web root at `backend-laravel/public`.
+- Serve the frontend's built `dist/` directory.
+- Configure HTTPS, the deployed API URL, frontend origins, and upload URL mappings.
+- Serve uploads as static content and keep environment files, Git metadata, backups, and maintenance scripts outside public access.
+- Configure equivalent access protection for the selected server; Apache `.htaccess` rules do not configure Nginx.
+
+### 4. Frontend Build
+
+From `inventory-frontend`:
+
+```powershell
+npm.cmd ci
+npm.cmd run build
+```
+
+Deploy the generated `dist/` directory. Configure `VITE_LARAVEL_API_BASE_URL` for the deployed API **before building**. The Vite development proxy is not part of the production build.
+
+### 5. Database
+
+- Use a separately authorized schema account for reviewed schema deployments.
+- Keep the runtime account restricted to its required application operations.
+- Back up and verify the database before an approved upgrade.
+- Provision the correct reference data, permissions, accounts, and migration registry.
+- Keep full live exports in the ignored private backup location, with separate recovery copies as required.
+
+## Demo Credentials
+
+The following development accounts match the **Demo Accounts** shown on the login screen:
+
+| Role | Username | Password |
+| --- | --- | --- |
+| Property Custodian | `juan_custodian` | `password123` |
+| Clerk Inventory | `clerk_inventory` | `password123` |
+| End User | `maria_clara` | `password123` |
+| Admin | `admin` | `admin123` |
+
+These credentials work only in a demo database where the corresponding accounts and role/reference records have been provisioned. **The shared schema-only SQL export does not create these accounts.** Available sample seeders depend on existing PCPE data and are not a complete first-admin installer. Use these accounts for a prepared development/demo environment.
+
+## Recommended Improvements
+
+- Provide a sanitized demo dataset and repeatable first-admin provisioning.
+- Add CI checks at the repository root for the frontend, backend, and documentation.
+- Expand automated browser and physical-device workflow coverage.
+- Automate validation of shareable schema snapshots and their installation instructions.
+- Package a reproducible development environment after the database provisioning workflow is defined.
 
 ## Verification
 
 Run these focused checks from `backend-laravel` with PDO SQLite enabled:
 
-~~~powershell
+```powershell
 php vendor/phpunit/phpunit/phpunit --filter "ExampleTest|AccessHardeningTest" --do-not-cache-result
-~~~
+```
 
 They cover the basic application response and selected access checks using SQLite test fixtures.
 
 From `inventory-frontend`:
 
-~~~powershell
+```powershell
 node --test src/assetTransfer.test.js
 npm.cmd run build
-~~~
+```
 
 These check transfer validation/photo URL behavior and build the frontend into `inventory-frontend/dist/`. They do not replace device testing or verification of a provisioned MariaDB installation.
 
-## Deployment
-
-Build the frontend with `npm.cmd run build` and serve its `dist/` output through the web server. Point the backend web root at `backend-laravel/public`. Configure the deployed API URL, frontend origins, HTTPS, and upload URL mappings; the Vite development proxy does not supply these in production.
-
-Set `APP_ENV=production` and `APP_DEBUG=false`, retain the installation's application key, and configure secure cookies for the HTTPS deployment. Use a separate authorized schema account for reviewed migrations and keep the runtime account restricted to its required application operations.
-
-Keep private environment files, Git metadata, recovery backups, and maintenance scripts outside public access. Serve uploads as static content. Deployment requires the provisioned database, reference data, permissions, and accounts described above.
-
-## Documentation and branch workflow
+## Documentation and Branch Workflow
 
 | Branch | Purpose |
 | --- | --- |
