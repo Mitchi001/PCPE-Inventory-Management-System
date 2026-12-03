@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import './AssetPhoto.css';
 
-export default function AssetPhoto({ src, name }) {
+export default function AssetPhoto({ src, name, placeholder = 'No image available' }) {
   const [failed, setFailed] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const dialogRef = useRef(null);
@@ -17,13 +17,17 @@ export default function AssetPhoto({ src, name }) {
     };
   }, [expanded]);
 
-  if (!src || failed) return <span className="asset-photo-placeholder"><i className="far fa-image" aria-hidden="true" /><span>No image available</span></span>;
+  const imageFailed = () => { setExpanded(false); setFailed(true); };
+  if (!src || failed) return <span className="asset-photo-placeholder"><i className="far fa-image" aria-hidden="true" /><span>{placeholder}</span></span>;
 
   return <>
     <button ref={triggerRef} type="button" className="asset-photo-thumbnail" aria-label={`Enlarge photo of ${name}`} aria-haspopup="dialog" onClick={() => setExpanded(true)}>
-      <img src={src} alt={name} onError={() => setFailed(true)} />
+      <img src={src} alt={name} onError={imageFailed} />
     </button>
     {expanded && <dialog ref={dialogRef} className="asset-photo-dialog" aria-label={`Photo of ${name}`}
+      onKeyDown={event => {
+        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setExpanded(false); }
+      }}
       onCancel={event => { event.preventDefault(); event.stopPropagation(); setExpanded(false); }}
       onClick={event => {
         event.stopPropagation();
@@ -33,7 +37,7 @@ export default function AssetPhoto({ src, name }) {
         }
       }}>
       <div className="asset-photo-dialog-header"><strong>{name}</strong><button type="button" autoFocus aria-label="Close photo" onClick={() => setExpanded(false)}>&times;</button></div>
-      <img src={src} alt={name} />
+      <img src={src} alt={name} onError={imageFailed} />
     </dialog>}
   </>;
 }

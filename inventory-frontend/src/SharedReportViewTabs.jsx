@@ -1,9 +1,9 @@
 import { useId } from 'react';
 import './SharedReportView.css';
 
-const tabs = [['overview', 'Overview'], ['assets', 'Assets'], ['history', 'History'], ['print', 'Print preview']];
+const defaultTabs = [['overview', 'Overview'], ['assets', 'Assets'], ['history', 'History'], ['print', 'Print preview']];
 
-export default function SharedReportViewTabs({ value, onChange, busy, printBlocked, children }) {
+export default function SharedReportViewTabs({ value, onChange, busy, printBlocked, children, tabs = defaultTabs }) {
   const id = useId();
   const available = tabs.filter(([key]) => key !== 'print' || !printBlocked);
   const select = (event, key) => {

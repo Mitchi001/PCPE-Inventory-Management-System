@@ -23,6 +23,24 @@
 .page-account-notification span { font-size: 12px; line-height: 1.5; }
 .page-account-notification small { font-size: 11px; color: #526581; }
 .page-account-view-all { width: 100%; padding: 12px; border: 0; background: #f0ecfa; color: #392581; cursor: pointer; }
+.page-account-notification-header { display: flex; align-items: center; justify-content: space-between; padding-right: 12px; }
+.page-account-popover { display: flex; flex-direction: column; overflow: hidden; }
+.page-account-notification-items { overflow-y: auto; min-height: 0; }
+.page-account-notification-items > p { margin: 0; padding: 14px 16px; font-size: 13px; }
+.page-account-notification-header, .page-account-notification-tools, .page-account-view-all, .page-account-notification-error { flex-shrink: 0; }
+.page-account-notification-header h3:focus { outline: none; }
+.page-account-notification-header > button { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 6px; background: transparent; color: #526581; font-size: 22px; cursor: pointer; }
+.page-account-notification-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 0 12px 12px; }
+.page-account-notification-tools > div { display: flex; gap: 4px; }
+.page-account-notification-tools button { border: 0; border-radius: 5px; padding: 8px; background: transparent; color: #47318c; font: inherit; font-size: 12px; cursor: pointer; }
+.page-account-notification-tools button[aria-pressed="true"] { background: #f0ecfa; font-weight: 600; }
+.page-account-notification-tools button:disabled { opacity: .55; cursor: default; }
+.page-account-notification time { font-size: 11px; color: #526581; }
+.page-account-notification strong { font-size: 13px; }
+.page-account-notification > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.page-account-unread-dot { display: inline-block; width: 7px; height: 7px; margin-left: 7px; border-radius: 50%; background: #47318c; }
+.page-account-notification-error { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; background: #fffaf0; color: #715017; font-size: 12px; }
+.page-account-notification-error button { border: 1px solid #e3d4af; border-radius: 5px; background: white; color: inherit; padding: 8px; cursor: pointer; }
 @media (max-width: 600px) {
   .page-account-controls { flex-shrink: 1; }
   .page-account-popover { position: fixed; top: 100px; right: 16px; }

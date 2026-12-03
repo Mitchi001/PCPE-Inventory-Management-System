@@ -33,6 +33,15 @@ test('clerk notifications remain accessible from the bell without a sidebar entr
   assert.equal(canAccessStaffPage('Inspector', 'notifications'), false);
 });
 
+test('clerks and custodians can open the unserviceable list while respecting disabled features', () => {
+  for (const role of ['Clerk Inventory', 'Property Custodian']) {
+    assert.equal(getStaffNavItems(role).find(item => item.page === 'disposalVerification')?.label, 'Unserviceable Property');
+    assert.equal(canAccessStaffPage(role, 'disposalVerification'), true);
+    assert.equal(canAccessStaffPage(role, 'disposalVerification', ['disposalVerification']), false);
+  }
+  assert.equal(canAccessStaffPage('Technician', 'disposalVerification'), false);
+});
+
 test('custodian has no standalone inspection page but retains return review', () => {
   assert.equal(canAccessStaffPage('Property Custodian', 'inspections'), false);
   assert.equal(getStaffNavItems('Property Custodian').some(item => item.page === 'inspections'), false);

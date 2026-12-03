@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
-export default function ReportWorkspaceDialog({ enabled, title, busy, onClose, children, footer, contentKey, headerActions }) {
+export default function ReportWorkspaceDialog({ enabled, title, busy, onClose, children, footer, contentKey, headerActions, status, className = '' }) {
   const dialog = useRef(null);
   const focusedContent = useRef(null);
   const titleId = useId();
@@ -28,9 +28,9 @@ export default function ReportWorkspaceDialog({ enabled, title, busy, onClose, c
     body.querySelector('input:not([disabled]):not([readonly]), select:not([disabled])')?.focus({ preventScroll: true });
   }, [enabled, contentKey, busy]);
   if (!enabled) return <>{children}{footer}</>;
-  return createPortal(<dialog ref={dialog} className="report-workspace-dialog" aria-labelledby={titleId}
+  return createPortal(<dialog ref={dialog} className={'report-workspace-dialog ' + className} aria-labelledby={titleId}
     onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
-    <header><h3 id={titleId}>{title}</h3><div className="report-dialog-header-actions">{headerActions}<button type="button" className="btn btn-gray" disabled={busy} onClick={onClose}>Close</button></div></header>
+    <header><div className="report-dialog-title"><h3 id={titleId}>{title}</h3>{status}</div><div className="report-dialog-header-actions">{headerActions}<button type="button" className="btn btn-gray" disabled={busy} onClick={onClose}>Close</button></div></header>
     <div className="report-workspace-dialog-body unserviceable-reports shared-report-workspace" aria-busy={busy}>{children}</div>
     {footer && <footer className="report-workspace-footer">{footer}</footer>}
   </dialog>, document.body);

@@ -22,6 +22,12 @@ test('explicit return and maintenance scopes retain their purpose with report me
   assert.equal(inspectionType({ shared_report_id: 7, inspection_scope: 'Maintenance' }), 'Maintenance');
 });
 
+test('unserviceable flags describe an asset assessment and the separate custodian decision', () => {
+  assert.equal(inspectionType({ inspection_scope: 'Unserviceable' }), 'Unserviceable asset');
+  assert.match(inspectionHandoff({ inspection_scope: 'Unserviceable', status: 'Assigned' }), /condition/);
+  assert.match(inspectionHandoff({ inspection_scope: 'Unserviceable', status: 'Completed' }), /custodian/);
+});
+
 test('generic assignments do not infer a report link from instructions or missing IDs', () => {
   assert.equal(inspectionType({ reason_for_inspection: 'Committee report inspection PPE-26', inventory_count_id: null }), 'Asset');
   for (const shared_report_id of [null, undefined, '', 0, -1, 'unknown']) {

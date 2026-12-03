@@ -76,9 +76,13 @@
   color: #526581;
 }
 
-.enduser-notifications-copy small {
+.enduser-notifications-copy time {
   color: #64748b;
+  font-size: 12px;
 }
+
+.enduser-notification-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #47318c; }
+.enduser-notifications-page .inventory-notification-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; background: #fffaf0; color: #715017; }
 
 .enduser-notifications-page .btn {
   width: auto;

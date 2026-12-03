@@ -7,7 +7,12 @@ export default function AdminRowActions({ user, expanded, canConfigure, onStatus
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
-    const close = event => { if (!popover.current?.contains(event.target)) popover.current?.hidePopover(); };
+    const anchor = trigger.current.getBoundingClientRect();
+    const close = event => {
+      if (popover.current?.contains(event.target)) return;
+      const current = trigger.current.getBoundingClientRect();
+      if (event.type === 'resize' || Math.abs(current.left - anchor.left) > .5 || Math.abs(current.top - anchor.top) > .5) popover.current?.hidePopover();
+    };
     window.addEventListener('resize', close);
     window.addEventListener('scroll', close, true);
     return () => { window.removeEventListener('resize', close); window.removeEventListener('scroll', close, true); };

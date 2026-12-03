@@ -3,3 +3,29 @@ Physical Count of Property &amp; Equipment Inventory Management System
 
 
 Current database documentation: [verified schema and architecture](docs/database-current.md), [ERD](docs/manuscript-database-erd.md), and [data dictionary](docs/database-data-dictionary.md).
+
+## Unserviceable asset list
+
+Clerks can flag physically found assets from **Scanned Assets → Assets & Findings**. Both clerks and custodians can open **Unserviceable Property** to follow each asset; a report is not required to make a flag visible or assign its inspection. Confirmed Found / Unserviceable committee findings also enter the list. Reports and their saved versions remain under **Reports**.
+
+Install the additive flag/history table from `backend-laravel` using an authorized schema deployment account. The normal application account intentionally has no schema privileges; keep its credentials and grants unchanged.
+
+```powershell
+C:\xampp\php\php.exe artisan migrate --path=database/migrations/2026_11_24_000001_create_unserviceable_asset_flags.php --force
+```
+
+Only the assigned clerk can record inventory flags. Flags immediately enter the shared inspector queue; an inspector selects **Start Inspection** to claim an asset and open its assessment without initial custodian assignment. Custodians monitor the list, close mistaken flags with a reason, and review inspector-confirmed disposal recommendations. Existing report, approved-method, physical-receipt, and actual-disposal checks still apply. Additional observations share one active asset entry and retain their history.
+
+See the [workflow and local deployment checks](docs/unserviceable-asset-list-2026-11-24.md).
+
+## Notifications
+
+The clerk notification bell and full list share an uncapped feed for the current annual inventory, prioritize rechecks, and open the exact finding. Read actions remain separate from inventory decisions. Account-level read synchronization requires the additive `2026_12_01_000001_create_notification_read_receipts` migration; use authorized schema-deployment credentials. Device-local read state remains available until that table is installed. See [notification behavior, installation and verification](docs/notification-improvements-2026-12-01.md).
+
+## Admin workspace
+
+Admin account counts, Access Permissions drafts, account confirmation dialogs, simplified settings, grouped reference categories and readable audit changes are described in the [admin workspace notes](docs/admin-workspace-improvements-2026-12-01.md). These improvements require no database migration.
+
+## Head technician workspace
+
+IT and Non-IT heads have team dashboards, matching queue filters, technician workload tables, clearer assignment dialogs and daily/monthly maintenance planning. See the [behavior and verification notes](docs/head-technician-improvements-2026-12-01.md). No database migration is required.

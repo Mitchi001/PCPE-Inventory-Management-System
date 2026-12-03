@@ -4,7 +4,8 @@ import { LARAVEL_API_URLS } from './api';
 import './ClerkInventoryDiscrepancyPreview.css';
 import DiscrepancyDetailsModal from './DiscrepancyDetailsModal';
 import { formatDiscrepancyTime as formatDateTime, discrepancyReview } from './discrepancyPresentation';
-import { useEffect, useMemo, useState } from 'react';
+import { discrepancyReviewState } from './discrepancyReviewState';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   InventoryEmptyState,
   InventoryPageHeader,
@@ -51,7 +52,7 @@ const getSeverity = (record = {}) => {
 const uniqueSortedOptions = (items) => [...new Set(items.map((item) => String(item || '').trim()).filter(Boolean))]
   .sort((left, right) => left.localeCompare(right));
 
-const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIssue = '', initialSessionId = 0, initialIssueKey = 0 }) => {
+const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIssue = '', initialStatus = 'all', initialSessionId = 0, initialRecordId = 0, initialIssueKey = 0 }) => {
   const [search, setSearch] = useState('');
   const [issueFilter, setIssueFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -62,6 +63,10 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
   const [selectedRecord, setSelectedRecord] = useState(null);
   const [moreFilters, setMoreFilters] = useState(false);
   const [freshness, setFreshness] = useState(null);
+  const [targetUnavailable, setTargetUnavailable] = useState(false);
+  const [targetError, setTargetError] = useState('');
+  const [targetRetry, setTargetRetry] = useState(0);
+  const handledTarget = useRef(0);
   const { sessions, currentSession, joinedSessionId, joinedSession } = useInventorySessionsData(userInfo, { enabled: isActive });
   const currentStatusId = Number(currentSession?.status_id || 0);
   const joinedStatusId = Number(joinedSession?.status_id || 0);
@@ -96,10 +101,33 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
     if (initialSessionId) setSelectedSessionId(Number(initialSessionId));
 
     if (['all', 'location', 'condition', 'duplicate', 'unregistered'].includes(initialIssue)) {
+      setSearch('');
+      setLocationFilter('all');
+      setScannerFilter('all');
+      setOwnershipFilter('team');
+      setSelectedRecord(null);
+      setTargetUnavailable(false);
+      setTargetError('');
       setIssueFilter(initialIssue);
-      setStatusFilter('all');
+      setStatusFilter(['pending', 'recheck'].includes(initialStatus) ? initialStatus : 'all');
     }
-  }, [initialIssue, initialSessionId, initialIssueKey]);
+  }, [initialIssue, initialStatus, initialSessionId, initialIssueKey]);
+
+  useEffect(() => {
+    if (!isActive || !initialRecordId || !initialIssueKey || !initialSessionId || handledTarget.current === initialIssueKey) return undefined;
+    let active = true;
+    // Fetch the target's own session so a previously opened inventory cannot supply stale details.
+    axios.get(LARAVEL_API_URLS.inventoryCounts, { withCredentials: true, params: { session_id: initialSessionId, view: 'discrepancies' } })
+      .then(response => {
+        if (!active) return;
+        const record = (response.data?.records || []).find(item => Number(item.inventory_count_id) === Number(initialRecordId));
+        handledTarget.current = initialIssueKey;
+        setSelectedRecord(record || null);
+        setTargetUnavailable(!record);
+        setTargetError('');
+      }).catch(() => { if (active) setTargetError('This finding could not load. Please retry.'); });
+    return () => { active = false; };
+  }, [isActive, initialRecordId, initialIssueKey, initialSessionId, targetRetry]);
 
   useEffect(() => {
     if (!sessions.length || !selectedSessionId || sessions.some((session) => Number(session.inventory_count_session_id) === Number(selectedSessionId))) {
@@ -128,7 +156,7 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
     const issueKey = getIssueKey(record);
     totals.total += 1;
     totals[issueKey] = (totals[issueKey] || 0) + 1;
-    if (normalize(record.discrepancy_status || 'pending') === 'pending') totals.pending += 1;
+    if (discrepancyReviewState(record).status === 'pending') totals.pending += 1;
     return totals;
   }, {
     total: 0,
@@ -147,7 +175,7 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
 
   const scannerOptions = useMemo(() => uniqueSortedOptions(records.map((record) => record.scanned_by_name || 'Unassigned scanner')), [records]);
 
-  const statusOptions = useMemo(() => uniqueSortedOptions(records.map((record) => record.discrepancy_status || 'pending')), [records]);
+  const statusOptions = useMemo(() => uniqueSortedOptions(records.map((record) => discrepancyReviewState(record).status)), [records]);
 
   const cards = [
     {
@@ -223,7 +251,7 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
 
     return records.filter((record) => {
       const issueKey = getIssueKey(record);
-      const status = normalize(record.discrepancy_status || 'pending');
+      const status = discrepancyReviewState(record).status;
       const scanner = String(record.scanned_by_name || 'Unassigned scanner').trim();
       const expectedLocation = String(record.expected_location_name || '').trim();
       const scannedLocation = String(record.scanned_location_name || '').trim();
@@ -260,6 +288,8 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
         actions={<div className="discrepancy-refresh"><small>{!error && freshness?.sessionId === activeSessionId ? `Updated ${formatDateTime(freshness.at)}` : 'Waiting for current data'}</small></div>}
       />
 
+      {targetUnavailable && <p className="panel" role="status">This finding is no longer available. Review the current findings below.</p>}
+      {targetError && <div className="panel" role="status"><p>{targetError}</p><button type="button" className="btn btn-gray" onClick={() => setTargetRetry(value => value + 1)}>Retry finding</button></div>}
       <InventorySummaryCards cards={cards.map(card => ({ ...card, showProgress: false, value: loading ? '…' : error ? '—' : card.value, active: card.key === 'pending' ? statusFilter === 'pending' : statusFilter === 'all' && card.active }))} />
 
       <div className="panel inventory-toolbar-panel">
@@ -291,9 +321,9 @@ const ClerkInventoryDiscrepancyPreview = ({ userInfo, isActive = true, initialIs
           <option value="unregistered">Unregistered QR</option>
         </select>
 
-        <select className="filter-select inventory-filter" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+        <select aria-label="Review status" className="filter-select inventory-filter" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
           <option value="all">All Statuses</option>
-          {uniqueSortedOptions(['pending', ...statusOptions]).map((status) => (
+          {uniqueSortedOptions(['pending', 'recheck', ...statusOptions]).map((status) => (
             <option value={normalize(status)} key={status}>{status}</option>
           ))}
         </select>

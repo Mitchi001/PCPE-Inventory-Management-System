@@ -1,17 +1,18 @@
 .inventory-notification-list {
   display: grid;
-  gap: 8px;
+  gap: 0;
 }
 
 .inventory-notification-row {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
+  grid-template-columns: 32px minmax(0, 1fr) auto;
   align-items: start;
   gap: 12px;
   width: 100%;
-  padding: 16px;
-  border: 1px solid #e3eaf4;
-  border-radius: 8px;
+  padding: 14px 12px;
+  border: 0;
+  border-bottom: 1px solid #e3eaf4;
+  border-radius: 0;
   background: #fff;
   color: #1a3660;
   font: inherit;
@@ -36,8 +37,8 @@
 .inventory-notification-icon {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   background: #eeeafa;
   color: #392581;
@@ -60,11 +61,26 @@
 .inventory-notification-copy > span {
   color: #526581;
   font-size: 14px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
-.inventory-notification-copy small {
+.inventory-notification-copy time {
   color: #64748b;
   font-size: 12px;
+}
+
+.inventory-notification-icon.attention { background: #fff4dc; color: #8a5700; }
+.inventory-notification-action { align-self: center; font-size: 13px; color: #47318c; white-space: nowrap; }
+.inventory-notification-error { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 12px; margin: 12px 0; border: 1px solid #e3d4af; border-radius: 8px; background: #fffaf0; color: #715017; }
+.inventory-notification-error p { margin: 0; font-size: 13px; }
+.inventory-notifications-page .panel-header-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+@media (max-width: 600px) {
+  .inventory-notification-row { grid-template-columns: 28px minmax(0, 1fr); gap: 10px; padding: 14px 8px; }
+  .inventory-notification-action { grid-column: 2; justify-self: start; }
+  .inventory-notification-icon { width: 28px; height: 28px; }
 }
 
 .inventory-notification-unread {

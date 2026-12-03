@@ -10,6 +10,7 @@ export const LARAVEL_API_BASE_URL = (
 ).replace(/\/+$/, '');
 
 export const LARAVEL_API_URLS = {
+  unserviceableAssets: `${LARAVEL_API_BASE_URL}/unserviceable-assets`,
   auth: `${LARAVEL_API_BASE_URL}/auth`,
   settings: `${LARAVEL_API_BASE_URL}/settings`,
   assets: `${LARAVEL_API_BASE_URL}/assets`,
@@ -24,6 +25,7 @@ export const LARAVEL_API_URLS = {
   alerts: `${LARAVEL_API_BASE_URL}/alerts`,
   lifecycleRules: `${LARAVEL_API_BASE_URL}/lifecycle-rules`,
   lifecycleNotifications: `${LARAVEL_API_BASE_URL}/lifecycle-notifications`,
+  notificationReadState: `${LARAVEL_API_BASE_URL}/notification-read-state`,
   lifecycleReviews: `${LARAVEL_API_BASE_URL}/lifecycle-reviews`,
   inventorySessions: `${LARAVEL_API_BASE_URL}/inventory-sessions`,
   inventoryCounts: `${LARAVEL_API_BASE_URL}/inventory-counts`,

@@ -27,6 +27,7 @@ export const STAFF_NAV_ITEMS = {
         { page: 'discrepancyPreview', label: 'Discrepancy Preview', icon: 'fas fa-search' }
       ]
     },
+    { page: 'disposalVerification', label: 'Unserviceable Property', icon: 'fas fa-recycle' },
     { page: 'reports', label: 'Reports', icon: 'fas fa-file-alt' },
   ],
   Technician: [

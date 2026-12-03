@@ -1,6 +1,9 @@
 import PageTitleCard from './PageTitleCard';
 import MaintenanceCompletionDialog from './MaintenanceCompletionDialog.jsx';
 import MaintenanceJobList from './MaintenanceJobList.jsx';
+import HeadMaintenanceWorkspace from './HeadMaintenanceWorkspace.jsx';
+import MaintenanceAssignmentDialog from './MaintenanceAssignmentDialog.jsx';
+import { assignmentErrors, assignmentTechnicians, headTeamName, headTeamRecords, headToday, headWorkloads } from './headMaintenancePresentation.js';
 import { maintenanceCompletedThisMonth, filterMaintenanceQueue, selectTechnicianQueue, validateMaintenanceCompletion } from './maintenancePresentation.js';
 import './MaintenanceImprovements.css';
 import ReturnActionConfirmation from './ReturnActionConfirmation.jsx';
@@ -241,6 +244,8 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
 
   const [scheduleTarget, setScheduleTarget] = useState(null);
   const [scheduleErrors, setScheduleErrors] = useState({});
+  const [scheduleSaveError, setScheduleSaveError] = useState('');
+  const scheduleSubmitting = useRef(false);
   const [scheduleForm, setScheduleForm] = useState({
     technician_user_id: '',
     technician_name: '',
@@ -409,15 +414,15 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
     return { totalLogs, ongoing, scheduled, resolved, totalCost };
   }, [normalized]);
 
-  const [todayKey, setTodayKey] = useState(() => toDateKey(new Date()));
+  const [todayKey, setTodayKey] = useState(() => canCoordinateMaintenance ? headToday() : toDateKey(new Date()));
 
   useEffect(() => {
     const timer = setInterval(() => {
-      const nextTodayKey = toDateKey(new Date());
+      const nextTodayKey = canCoordinateMaintenance ? headToday() : toDateKey(new Date());
       setTodayKey((current) => (current === nextTodayKey ? current : nextTodayKey));
     }, 60000);
     return () => clearInterval(timer);
-  }, []);
+  }, [canCoordinateMaintenance]);
 
   const calendarLabel = calendarMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   const technicianWorkLogs = useMemo(
@@ -883,18 +888,25 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
     const currentStatus = inferStatus(log) === 'reported' ? 'requested' : inferStatus(log);
     setScheduleTarget(log);
     setScheduleErrors({});
+    setScheduleSaveError('');
     setScheduleForm({
       technician_user_id: log?.technician_user_id ? String(log.technician_user_id) : '',
       technician_name: log?.technician_name || '',
       technician_contact: log?.technician_contact || '',
-      scheduled_date: currentStatus === 'requested' ? getLocalDateInputValue() : (log?.maintenance_date || getLocalDateInputValue()).slice(0, 10),
+      scheduled_date: currentStatus === 'requested' ? (canCoordinateMaintenance ? headToday() : getLocalDateInputValue()) : (log?.maintenance_date || getLocalDateInputValue()).slice(0, 10),
       remarks: log?.remarks || ''
     });
   };
 
   const saveSchedule = async () => {
-    if ((!canManage && !canWorkAssignedMaintenance) || !scheduleTarget) return;
+    if ((!canManage && !canWorkAssignedMaintenance) || !scheduleTarget || scheduleSubmitting.current) return;
     setScheduleErrors({});
+    setScheduleSaveError('');
+    if (canCoordinateMaintenance) {
+      const errors = assignmentErrors(scheduleForm, scheduleTarget, assignmentTechnicians(technicians, userType, scheduleTarget));
+      if (Object.keys(errors).length) { setScheduleErrors(errors); return; }
+    }
+    scheduleSubmitting.current = true;
     setSaving(true);
     try {
       const res = await axios.post(
@@ -911,12 +923,18 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
         { withCredentials: true }
       );
       invalidateApiCache(API_URL);
+      if (canCoordinateMaintenance) {
+        const updated = { ...scheduleTarget, technician_user_id: Number(scheduleForm.technician_user_id), technician_name: scheduleForm.technician_name, technician_contact: scheduleForm.technician_contact, maintenance_date: scheduleForm.scheduled_date, remarks: scheduleForm.remarks, maintenance_status: scheduleTarget._status === 'ongoing' ? 'ongoing' : 'scheduled' };
+        setLogs(current => current.map(log => Number(log.maintenance_log_id) === Number(updated.maintenance_log_id) ? updated : log));
+        notifyMaintenanceChanged(updated);
+      }
       setMessageType('success');
       setMessage(res.data?.message || 'Maintenance request scheduled.');
       setScheduleTarget(null);
       setMaintenanceDetailTarget(null);
       await fetchMaintenance({ silent: true });
     } catch (err) {
+      if (canCoordinateMaintenance) setScheduleSaveError(err?.response?.data?.message || 'Assignment could not be saved. Review the fields and retry.');
       const apiErrors = err?.response?.data?.errors;
       if (apiErrors && typeof apiErrors === 'object') {
         setScheduleErrors(apiErrors);
@@ -925,6 +943,7 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
         setMessage(err?.response?.data?.message || 'Failed to schedule request.');
       }
     } finally {
+      scheduleSubmitting.current = false;
       setSaving(false);
     }
   };
@@ -1168,7 +1187,7 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
 
 
   useEffect(() => {
-    if (!initialWorkTarget || handledWorkTarget.current === initialWorkTarget.key || !maintenanceLoaded) return;
+    if (canCoordinateMaintenance || !initialWorkTarget || handledWorkTarget.current === initialWorkTarget.key || !maintenanceLoaded) return;
     handledWorkTarget.current = initialWorkTarget.key;
     setTechnicianWorkStage(['requested', 'scheduled', 'ongoing'].includes(initialWorkTarget.stage) ? initialWorkTarget.stage : 'active');
     setTechnicianUrgency(['due_today', 'overdue'].includes(initialWorkTarget.stage) ? initialWorkTarget.stage : 'all');
@@ -1269,7 +1288,7 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
       }} />}
       <PageTitleCard className="maint-track-head">
         <div>
-          <h1><i className={isReturnRequestPanel ? 'fas fa-clipboard-list' : 'fas fa-tools'}></i> {isReturnRequestPanel ? 'Requests' : 'Maintenance Tracking'}</h1>
+          <h1><i className={isReturnRequestPanel ? 'fas fa-clipboard-list' : 'fas fa-tools'}></i> {canCoordinateMaintenance ? `${headTeamName(userType)} Maintenance` : isReturnRequestPanel ? 'Requests' : 'Maintenance Tracking'}</h1>
           <p>{isReturnRequestPanel ? 'Review end-user return and transfer requests, inspections, and asset handovers' : (canLogTechnicianMaintenance ? 'Review assigned work, update request status, and plan maintenance visits' : (canManage ? 'Manage requests, scheduling, and repair resolution workflow' : 'Submit maintenance requests for your assigned assets'))}</p>
         </div>
       </PageTitleCard>
@@ -1308,7 +1327,9 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
         onClose={() => setReturnDisposalTarget(null)}
       />}
 
-      {canManage && !isReturnRequestPanel && activeTab !== 'workload' && (
+      {canCoordinateMaintenance && <HeadMaintenanceWorkspace role={userType} logs={normalized} technicians={technicians} assets={assetLookup} today={todayKey} tab={activeTab} onTabChange={tab => { setActiveTab(tab); onTabChange?.(tab); }} loading={loading} loaded={maintenanceLoaded} error={maintenanceLoadError} onRefresh={() => fetchMaintenance()} onAssign={openScheduleModal} onView={showCalendarMaintenanceDetails} saving={saving} target={initialWorkTarget} onTargetHandled={onWorkTargetHandled} />}
+
+      {canManage && !canCoordinateMaintenance && !isReturnRequestPanel && activeTab !== 'workload' && (
         <div className="maint-track-kpi-grid maint-head-kpi-grid">
           <article className="maint-kpi navy"><span>Total Logs</span><strong>{kpi.totalLogs}</strong></article>
           <article className="maint-kpi danger"><span>Unassigned</span><strong>{headQueueStats.unassigned}</strong></article>
@@ -1319,7 +1340,7 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
         </div>
       )}
 
-      {canManage && activeTab === 'workload' && (
+      {canManage && !canCoordinateMaintenance && activeTab === 'workload' && (
         <section className="maint-head-workload-panel">
           <div className="maint-calendar-work-head">
             <div>
@@ -1410,7 +1431,7 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
         </section>
       )}
 
-      {activeTab === 'calendar' && (
+      {activeTab === 'calendar' && !canCoordinateMaintenance && (
         <section className="maint-calendar-panel">
           <div className="maint-calendar-head">
             <div>
@@ -1757,7 +1778,7 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
         );
       })()}
 
-      {activeTab === 'scheduledWork' && canViewScheduledWork && (
+      {activeTab === 'scheduledWork' && canViewScheduledWork && !canCoordinateMaintenance && (
         <section className="maint-list-panel">
           <div className="maint-calendar-work-head">
             <h4>Assigned Work</h4>
@@ -1903,7 +1924,7 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
 
       {(activeTab === 'requests' || showRequestModal || scheduleTarget || resolveTarget) && (
         <>
-          {activeTab === 'requests' && !isReturnRequestPanel && (
+          {activeTab === 'requests' && !isReturnRequestPanel && !canCoordinateMaintenance && (
             <section className="maint-track-toolbar">
               <div className="maint-type-tabs">
                 {maintenanceFilterTypes.map((type) => (
@@ -2161,7 +2182,9 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
         </div>
       )}
 
-      {scheduleTarget && (
+      {scheduleTarget && canCoordinateMaintenance && <MaintenanceAssignmentDialog log={scheduleTarget} asset={assetLookup[Number(scheduleTarget.asset_id)]} technicians={assignmentTechnicians(technicians, userType, scheduleTarget)} workloads={headWorkloads(headTeamRecords(normalized, userType), technicians, todayKey.slice(0, 7), todayKey)} form={scheduleForm} onChange={setScheduleForm} onTechnician={handleTechnicianSelect} onSubmit={saveSchedule} onClose={() => setScheduleTarget(null)} saving={saving} errors={scheduleErrors} message={scheduleSaveError} loaded={maintenanceLoaded} />}
+
+      {scheduleTarget && !canCoordinateMaintenance && (
         <div className="maint-modal-overlay" onClick={() => !saving && setScheduleTarget(null)}>
           <section className="maint-form-panel maint-form-modal" onClick={(e) => e.stopPropagation()}>
             <div className="maint-form-head">
@@ -2248,7 +2271,7 @@ const Maintenance = ({ userType, initialTab = '', scanLaunchKey = 0, scannerOnly
         onClose={() => { if (saving || resolveSubmitting.current) return; setResolveTarget(null); setResolveErrors({}); setResolveValidationMessage(''); finishScannerShortcut(); }}
       />}
 
-      {activeTab === 'requests' && !isReturnRequestPanel && (
+      {activeTab === 'requests' && !isReturnRequestPanel && !canCoordinateMaintenance && (
       <section className="maint-list-panel">
         {loading ? (
           <p className="faculty-empty">{isReturnRequestPanel ? 'Loading return requests...' : 'Loading maintenance logs...'}</p>

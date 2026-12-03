@@ -1,4 +1,5 @@
 import PageTitleCard from './PageTitleCard';
+import HeadTechnicianDashboard from './HeadTechnicianDashboard';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS } from './api';
@@ -16,6 +17,12 @@ const formatDate = value => {
 };
 
 export default function TechnicianDashboard({ onNavigate, userInfo = {} }) {
+  return String(userInfo.user_type || '').toLowerCase().includes('head technician')
+    ? <HeadTechnicianDashboard onNavigate={onNavigate} userInfo={userInfo} />
+    : <PersonalTechnicianDashboard onNavigate={onNavigate} userInfo={userInfo} />;
+}
+
+function PersonalTechnicianDashboard({ onNavigate, userInfo }) {
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);

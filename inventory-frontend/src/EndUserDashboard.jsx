@@ -24,7 +24,7 @@ const END_USER_NAV_ITEMS = [
   { page: 'profile', label: 'Profile & Settings', icon: 'fas fa-cog', footer: true }
 ];
 
-const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, notificationItems = [], notificationLoading, seenNotificationIds = [], onMarkNotificationsRead, onOpenNotification, onRefreshNotifications }, ref) => {
+const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, notificationItems = [], notificationLoading, notificationError, notificationReadError, notificationMarkingRead, seenNotificationIds = [], onMarkNotificationsRead, onOpenNotification, onRefreshNotifications }, ref) => {
   const [requestTarget, setRequestTarget] = useState(null);
   const [issuedAssets, setIssuedAssets] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -1315,7 +1315,7 @@ const EndUserDashboard = forwardRef(({ userInfo, onLogout, onProfileUpdate, noti
         </div>
       )}
 
-      {activeTab === 'notifications' && <EndUserNotifications onRefresh={onRefreshNotifications} items={notificationItems} loading={notificationLoading} seenIds={seenNotificationIds} onMarkRead={onMarkNotificationsRead} onOpen={onOpenNotification} />}
+      {activeTab === 'notifications' && <EndUserNotifications onRefresh={onRefreshNotifications} items={notificationItems} loading={notificationLoading} error={notificationError} readError={notificationReadError} markingRead={notificationMarkingRead} seenIds={seenNotificationIds} onMarkRead={onMarkNotificationsRead} onOpen={onOpenNotification} />}
 
       {mountedTabs.has('requests') && (
         <AccountPage active={activeTab === 'requests'}>

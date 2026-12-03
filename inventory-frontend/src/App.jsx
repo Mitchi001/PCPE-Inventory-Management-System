@@ -10,7 +10,8 @@ import Login from './Login';
 import { InventorySessions } from './InventorySessions';
 import { addAuthExpiredListener, installUnauthorizedInterceptor, LARAVEL_API_URLS, getCachedApi, prefetchApi, invalidateApiCache } from './api';
 import { canAccessStaffPage, canManageDataManagement, canManageUsers, canViewAuditLogs, getStaffNavItems } from './access';
-import { buildInventoryNotifications } from './inventoryPanels/inventoryRoleData';
+import { buildInventoryNotifications } from './inventoryNotifications';
+import useNotificationReadState from './useNotificationReadState';
 import './App.css';
 import './InspectorPanel.css';
 import { selectReviewSession } from './inspectorUi';
@@ -34,7 +35,7 @@ const PhysicalCount = lazy(() => import('./PhysicalCount'));
 const ScannedAssets = lazy(() => import('./ScannedAssets'));
 const DiscrepancyPreview = lazy(() => import('./DiscrepancyPreview'));
 const DiscrepancyValidation = lazy(() => import('./DiscrepancyValidation'));
-const DisposalVerification = lazy(() => import('./DisposalVerification'));
+const DisposalVerification = lazy(() => import('./UnserviceableProperty'));
 const InventoryRoleNotifications = lazy(() => import('./InventoryRoleNotifications'));
 const InspectorModule = lazy(() => import('./InspectorModule'));
 
@@ -91,7 +92,6 @@ const getEndUserRequestType = (maintenanceType = '') => {
   return 'Repair';
 };
 
-const getNotificationSeenStorageKey = (userId) => `seenNotifications:${userId}`;
 
 const PageLoadingFallback = ({ minHeight = '240px' }) => (
   <div
@@ -142,7 +142,7 @@ function App() {
   const [notificationLoading, setNotificationLoading] = useState(false);
   const [notificationRefresh, setNotificationRefresh] = useState(0);
   const [notificationItems, setNotificationItems] = useState([]);
-  const [seenNotificationIds, setSeenNotificationIds] = useState([]);
+  const [notificationError, setNotificationError] = useState('');
   const [issuanceTabTarget, setIssuanceTabTarget] = useState({ tab: 'issued', key: 0 });
   const [propertyTagTarget, setPropertyTagTarget] = useState({ assetId: '', key: 0 });
   const [helperSessionTarget, setHelperSessionTarget] = useState({ sessionId: null, key: 0 });
@@ -150,7 +150,7 @@ function App() {
   const [custodianRequestTarget, setCustodianRequestTarget] = useState({ tab: 'returns', requestId: null, key: 0 });
   const [issuanceRefreshKey, setIssuanceRefreshKey] = useState(0);
   const [inspectorTarget, setInspectorTarget] = useState({ status: 'active', key: 0 });
-  const [disposalNavigationTarget, setDisposalNavigationTarget] = useState({ tab: 'reports', key: 0 });
+  const [disposalNavigationTarget, setDisposalNavigationTarget] = useState({ tab: 'list', key: 0 });
   const [reportNavigationTarget, setReportNavigationTarget] = useState(null);
   const [scannedAssetsTarget, setScannedAssetsTarget] = useState({ view: '', key: 0 });
   const [discrepancyPreviewTarget, setDiscrepancyPreviewTarget] = useState({ issue: '', key: 0 });
@@ -180,7 +180,10 @@ function App() {
   const showStaffCommunication = !isAdmin;
   const fullName = `${userInfo.first_name || ''} ${userInfo.last_name || ''}`.trim() || userInfo.username || 'User';
   const roleLabel = userInfo.user_type || 'User';
-  const notificationStorageKey = userInfo?.user_id ? getNotificationSeenStorageKey(userInfo.user_id) : '';
+  const notificationRead = useNotificationReadState(userInfo?.user_id, authenticated);
+  const seenNotificationIds = notificationRead.seenIds;
+  const markNotificationsSeen = notificationRead.markRead;
+  const retryNotifications = () => { notificationRead.retry(); setNotificationRefresh(value => value + 1); };
   const currentMaintenanceTab = MAINTENANCE_TAB_BY_PAGE[currentPage] || '';
   const isNavItemActive = (item) => item.page === currentPage || (Array.isArray(item.children) && item.children.some((child) => isNavItemActive(child)));
   const handleNavSelection = (page) => {
@@ -189,7 +192,7 @@ function App() {
       setMaintenanceTarget(current => ({ ...current, maintenanceLogId: null }));
     }
     if (page === 'discrepancyValidation') selectReviewSession(0);
-    if (page === 'disposalVerification') setDisposalNavigationTarget(current => ({ tab: 'reports', key: current.key + 1 }));
+    if (page === 'disposalVerification') setDisposalNavigationTarget(current => ({ tab: 'list', key: current.key + 1 }));
     if (page === 'inspectorAssigned') setInspectorTarget(current => ({ status: 'active', key: current.key + 1 }));
     setCurrentPage(page);
   };
@@ -201,10 +204,10 @@ function App() {
       setReportNavigationTarget(current => ({ ...options.report, returnTo: options.returnTo, key: (current?.key || 0) + 1 }));
     }
     if (page === 'disposalVerification') {
-      setDisposalNavigationTarget(current => ({ ...options, tab: options.tab || 'reports', key: current.key + 1 }));
+      setDisposalNavigationTarget(current => ({ ...options, tab: options.tab || 'list', key: current.key + 1 }));
     }
-    if (['maintenanceWork', 'maintenanceHistory', 'maintenanceAssigned', 'maintenanceRequests'].includes(page)) {
-      setMaintenanceTarget(current => ({ stage: options.stage || 'active', maintenanceLogId: options.maintenanceLogId || null, key: current.key + 1 }));
+    if (Object.prototype.hasOwnProperty.call(MAINTENANCE_TAB_BY_PAGE, page)) {
+      setMaintenanceTarget(current => ({ ...options, stage: options.stage || 'active', maintenanceLogId: options.maintenanceLogId || null, key: current.key + 1 }));
     }
     if (page === 'inspectorAssigned') {
       setInspectorTarget(current => ({ ...options, status: options.status ?? (options.reportId ? '' : 'active'), key: current.key + 1 }));
@@ -220,7 +223,7 @@ function App() {
       setScannedAssetsTarget({ view: options.view, year: options.year, key: Date.now() });
     }
     if (page === 'discrepancyPreview' && options.issue) {
-      setDiscrepancyPreviewTarget({ issue: options.issue, sessionId: options.sessionId, key: Date.now() });
+      setDiscrepancyPreviewTarget({ issue: options.issue, status: options.status || 'all', sessionId: options.sessionId, recordId: options.recordId, key: Date.now() });
     }
     if (page === 'assets' && options.action) {
       setAssetActionTarget({ action: options.action, key: Date.now() });
@@ -332,20 +335,6 @@ function App() {
   }, [isMobileViewport, mobileSidebarOpen]);
 
 
-
-  useEffect(() => {
-    if (!authenticated || !notificationStorageKey) {
-      setSeenNotificationIds([]);
-      return;
-    }
-
-    try {
-      const storedIds = JSON.parse(localStorage.getItem(notificationStorageKey) || '[]');
-      setSeenNotificationIds(Array.isArray(storedIds) ? storedIds : []);
-    } catch {
-      setSeenNotificationIds([]);
-    }
-  }, [authenticated, notificationStorageKey]);
 
   // Check if user is already logged in on app load
   useEffect(() => {
@@ -554,7 +543,6 @@ function App() {
 
           const assignmentNotifications = issuedAssets
             .filter((asset) => Number(asset.status_id || 0) === 2)
-            .slice(0, 5)
             .map((asset) => ({
               id: `asset-${asset.issuance_id || asset.asset_id}`,
               title: 'Asset Assigned to You',
@@ -570,6 +558,7 @@ function App() {
 
           if (isMounted) {
             setNotificationItems(nextItems);
+            setNotificationError('');
           }
           return;
         }
@@ -590,7 +579,7 @@ function App() {
           canManageAssets
             ? getCachedApi(LARAVEL_API_URLS.assets, { withCredentials: true })
             : Promise.resolve({ data: { assets: [], registration_assets: [] } }),
-          canUseInventoryRoutes
+          canUseInventoryRoutes && !isClerkInventory
             ? getCachedApi(LARAVEL_API_URLS.inventorySessions, {
               withCredentials: true,
               params: { mode: 'monitor' }
@@ -611,7 +600,6 @@ function App() {
 
         const pendingRequestItems = maintenanceLogs
           .filter((log) => ['requested', 'scheduled', 'ongoing'].includes(String(log.maintenance_status || '').trim().toLowerCase()))
-          .slice(0, 5)
           .map((log) => {
             const requestType = getEndUserRequestType(log.maintenance_type);
             const statusText = String(log.maintenance_status || 'pending').trim().toLowerCase();
@@ -628,7 +616,6 @@ function App() {
           });
 
         const criticalAssetItems = riskAssets
-          .slice(0, 5)
           .map((asset) => ({
             id: `risk-${asset.asset_id}`,
             title: 'Asset Needs Attention',
@@ -642,8 +629,7 @@ function App() {
         const pendingInspection = registrationAssets.filter((asset) => String(asset.registration_status || '').toLowerCase() === 'pending inspection');
         const returnedForCorrection = registrationAssets.filter((asset) => String(asset.registration_status || '').toLowerCase() === 'returned for correction');
         const pendingValidationCount = Number(inventoryMonitor.stats?.pending_validation || 0);
-        const currentInventorySession = inventoryMonitor.joined_session || inventoryMonitor.current_session || null;
-        const currentInventoryStatusId = Number(currentInventorySession?.status_id || 0);
+        const currentInventorySession = inventorySessionsResponse.data?.current_session || inventoryMonitor.joined_session || inventoryMonitor.current_session || null;
 
         const custodianAssetItems = userInfo.user_type === 'Property Custodian'
           ? [
@@ -682,22 +668,16 @@ function App() {
             ].filter(Boolean)
           : [];
 
-        const clerkInventoryItems = isClerkInventory
-          ? buildInventoryNotifications({
-              role: 'clerk',
-              joinedSession: currentInventorySession,
-              records: Array.isArray(inventoryMonitor.latest_scans) ? inventoryMonitor.latest_scans : [],
-              discrepancies: Array.isArray(inventoryMonitor.discrepancies) ? inventoryMonitor.discrepancies : [],
-              sessions: inventorySessions
-            }).map((item) => ({
-              ...item,
-              target: item.id?.startsWith('discrepancy-')
-                ? { page: 'discrepancyPreview', options: { issue: 'all' } }
-                : item.id?.startsWith('record-')
-                  ? { page: 'scannedAssets', options: { view: 'scanLog' } }
-                  : { page: currentInventoryStatusId === 16 ? 'clerkInventorySessions' : 'scannedAssets', options: { view: 'scanLog' } }
-            }))
-          : [];
+        const mainInventory = inventorySessions.find(session => session.scope_type === 'all' && !session.parent_inventory_session_id && Number(session.inventory_year) === Number(inventorySessionsResponse.data?.inventory_year))
+          || (currentInventorySession?.scope_type === 'all' ? currentInventorySession : null);
+        const findingsResponse = isClerkInventory && mainInventory
+          ? await axios.get(LARAVEL_API_URLS.inventoryCounts, { withCredentials: true, params: { session_id: mainInventory.inventory_count_session_id, view: 'discrepancies' } })
+          : { data: { records: [] } };
+        const clerkInventoryItems = isClerkInventory ? buildInventoryNotifications({
+          joinedSession: mainInventory,
+          discrepancies: findingsResponse.data?.records || [],
+          sessions: mainInventory ? [mainInventory] : [],
+        }) : [];
 
         const nextItems = [
           ...(lifecycleResponse.data?.notifications || []),
@@ -707,15 +687,15 @@ function App() {
           ...(isClerkInventory ? [] : pendingRequestItems),
           ...(isClerkInventory || userInfo.user_type === 'Property Custodian' ? [] : criticalAssetItems)
         ]
-          .sort((left, right) => String(safeDate(right.date)).localeCompare(String(safeDate(left.date))))
-          .slice(0, 5);
+          .sort((left, right) => String(safeDate(right.date)).localeCompare(String(safeDate(left.date))));
 
         if (isMounted) {
           setNotificationItems(nextItems);
+          setNotificationError('');
         }
       } catch {
         if (isMounted) {
-          setNotificationItems([]);
+          setNotificationError('Notifications could not refresh. Please retry.');
         }
       } finally {
         if (isMounted) {
@@ -732,14 +712,6 @@ function App() {
       isMounted = false;
     };
   }, [authenticated, canManageAssets, canUseInventoryRoutes, canViewMaintenanceLogs, isClerkInventory, userInfo?.user_id, userInfo?.end_user_id, userInfo?.user_type, notificationRefresh, disabledPages]);
-
-  const markNotificationsSeen = (ids = []) => {
-    if (!notificationStorageKey || ids.length === 0) return;
-    const nextSeenIds = Array.from(new Set([...seenNotificationIds, ...ids]));
-    if (nextSeenIds.length === seenNotificationIds.length) return;
-    setSeenNotificationIds(nextSeenIds);
-    localStorage.setItem(notificationStorageKey, JSON.stringify(nextSeenIds));
-  };
 
   const openNotificationTarget = (notification = null, markAsSeen = false) => {
     const notificationId = typeof notification === 'object' ? notification?.id : notification;
@@ -853,7 +825,7 @@ function App() {
         {/* END USER DASHBOARD */}
           <div className="main-layout">
           <DeferredPage minHeight="480px">
-            <EndUserDashboard onRefreshNotifications={() => setNotificationRefresh(value => value + 1)} notificationItems={notificationItems} notificationLoading={notificationLoading} seenNotificationIds={seenNotificationIds} onMarkNotificationsRead={markNotificationsSeen} onOpenNotification={item => openNotificationTarget(item, true)} ref={endUserDashboardRef} userInfo={userInfo} onLogout={handleLogout} onProfileUpdate={handleProfileUpdate} />
+            <EndUserDashboard onRefreshNotifications={retryNotifications} notificationItems={notificationItems} notificationLoading={notificationLoading} notificationError={notificationError} notificationReadError={notificationRead.error} notificationMarkingRead={notificationRead.saving} seenNotificationIds={seenNotificationIds} onMarkNotificationsRead={markNotificationsSeen} onOpenNotification={item => openNotificationTarget(item, true)} ref={endUserDashboardRef} userInfo={userInfo} onLogout={handleLogout} onProfileUpdate={handleProfileUpdate} />
           </DeferredPage>
         </div>
       </div>
@@ -863,6 +835,8 @@ function App() {
   // Shared title-card controls for every staff page.
   const accountContext = {
     page: currentPage, userInfo, items: notificationItems, seenIds: seenNotificationIds, loading: notificationLoading,
+    notificationError, readError: notificationRead.error, markingRead: notificationRead.saving,
+    onMarkNotificationsRead: markNotificationsSeen, onRetryNotifications: retryNotifications,
     notificationsEnabled: showStaffCommunication && !disabledPages.includes('notifications'),
     profileEnabled: canAccessStaffPage(userInfo.user_type, 'settings', disabledPages),
     onProfile: () => setCurrentPage('settings'),
@@ -1002,7 +976,7 @@ function App() {
           )}
           {visitedPages.has('users') && canManageUserRecords && (
             <AccountPage active={currentPage === 'users'}>
-              <DeferredPage><Admin /></DeferredPage>
+              <DeferredPage><Admin userInfo={userInfo} /></DeferredPage>
             </AccountPage>
           )}
           {(visitedPages.has('inventorySessions') || visitedPages.has('clerkInventorySessions')) && canUseInventoryRoutes && (
@@ -1022,7 +996,7 @@ function App() {
           )}
           {visitedPages.has('discrepancyPreview') && (
             <AccountPage active={currentPage === 'discrepancyPreview'}>
-              <DeferredPage><DiscrepancyPreview userInfo={userInfo} isActive={currentPage === 'discrepancyPreview'} initialSessionId={discrepancyPreviewTarget.sessionId} initialIssue={discrepancyPreviewTarget.issue} initialIssueKey={discrepancyPreviewTarget.key} /></DeferredPage>
+              <DeferredPage><DiscrepancyPreview userInfo={userInfo} isActive={currentPage === 'discrepancyPreview'} initialSessionId={discrepancyPreviewTarget.sessionId} initialIssue={discrepancyPreviewTarget.issue} initialRecordId={discrepancyPreviewTarget.recordId} initialStatus={discrepancyPreviewTarget.status} initialIssueKey={discrepancyPreviewTarget.key} /></DeferredPage>
             </AccountPage>
           )}
           {(visitedPages.has('physicalCountReview') || visitedPages.has('discrepancyValidation') || visitedPages.has('conditionVerification')) && (
@@ -1036,11 +1010,11 @@ function App() {
             </AccountPage>
           )}
           {Object.prototype.hasOwnProperty.call(MAINTENANCE_TAB_BY_PAGE, currentPage) && (
-            <DeferredPage><Maintenance userType={userInfo.user_type} initialTab={currentMaintenanceTab} initialWorkTarget={maintenanceTarget} initialRequestTarget={custodianRequestTarget} onTransferCompleted={() => setIssuanceRefreshKey(current => current + 1)} onWorkTargetHandled={() => setMaintenanceTarget(current => ({ ...current, maintenanceLogId: null }))} onTabChange={tab => setCurrentPage(tab === 'history' ? 'maintenanceHistory' : 'maintenanceWork')} /></DeferredPage>
+            <DeferredPage><Maintenance userType={userInfo.user_type} initialTab={currentMaintenanceTab} initialWorkTarget={maintenanceTarget} initialRequestTarget={custodianRequestTarget} onTransferCompleted={() => setIssuanceRefreshKey(current => current + 1)} onWorkTargetHandled={() => setMaintenanceTarget(current => ({ ...current, maintenanceLogId: null, action: undefined }))} onTabChange={tab => setCurrentPage(Object.keys(MAINTENANCE_TAB_BY_PAGE).find(page => MAINTENANCE_TAB_BY_PAGE[page] === tab) || 'maintenanceWork')} /></DeferredPage>
           )}
           {visitedPages.has('inspectorAssigned') && (
             <AccountPage active={currentPage === 'inspectorAssigned'}>
-              <DeferredPage><InspectorModule key={inspectorTarget.key} initialStatus={inspectorTarget.status} reportTarget={inspectorTarget.reportId ? inspectorTarget : null} onNavigate={handleDashboardNavigate} userInfo={userInfo} mode="assigned" isActive={currentPage === 'inspectorAssigned'} /></DeferredPage>
+              <DeferredPage><InspectorModule key={inspectorTarget.key} initialStatus={inspectorTarget.status} reportTarget={inspectorTarget.reportId ? inspectorTarget : null} assignmentTarget={inspectorTarget.assignmentId ? inspectorTarget : null} onNavigate={handleDashboardNavigate} userInfo={userInfo} mode="assigned" isActive={currentPage === 'inspectorAssigned'} /></DeferredPage>
             </AccountPage>
           )}
           {visitedPages.has('inspectorHistory') && (
@@ -1062,7 +1036,7 @@ function App() {
           )}
           {visitedPages.has('notifications') && (
             <AccountPage active={currentPage === 'notifications'}>
-              <DeferredPage><InventoryRoleNotifications role="clerk" userInfo={userInfo} isActive={currentPage === 'notifications'} seenIds={seenNotificationIds} onMarkRead={markNotificationsSeen} onOpen={item => openNotificationTarget(item, true)} /></DeferredPage>
+              <DeferredPage><InventoryRoleNotifications items={notificationItems} loading={notificationLoading} error={notificationError} readError={notificationRead.error} markingRead={notificationRead.saving} seenIds={seenNotificationIds} onRetry={retryNotifications} onMarkRead={markNotificationsSeen} onOpen={item => openNotificationTarget(item, true)} /></DeferredPage>
             </AccountPage>
           )}
           {currentPage === 'alerts' && <DeferredPage><Alerts userType={userInfo.user_type} /></DeferredPage>}

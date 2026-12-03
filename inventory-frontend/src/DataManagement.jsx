@@ -4,6 +4,7 @@ import PaginatedTable from './PaginatedTable';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
+import { REFERENCE_GROUPS } from './adminPresentation';
 
 const API_CONFIG = { withCredentials: true };
 
@@ -44,6 +45,7 @@ const DataManagement = ({ isActive = true }) => {
   const [referenceTab, setReferenceTab] = useState('department');
   const [search, setSearch] = useState('');
   const categories = { department: 'Departments', office: 'Offices / Units', location: 'Locations', category: 'Asset Classifications', article: 'Articles', unit_of_measure: 'Units of Measure', fund: 'Funds', supplier: 'Suppliers' };
+  const referenceGroup = REFERENCE_GROUPS.find(group => group.types.includes(referenceTab));
   const [data, setData] = useState({
     department: [],
     office: [],
@@ -450,7 +452,8 @@ const DataManagement = ({ isActive = true }) => {
         </div>
       )}
 
-      <div className="admin-category-tabs" role="group" aria-label="Reference categories">{Object.entries(categories).map(([key, label]) => <button type="button" key={key} aria-pressed={referenceTab === key} onClick={() => { setReferenceTab(key); setSearch(''); }}>{label} ({data[key].length})</button>)}</div>
+      <div className="admin-category-tabs admin-reference-groups" role="group" aria-label="Reference data groups">{REFERENCE_GROUPS.map(group => <button type="button" key={group.label} aria-pressed={referenceGroup === group} onClick={() => { setReferenceTab(group.types[0]); setSearch(''); }}>{group.label}</button>)}</div>
+      <div className="admin-reference-category-picker"><label>Category<select aria-label="Reference category" value={referenceTab} onChange={event => { setReferenceTab(event.target.value); setSearch(''); }}>{referenceGroup.types.map(key => <option key={key} value={key}>{categories[key]} ({data[key].length})</option>)}</select></label></div>
       <div className="admin-filter-toolbar admin-reference-toolbar">
         <button type="button" className="btn btn-green" onClick={() => openAddModal(referenceTab)}>
           <i className="fas fa-plus" aria-hidden="true"></i> Add
@@ -475,7 +478,7 @@ const DataManagement = ({ isActive = true }) => {
                                 <td>{item.department_name}</td>
                                 <td>{(item.first_name || item.last_name) ? `${item.first_name || ''} ${item.last_name || ''}`.trim() : '--'}</td>
                                 <td>
-                                    <button className="btn-action-icon edit" onClick={() => openEditModal('department', item)}><i className="fas fa-edit"></i></button>
+                                    <button className="btn-action-icon edit" type="button" title="Edit department" aria-label="Edit department" onClick={() => openEditModal('department', item)}><i className="fas fa-edit"></i></button>
                                     <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.department_id, 'department')}><i className="fas fa-trash"></i></button>{!canDeleteItem(item) && <small className="admin-secondary">{getDeleteButtonTitle(item)}</small>}
                                 </td>
                             </tr>
@@ -500,7 +503,7 @@ const DataManagement = ({ isActive = true }) => {
                                 <td>{(item.first_name || item.last_name) ? `${item.first_name || ''} ${item.last_name || ''}`.trim() : '--'}</td>
                                 <td className="text-blue">{item.department_name || 'Independent'}</td>
                                 <td>
-                                    <button className="btn-action-icon edit" onClick={() => openEditModal('office', item)}><i className="fas fa-edit"></i></button>
+                                    <button className="btn-action-icon edit" type="button" title="Edit office" aria-label="Edit office" onClick={() => openEditModal('office', item)}><i className="fas fa-edit"></i></button>
                                     <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.office_id, 'office')}><i className="fas fa-trash"></i></button>{!canDeleteItem(item) && <small className="admin-secondary">{getDeleteButtonTitle(item)}</small>}
                                 </td>
                             </tr>
@@ -525,7 +528,7 @@ const DataManagement = ({ isActive = true }) => {
                                 <td>{item.building || '--'}</td>
                                 <td className="text-blue">{getLocationAssignmentLabel(item)}</td>
                                 <td>
-                                    <button className="btn-action-icon edit" onClick={() => openEditModal('location', item)}><i className="fas fa-edit"></i></button>
+                                    <button className="btn-action-icon edit" type="button" title="Edit location" aria-label="Edit location" onClick={() => openEditModal('location', item)}><i className="fas fa-edit"></i></button>
                                     <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.location_id, 'location')}><i className="fas fa-trash"></i></button>{!canDeleteItem(item) && <small className="admin-secondary">{getDeleteButtonTitle(item)}</small>}
                                 </td>
                             </tr>
@@ -550,7 +553,7 @@ const DataManagement = ({ isActive = true }) => {
                                 <td>{item.classification_code || item.category_code || '-'}</td>
                                 <td>{item.standard_useful_life_years ? `${item.standard_useful_life_years} yrs` : '-'}</td>
                                 <td>
-                                    <button className="btn-action-icon edit" onClick={() => openEditModal('category', item)}><i className="fas fa-edit"></i></button>
+                                    <button className="btn-action-icon edit" type="button" title="Edit classification" aria-label="Edit classification" onClick={() => openEditModal('category', item)}><i className="fas fa-edit"></i></button>
                                     <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.classification_id || item.category_id, 'category')}><i className="fas fa-trash"></i></button>{!canDeleteItem(item) && <small className="admin-secondary">{getDeleteButtonTitle(item)}</small>}
                                 </td>
                             </tr>
@@ -579,7 +582,7 @@ const DataManagement = ({ isActive = true }) => {
                                   </span>
                                 </td>
                                 <td>
-                                    <button className="btn-action-icon edit" onClick={() => openEditModal('article', item)}><i className="fas fa-edit"></i></button>
+                                    <button className="btn-action-icon edit" type="button" title="Edit article" aria-label="Edit article" onClick={() => openEditModal('article', item)}><i className="fas fa-edit"></i></button>
                                     {!canDeleteItem(item) ? (
                                       <button
                                         className={`btn-action-icon ${Number(item.is_active) === 0 ? 'restore' : 'archive'}`}
@@ -614,7 +617,7 @@ const DataManagement = ({ isActive = true }) => {
                             <tr key={item.unit_of_measure_id}>
                                 <td>{item.unit_name}</td>
                                 <td>
-                                    <button className="btn-action-icon edit" onClick={() => openEditModal('unit_of_measure', item)}><i className="fas fa-edit"></i></button>
+                                    <button className="btn-action-icon edit" type="button" title="Edit unit of measure" aria-label="Edit unit of measure" onClick={() => openEditModal('unit_of_measure', item)}><i className="fas fa-edit"></i></button>
                                     <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.unit_of_measure_id, 'unit_of_measure')}><i className="fas fa-trash"></i></button>{!canDeleteItem(item) && <small className="admin-secondary">{getDeleteButtonTitle(item)}</small>}
                                 </td>
                             </tr>
@@ -639,7 +642,7 @@ const DataManagement = ({ isActive = true }) => {
                                 <td>{item.fund_name || '-'}</td>
                                 <td>{item.usage_count || 0}</td>
                                 <td>
-                                    <button className="btn-action-icon edit" onClick={() => openEditModal('fund', item)}><i className="fas fa-edit"></i></button>
+                                    <button className="btn-action-icon edit" type="button" title="Edit fund" aria-label="Edit fund" onClick={() => openEditModal('fund', item)}><i className="fas fa-edit"></i></button>
                                     <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.fund_source_id, 'fund')}><i className="fas fa-trash"></i></button>{!canDeleteItem(item) && <small className="admin-secondary">{getDeleteButtonTitle(item)}</small>}
                                 </td>
                             </tr>
@@ -664,7 +667,7 @@ const DataManagement = ({ isActive = true }) => {
                                 <td>{item.address || '-'}</td>
                                 <td>{item.contact_number || '-'}</td>
                                 <td>
-                                    <button className="btn-action-icon edit" onClick={() => openEditModal('supplier', item)}><i className="fas fa-edit"></i></button>
+                                    <button className="btn-action-icon edit" type="button" title="Edit supplier" aria-label="Edit supplier" onClick={() => openEditModal('supplier', item)}><i className="fas fa-edit"></i></button>
                                     <button className="btn-action-icon delete" type="button" disabled={!canDeleteItem(item)} title={getDeleteButtonTitle(item)} onClick={() => handleDelete(item.supplier_id, 'supplier')}><i className="fas fa-trash"></i></button>{!canDeleteItem(item) && <small className="admin-secondary">{getDeleteButtonTitle(item)}</small>}
                                 </td>
                             </tr>

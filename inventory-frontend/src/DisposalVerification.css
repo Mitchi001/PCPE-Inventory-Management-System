@@ -82,6 +82,20 @@
 .disposal-completion-modal .modal-header button:focus-visible,.disposal-completion-modal input:focus-visible,.disposal-completion-modal textarea:focus-visible,.disposal-completion-modal .modal-footer button:focus-visible { outline:3px solid #9c8bc8; outline-offset:2px; }
 .disposal-physical-confirmation { display:flex; align-items:flex-start; gap:10px; margin-top:18px; padding:12px; background:#f3f1fa; border:1px solid #ded7ef; border-radius:8px; color:#3e3064; font-size:13px; line-height:1.6; }
 .disposal-physical-confirmation input { flex-shrink:0; width:17px; height:17px; margin:3px 0 0; }
+.disposal-decision-dialog .ua-fields dd { white-space:pre-wrap; overflow-wrap:anywhere; }
+.disposal-decision-dialog > header h2:focus,.disposal-decision-confirmation > header h2:focus { outline:none; }
+.disposal-decision-status { padding:16px; border:1px solid #f0ddb4; border-left:4px solid #b88216; border-radius:7px; background:#fff8e8; color:#715223; }
+.disposal-decision-status.is-ready { border-color:#b7d9c6; border-left-color:#287247; background:#edf9f2; color:#216443; }
+.disposal-decision-status > strong { display:block; font-size:.95rem; }
+.disposal-decision-status p { margin:8px 0 0; font-size:.875rem; }
+.disposal-decision-links { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; }
+.disposal-decision-report { font-weight:600; overflow-wrap:anywhere; }
+.disposal-decision-history .ua-fields { margin-top:12px; }
+.disposal-decision-dialog .disposal-readiness { padding:16px; border:1px solid #dce4ed; border-radius:7px; background:white; }
+.disposal-decision-dialog .disposal-readiness h4 { margin:0; color:#263e5c; font-size:.95rem; }
+.disposal-decision-confirmation .disposal-approval-help { color:#526176; }
+.disposal-decision-confirmation .ua-form > label { color:#263e5c; }
+.disposal-decision-confirmation .unserviceable-fields { min-width:0; }
 @media(max-width:700px) { .disposal-batch-context { flex-direction:column; gap:14px; } .disposal-context-actions { flex-direction:row; flex-wrap:wrap; } .disposal-detail footer .btn { flex:1 1 auto; } }
 @media(max-width:700px) { .disposal-page .page-header-row { align-items:flex-start; } .disposal-toolbar label { flex:1; } .disposal-detail dl { grid-template-columns:1fr; } }
 @media print {

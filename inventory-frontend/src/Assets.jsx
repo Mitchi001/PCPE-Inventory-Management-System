@@ -1312,13 +1312,13 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
                       <input className="form-control" value={selectedDepartmentLabel} readOnly />
                     </div>
                     <div className="form-group">
-                      <label>Location assignment type</label>
-                      <select className="form-control" value={formData.location_assignment_type || 'unclassified'} onChange={e => setFormData(prev => ({ ...prev, location_assignment_type: e.target.value }))}>
-                        <option value="unclassified">Not classified</option>
-                        <option value="fixed">Fixed</option>
-                        <option value="mobile">Mobile / shared</option>
+                      <label>Location use</label>
+                      <select className="form-control" aria-label="Location use" value={formData.location_assignment_type || 'unclassified'} onChange={e => setFormData(prev => ({ ...prev, location_assignment_type: e.target.value }))}>
+                        <option value="unclassified">Not specified</option>
+                        <option value="fixed">Single location</option>
+                        <option value="mobile">Multiple locations</option>
                       </select>
-                      <small>Office and accountable person establish responsibility. Mobile assets may move between rooms.</small>
+                      <small>Choose how the asset is normally used. Office and accountable person identify responsibility.</small>
                     </div>
                     <div className="form-group asset-batch-location-field">
                       {quickAddLabel(formData.location_assignment_type === 'mobile' ? 'Home / storage location (optional)' : 'Assigned location', 'location')}
@@ -1662,13 +1662,13 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
                       <input className="form-control" value={selectedDepartmentLabel} readOnly />
                     </div>
                     <div className="form-group">
-                      <label>Location assignment type</label>
-                      <select className="form-control" value={formData.location_assignment_type || 'unclassified'} onChange={e => setFormData(prev => ({ ...prev, location_assignment_type: e.target.value }))}>
-                        <option value="unclassified">Not classified</option>
-                        <option value="fixed">Fixed</option>
-                        <option value="mobile">Mobile / shared</option>
+                      <label>Location use</label>
+                      <select className="form-control" aria-label="Location use" value={formData.location_assignment_type || 'unclassified'} onChange={e => setFormData(prev => ({ ...prev, location_assignment_type: e.target.value }))}>
+                        <option value="unclassified">Not specified</option>
+                        <option value="fixed">Single location</option>
+                        <option value="mobile">Multiple locations</option>
                       </select>
-                      <small>Office and accountable person establish responsibility. Mobile assets may move between rooms.</small>
+                      <small>Choose how the asset is normally used. Office and accountable person identify responsibility.</small>
                     </div>
                     <div className="form-group">
                       {quickAddLabel(formData.location_assignment_type === 'mobile' ? 'Home / storage location (optional)' : 'Assigned location', 'location')}
@@ -1952,7 +1952,7 @@ const Assets = ({ onOpenPropertyTag, initialAction = '', initialActionKey = 0 })
                   </div>
 
                   <div className="asset-view-section-title">Assignment</div>
-                  <div className="asset-view-item"><span className="asset-view-label">Location assignment type</span><strong>{{ fixed: 'Fixed', mobile: 'Mobile / shared' }[viewAsset.location_assignment_type] || 'Not classified'}</strong></div>
+                  <div className="asset-view-item"><span className="asset-view-label">Location use</span><strong>{{ fixed: 'Single location', mobile: 'Multiple locations' }[viewAsset.location_assignment_type] || 'Not specified'}</strong></div>
                   <div className="asset-view-item">
                     <span className="asset-view-label">Office</span>
                     <strong>{viewAsset.office_name || '-'}</strong>

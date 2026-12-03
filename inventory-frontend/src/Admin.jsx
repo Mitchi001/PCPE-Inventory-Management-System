@@ -3,11 +3,14 @@ import './AdminWorkspace.css';
 import PaginatedTable from './PaginatedTable';
 import AdminRowActions from './AdminRowActions';
 import TemporaryPasswordDialog from './TemporaryPasswordDialog';
+import AdminDialog from './AdminDialog';
+import AccountStatusDialog from './AccountStatusDialog';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import { LARAVEL_API_URLS, getCachedApi, invalidateApiCache } from './api';
 import { STAFF_NAV_ITEMS } from './access';
 import { accountPasswordStatus } from './accountPasswordStatus';
+import { accountCounts, groupPermissions, matchesAccount, permissionSignature } from './adminPresentation';
 
 const TECHNICIAN_SPECIALIZATION_LABELS = {
   it: 'IT Equipment',
@@ -25,26 +28,31 @@ const specializationForRole = (role = '') => {
   return '';
 };
 
-const flattenNavItems = (items = []) => items.flatMap((item) => (
-  Array.isArray(item.children) ? flattenNavItems(item.children) : [item]
-));
-
-const Admin = () => {
+const Admin = ({ userInfo = {} }) => {
+  const isHead = String(userInfo.user_type || '').toLowerCase().includes('head technician');
+  const teamName = String(userInfo.user_type || '').toLowerCase().includes('non-it') ? 'Non-IT' : 'IT';
   const API_URL = LARAVEL_API_URLS.users;
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
   const [filterText, setFilterText] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [passwordFilter, setPasswordFilter] = useState('');
+  const [fetchError, setFetchError] = useState('');
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const [statusTarget, setStatusTarget] = useState(null);
   const [responsibilities, setResponsibilities] = useState(null);
   const [credentials, setCredentials] = useState(null);
   const [accountSaving, setAccountSaving] = useState(false);
   const accountRequestPending = useRef(false);
   const [userPermissions, setUserPermissions] = useState({});
+  const [permissionDrafts, setPermissionDrafts] = useState({});
+  const [permissionErrors, setPermissionErrors] = useState({});
+  const [discardTarget, setDiscardTarget] = useState(null);
   const [expandedUserId, setExpandedUserId] = useState('');
   const [savingUserPermissionId, setSavingUserPermissionId] = useState('');
   const [formData, setFormData] = useState({
@@ -74,13 +82,17 @@ const Admin = () => {
         setUsers(Array.isArray(res.data.users) ? res.data.users : []);
         setRoles(Array.isArray(res.data.roles) ? res.data.roles : []);
         setUserPermissions(res.data.user_permissions && typeof res.data.user_permissions === 'object' ? res.data.user_permissions : {});
+        setFetchError('');
+        setHasLoaded(true);
+      } else {
+        throw new Error('Account list could not be loaded.');
       }
     } catch (error) {
-      showToast(error.response?.data?.error || 'Failed to fetch users', 'error');
+      setFetchError(error.response?.data?.message || error.response?.data?.error || 'Account list could not be loaded. Please retry.');
     } finally {
       setLoading(false);
     }
-  }, [API_URL, showToast]);
+  }, [API_URL]);
 
   useEffect(() => {
     fetchUsers();
@@ -107,19 +119,10 @@ const Admin = () => {
     return () => clearTimeout(timer);
   }, [toast.show]);
 
-  const filteredUsers = useMemo(() => {
-    const q = filterText.trim().toLowerCase();
-    return users.filter((u) => {
-      const fullName = `${u.first_name || ''} ${u.middle_name || ''} ${u.last_name || ''}`.toLowerCase();
-      const matchesSearch =
-        q === '' ||
-        fullName.includes(q) ||
-        (u.username || '').toLowerCase().includes(q) ||
-        (u.email || '').toLowerCase().includes(q);
-      const matchesRole = roleFilter ? String(u.user_type_id) === roleFilter : true;
-      return matchesSearch && matchesRole && (!statusFilter || String(u.status_id) === statusFilter);
-    });
-  }, [users, filterText, roleFilter, statusFilter]);
+  const filteredUsers = useMemo(() => users.filter(user => matchesAccount(user, { search: filterText, role: roleFilter, status: statusFilter, password: passwordFilter })), [users, filterText, roleFilter, statusFilter, passwordFilter]);
+  const counts = accountCounts(users);
+  const resetFilters = () => { setFilterText(''); setRoleFilter(''); setStatusFilter(''); setPasswordFilter(''); };
+  const chooseCount = key => { resetFilters(); if (key === 'temporary') setPasswordFilter('temporary'); else setStatusFilter(key === 'active' ? '16' : '17'); };
 
   const resetForm = () => {
     setFormData({
@@ -132,7 +135,7 @@ const Admin = () => {
       position: '',
       contact_number: '',
       technician_specialization: '',
-      user_type_id: '2',
+      user_type_id: isHead ? String(roles.find(role => role.role === 'Technician')?.user_type_id || '6') : '2',
       status_id: '16'
     });
   };
@@ -174,6 +177,7 @@ const Admin = () => {
         {
           action,
           ...formData,
+          technician_specialization: isHead ? specializationForRole(userInfo.user_type) : formData.technician_specialization,
           user_type_id: Number(formData.user_type_id),
           status_id: Number(formData.status_id)
         },
@@ -196,20 +200,6 @@ const Admin = () => {
       accountRequestPending.current = false;
       setAccountSaving(false);
     }
-  };
-
-  const handleStatus = async user => {
-    try {
-      const res = await axios.get(API_URL, { withCredentials: true, params: { mode: 'responsibilities', user_id: user.user_id } });
-      const active = Number(user.status_id) === 16;
-      const counts = res.data;
-      const summary = `${counts.active_assets} active assets, ${counts.open_inspections} open inspections, ${counts.open_repairs} open repairs.`;
-      if (active && Object.values(counts).some(value => Number(value) > 0)) { showToast(`${summary} Reassign or complete these responsibilities before deactivation.`, 'error'); return; }
-      if (!window.confirm(`${active ? 'Deactivate' : 'Reactivate'} ${user.username}? ${summary} Historical records will be preserved.`)) return;
-      await axios.post(API_URL, { action: 'set_status', user_id: user.user_id, status_id: active ? 17 : 16 }, { withCredentials: true });
-      showToast(active ? 'Account deactivated' : 'Account reactivated');
-      invalidateApiCache(); await fetchUsers(false);
-    } catch (error) { showToast(error.response?.data?.message || error.response?.data?.error || 'Unable to change account status.', 'error'); }
   };
 
   const handleResetPassword = async () => {
@@ -244,7 +234,7 @@ const Admin = () => {
 
   const selectedRoleName = roleName(formData.user_type_id);
   const isTechnicianRole = isTechnicianLikeRole(selectedRoleName);
-  const lockedTechnicianSpecialization = specializationForRole(selectedRoleName);
+  const lockedTechnicianSpecialization = isHead ? specializationForRole(userInfo.user_type) : specializationForRole(selectedRoleName);
 
   const handleRoleChange = (userTypeId) => {
     const nextRole = roleName(userTypeId);
@@ -255,14 +245,34 @@ const Admin = () => {
     }));
   };
 
-  const getUserPermissionItems = (user) => flattenNavItems(STAFF_NAV_ITEMS[user.user_type || roleName(user.user_type_id)] || []);
+  const getUserPermissionGroups = user => groupPermissions(STAFF_NAV_ITEMS[user.user_type || roleName(user.user_type_id)] || []);
+  const permissionDirty = userId => permissionSignature(permissionDrafts[userId] ?? userPermissions[userId]) !== permissionSignature(userPermissions[userId]);
+  const discardPermissions = userId => {
+    setPermissionDrafts(current => { const next = { ...current }; delete next[userId]; return next; });
+    setPermissionErrors(current => { const next = { ...current }; delete next[userId]; return next; });
+  };
+  const focusPermissionTrigger = userId => document.querySelector(`[data-admin-user="${userId}"] .admin-more-actions`)?.focus();
+  const changeExpanded = nextUserId => {
+    if (savingUserPermissionId) return;
+    if (expandedUserId && permissionDirty(expandedUserId)) { setDiscardTarget({ userId: expandedUserId, nextUserId }); return; }
+    if (!nextUserId) focusPermissionTrigger(expandedUserId);
+    setExpandedUserId(nextUserId);
+    if (nextUserId) window.requestAnimationFrame(() => {
+      const panel = document.querySelector(`[data-admin-user="${nextUserId}"]`)?.nextElementSibling?.querySelector('.admin-user-permissions-panel');
+      if (window.matchMedia('(max-width: 650px)').matches) {
+        const wrapper = panel?.closest('.table-wrapper');
+        if (wrapper) wrapper.scrollLeft = 0;
+      }
+      panel?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+  };
 
   const toggleUserFunction = (userId, page) => {
     const userKey = String(userId);
     if (!userKey) return;
 
-    setUserPermissions((prev) => {
-      const disabled = new Set(prev[userKey] || []);
+    setPermissionDrafts((prev) => {
+      const disabled = new Set(prev[userKey] ?? userPermissions[userKey] ?? []);
       if (disabled.has(page)) {
         disabled.delete(page);
       } else {
@@ -277,7 +287,9 @@ const Admin = () => {
   };
 
   const saveUserPermissions = async (userId) => {
-    if (!userId) return;
+    if (!userId || savingUserPermissionId) return;
+    const userKey = String(userId);
+    const submitted = permissionDrafts[userKey] ?? userPermissions[userKey] ?? [];
 
     try {
       setSavingUserPermissionId(String(userId));
@@ -286,16 +298,17 @@ const Admin = () => {
         {
           action: 'update_user_permissions',
           user_id: Number(userId),
-          disabled_pages: userPermissions[String(userId)] || []
+          disabled_pages: submitted
         },
         { withCredentials: true }
       );
 
-      setUserPermissions(response.data?.user_permissions || userPermissions);
+      setUserPermissions(current => ({ ...current, ...(response.data?.user_permissions || {}), [userKey]: response.data?.user_permissions?.[userKey] ?? submitted }));
+      discardPermissions(userKey);
       invalidateApiCache(API_URL);
-      showToast('User functions updated', 'success');
+      showToast('Access permissions saved', 'success');
     } catch (error) {
-      showToast(error.response?.data?.error || 'Failed to update user functions', 'error');
+      setPermissionErrors(current => ({ ...current, [userKey]: error.response?.data?.message || error.response?.data?.error || 'Permissions could not be saved. Please retry.' }));
     } finally {
       setSavingUserPermissionId('');
     }
@@ -304,15 +317,15 @@ const Admin = () => {
   return (
     <div className="app-container admin-page">
       <PageTitleCard className="page-header-row">
-        <h2 className="page-title"><i className="fas fa-users-cog"></i> User Management</h2>
+        <div><h2 className="page-title"><i className="fas fa-users-cog"></i> {isHead ? `${teamName} Technicians` : 'User Management'}</h2><p className="admin-page-subtitle">{isHead ? `Manage accounts and access for your ${teamName} technician team.` : 'Manage accounts, roles, and access permissions.'}</p></div>
       </PageTitleCard>
 
       {credentials && <TemporaryPasswordDialog credentials={credentials} onClose={() => setCredentials(null)} />}
+      <div className="admin-account-overview"><div className="admin-account-overview-heading"><span>{isHead ? `All ${teamName} technicians` : 'All accounts'}</span><div className="admin-account-toolbar"><button type="button" className="btn btn-gray" onClick={() => { invalidateApiCache(API_URL); void fetchUsers(false); }} disabled={loading || accountSaving || Boolean(savingUserPermissionId)}>Refresh accounts</button><button type="button" className="btn btn-blue" disabled={accountSaving} onClick={() => { resetForm(); setModalOpen(true); }}>{isHead ? 'Add Technician' : 'Add User'}</button></div></div>
+        <div className="admin-account-counts" aria-label="Account summary">{[['active', 'Active'], ['inactive', 'Inactive'], ['temporary', 'Temporary password issued']].map(([key, label]) => <button type="button" key={key} disabled={!hasLoaded || loading} aria-pressed={key === 'temporary' ? passwordFilter === 'temporary' : !passwordFilter && statusFilter === (key === 'active' ? '16' : '17')} onClick={() => chooseCount(key)}><span>{label}</span><strong>{!hasLoaded ? loading ? '…' : 'Unavailable' : counts[key]}</strong></button>)}</div>
+      </div>
+      {fetchError && <div className="admin-inline-error" role="alert"><p>{fetchError}{hasLoaded ? ' The last loaded accounts are still shown.' : ''}</p><button type="button" className="btn btn-gray" disabled={loading} onClick={() => fetchUsers(false)}>Retry accounts</button></div>}
       <div className="filter-bar admin-user-filters">
-        <button type="button" className="btn btn-gray" onClick={() => { invalidateApiCache(API_URL); void fetchUsers(false); }} disabled={loading || accountSaving}>Refresh accounts</button>
-        <button type="button" className="btn btn-green" onClick={() => { resetForm(); setModalOpen(true); }}>
-          <i className="fas fa-plus" aria-hidden="true"></i> Add User
-        </button>
         <div className="filter-inputs">
           <div className="search-wrapper">
             <i className="fas fa-search"></i>
@@ -331,14 +344,16 @@ const Admin = () => {
             ))}
           </select>
           <select aria-label="Filter by status" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="">All statuses</option><option value="16">Active</option><option value="17">Inactive</option></select>
+          <select aria-label="Filter by password status" value={passwordFilter} onChange={e => setPasswordFilter(e.target.value)}><option value="">All password statuses</option><option value="temporary">Temporary password issued</option><option value="user_set">Password changed by user</option><option value="unknown">Password status unknown</option></select>
         </div>
-        <button type="button" className="btn-reset" onClick={() => { setFilterText(''); setRoleFilter(''); setStatusFilter(''); }} disabled={loading}>
+        <button type="button" className="btn-reset" onClick={resetFilters} disabled={loading}>
           <i className="fas fa-sync-alt" aria-hidden="true"></i> Reset Filters
         </button>
       </div>
+      {hasLoaded && <p className="admin-result-count" role="status">{filteredUsers.length} of {users.length} accounts match these filters.</p>}
 
       <div className="table-wrapper">
-        {loading ? (
+        {loading && !hasLoaded ? (
           <div className="loading-spinner"><i className="fas fa-spinner fa-spin"></i> Loading...</div>
         ) : (
           <PaginatedTable className="custom-table">
@@ -354,20 +369,22 @@ const Admin = () => {
                   const userRole = u.user_type || roleName(u.user_type_id);
                   const canConfigureFunctions = userRole !== 'Admin';
                   const isExpanded = expandedUserId === userKey;
-                  const permissionItems = getUserPermissionItems(u);
-                  const disabledPages = new Set(userPermissions[userKey] || []);
+                  const permissionGroups = getUserPermissionGroups(u);
+                  const permissionItems = permissionGroups.flatMap(group => group.pages);
+                  const disabledPages = new Set(permissionDrafts[userKey] ?? userPermissions[userKey] ?? []);
+                  const dirty = permissionDirty(userKey);
                   const isSavingUserPermissions = savingUserPermissionId === userKey;
                   const passwordStatus = accountPasswordStatus(u.password_status);
 
                   return (
                     <Fragment key={u.user_id}>
-                      <tr>
+                      <tr data-admin-user={userKey}>
                         <td><strong>{`${u.first_name || ''} ${u.middle_name || ''} ${u.last_name || ''}`.replace(/\s+/g, ' ').trim()}</strong><small className="admin-secondary">{u.username}</small></td>
                         <td>{userRole}{isTechnicianLikeRole(userRole) && <small className="admin-secondary">{technicianSpecializationLabel(u.technician_specialization)}</small>}</td>
                         <td><span className={`admin-status ${Number(u.status_id) === 16 ? 'active' : 'inactive'}`}>{Number(u.status_id) === 16 ? 'Active' : 'Inactive'}</span><small className="account-password-status" data-password-status={passwordStatus.state}>{passwordStatus.label}</small>{passwordStatus.changedAtLabel && <small className="account-password-status"><time dateTime={passwordStatus.changedAt}>{passwordStatus.changedAtLabel}</time></small>}</td>
                         <td>{u.email || 'No email'}<small className="admin-secondary">{u.contact_number || 'No contact number'}</small></td>
                         <td><div className="admin-user-actions"><button type="button" className="btn btn-primary" onClick={() => handleEdit(u)}>Edit</button>
-                          <AdminRowActions user={u} expanded={isExpanded} canConfigure={canConfigureFunctions} onStatus={() => handleStatus(u)} onReset={() => { setFormData({ ...u, user_id: String(u.user_id) }); setConfirmResetOpen(true); }} onPermissions={() => setExpandedUserId(isExpanded ? '' : userKey)} /></div></td>
+                          <AdminRowActions user={u} expanded={isExpanded} canConfigure={canConfigureFunctions} onStatus={() => setStatusTarget(u)} onReset={() => { setFormData({ ...u, user_id: String(u.user_id) }); setConfirmResetOpen(true); }} onPermissions={() => changeExpanded(isExpanded ? '' : userKey)} /></div></td>
                       </tr>
                       {isExpanded && (
                         <tr className="admin-user-permissions-row" data-pagination-detail="true">
@@ -375,33 +392,22 @@ const Admin = () => {
                             <div className="admin-user-permissions-panel">
                               <div className="admin-user-permissions-head">
                                 <div>
-                                  <h3>Function Settings</h3>
-                                  <p>{u.username} - {userRole}</p>
+                                  <h3>Access Permissions</h3>
+                                  <p>{u.username} · {userRole}</p><p>{permissionItems.filter(item => !disabledPages.has(item.page)).length} of {permissionItems.length} pages available</p>
                                 </div>
-                                <div className="admin-permission-actions"><button className="btn btn-green" onClick={() => saveUserPermissions(u.user_id)} disabled={isSavingUserPermissions}>
-                                  {isSavingUserPermissions ? 'Saving...' : 'Save Functions'}
+                                <div className="admin-permission-actions"><span className={dirty ? 'admin-permission-dirty' : 'admin-muted'} role="status">{dirty ? 'Unsaved changes' : 'All changes saved'}</span><button type="button" className="btn btn-gray" disabled={!dirty || isSavingUserPermissions} onClick={() => discardPermissions(userKey)}>Discard</button><button type="button" className="btn btn-blue" onClick={() => saveUserPermissions(u.user_id)} disabled={!dirty || isSavingUserPermissions}>
+                                  {isSavingUserPermissions ? 'Saving...' : 'Save permissions'}
                                 </button>
-                                <button type="button" className="admin-permission-close" aria-label={`Hide permissions for ${u.username}`} title="Hide permissions" onClick={event => { const trigger = event.currentTarget.closest('tr')?.previousElementSibling?.querySelector('.admin-more-actions'); setExpandedUserId(''); trigger?.focus(); }}>&times;</button></div>
+                                <button type="button" className="admin-permission-close" disabled={isSavingUserPermissions} aria-label={`Hide permissions for ${u.username}`} title="Hide permissions" onClick={() => changeExpanded('')}>&times;</button></div>
                               </div>
-                              <div className="admin-permission-grid">
-                                {permissionItems.map((item) => (
-                                  <label className="admin-permission-option" key={item.page}>
-                                    <input
-                                      type="checkbox"
-                                      checked={!disabledPages.has(item.page)}
-                                      onChange={() => toggleUserFunction(u.user_id, item.page)}
-                                      disabled={isSavingUserPermissions}
-                                    />
-                                    <span>
-                                      <strong><i className={item.icon}></i> {item.label}</strong>
-                                      <small>{disabledPages.has(item.page) ? 'Hidden from this user' : 'Available to this user'}</small>
-                                    </span>
-                                  </label>
-                                ))}
-                                {permissionItems.length === 0 && (
-                                  <div className="admin-permissions-empty">No configurable functions for this user.</div>
-                                )}
-                              </div>
+                              {permissionErrors[userKey] && <p className="admin-inline-error" role="alert">{permissionErrors[userKey]}</p>}
+                              <div className="admin-permission-groups">{permissionGroups.map(group => <fieldset key={group.label}><legend>{group.label}</legend><div className="admin-permission-grid">
+                                {group.pages.map(item => <label className="admin-permission-option" key={item.page}>
+                                  <input type="checkbox" checked={!disabledPages.has(item.page)} onChange={() => toggleUserFunction(u.user_id, item.page)} disabled={isSavingUserPermissions} />
+                                  <span><strong>{item.label}</strong><small>{disabledPages.has(item.page) ? 'Restricted for this account' : 'Available to this account'}</small></span>
+                                </label>)}
+                              </div></fieldset>)}</div>
+                              {!permissionItems.length && <p className="admin-permissions-empty">No configurable pages for this role.</p>}
                             </div>
                           </td>
                         </tr>
@@ -412,7 +418,7 @@ const Admin = () => {
               ) : (
                 <tr>
                   <td colSpan="5" style={{ textAlign: 'center', padding: '20px', color: '#999' }}>
-                    No matching users
+                    {fetchError && !hasLoaded ? 'Accounts are unavailable. Use Retry accounts above.' : 'No matching users'}
                   </td>
                 </tr>
               )}
@@ -425,7 +431,7 @@ const Admin = () => {
         <div className="modal-overlay" onClick={() => { if (!accountSaving) closeModal(); }}>
           <div className="modal-card modal-lg" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h3>{formData.user_id ? 'Edit User' : 'Add New User'}</h3>
+              <h3>{isHead ? (formData.user_id ? 'Edit Technician' : 'Add Technician') : (formData.user_id ? 'Edit User' : 'Add New User')}</h3>
               <button disabled={accountSaving} onClick={closeModal} className="close-btn">&times;</button>
             </div>
 
@@ -467,7 +473,7 @@ const Admin = () => {
                       <label>Technician Type <span className="text-red">*</span></label>
                       <select
                         className="form-control"
-                        value={formData.technician_specialization}
+                        value={lockedTechnicianSpecialization || formData.technician_specialization}
                         onChange={(e) => setFormData({ ...formData, technician_specialization: e.target.value })}
                         disabled={Boolean(lockedTechnicianSpecialization)}
                         required
@@ -524,25 +530,15 @@ const Admin = () => {
         </div>
       )}
 
-      {confirmResetOpen && (
-        <div className="modal-overlay confirm-overlay" onClick={() => { if (!accountSaving) setConfirmResetOpen(false); }}>
-          <div className="modal-card confirm-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>Reset and show temporary password</h3>
-              <button disabled={accountSaving} onClick={() => setConfirmResetOpen(false)} className="close-btn">&times;</button>
-            </div>
-            <div className="modal-body">
-              <p className="confirm-modal-message">
-                Replace the current password for {formData.username} with a new temporary password? The old password will stop working. The new password will be shown once so you can copy it.
-              </p>
-            </div>
-            <div className="modal-footer">
-              <button type="button" className="btn btn-gray" disabled={accountSaving} onClick={() => setConfirmResetOpen(false)}>Cancel</button>
-              <button type="button" className="btn btn-blue" disabled={accountSaving} onClick={handleResetPassword}>{accountSaving ? 'Resetting...' : 'Reset and show temporary password'}</button>
-            </div>
-          </div>
-        </div>
-      )}
+      {confirmResetOpen && <AdminDialog title="Reset password" busy={accountSaving} onClose={() => setConfirmResetOpen(false)} footer={<>
+        <button type="button" className="btn btn-gray" disabled={accountSaving} onClick={() => setConfirmResetOpen(false)}>Cancel</button>
+        <button type="button" className="btn btn-blue" disabled={accountSaving} onClick={handleResetPassword}>{accountSaving ? 'Resetting...' : 'Reset and show temporary password'}</button>
+      </>}><p>Replace the current password for <strong>{formData.username}</strong> with a new temporary password?</p><p>The old password will stop working. The new password will be shown once so you can copy it.</p></AdminDialog>}
+      {statusTarget && <AccountStatusDialog user={statusTarget} onClose={() => setStatusTarget(null)} onSaved={message => { setStatusTarget(null); showToast(message); invalidateApiCache(); void fetchUsers(false); }} />}
+      {discardTarget && <AdminDialog title="Discard permission changes?" onClose={() => setDiscardTarget(null)} footer={<>
+        <button type="button" className="btn btn-gray" onClick={() => setDiscardTarget(null)}>Keep editing</button>
+        <button type="button" className="btn btn-blue" onClick={() => { const target = discardTarget; discardPermissions(target.userId); setExpandedUserId(target.nextUserId); setDiscardTarget(null); window.requestAnimationFrame(() => focusPermissionTrigger(target.nextUserId || target.userId)); }}>Discard changes</button>
+      </>}><p>The access permission changes for this account have not been saved.</p></AdminDialog>}
 
       {toast.show && (
         <div className={`toast-notification ${toast.type === 'error' ? 'toast-error' : 'toast-success'}`}>

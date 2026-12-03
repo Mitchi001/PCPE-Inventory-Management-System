@@ -524,56 +524,6 @@ export const useInventoryMonitor = ({ userInfo = null, enabled = true, refreshMs
   };
 };
 
-export const buildInventoryNotifications = ({ role, joinedSession, records = [], discrepancies = [], sessions = [], preview = true }) => {
-  const items = [];
-  const isReviewRole = role === 'review';
-
-  if (joinedSession) {
-    items.push({
-      id: `joined-${joinedSession.inventory_count_session_id}`,
-      title: 'Started Session',
-      body: `${joinedSession.session_name} is ready for ${isReviewRole ? 'review' : 'scanning'}.`,
-      date: joinedSession.started_at || joinedSession.created_at || '',
-      tone: 'blue'
-    });
-  }
-
-  (preview ? discrepancies.slice(0, 2) : discrepancies).forEach((record) => {
-    items.push({
-      id: `discrepancy-${record.inventory_count_id}`,
-      title: isReviewRole ? 'Validation Needed' : 'Discrepancy Found',
-      body: `${record.asset_name || 'Asset'} flagged as ${getDiscrepancyType(record).toLowerCase()}.`,
-      date: record.scanned_at || record.updated_at || '',
-      tone: isReviewRole ? 'yellow' : 'red'
-    });
-  });
-
-  (preview ? records.slice(0, 2) : records).forEach((record) => {
-    items.push({
-      id: `record-${record.inventory_count_id}`,
-      title: isReviewRole ? 'Review Activity' : 'Recent Scan Recorded',
-      body: `${record.asset_name || 'Asset'} was processed with status ${record.scan_status_label || 'updated'}.`,
-      date: record.scanned_at || record.updated_at || '',
-      tone: Number(record.is_duplicate || 0) === 1 || Number(record.is_condition_match || 1) === 0 ? 'yellow' : 'green'
-    });
-  });
-
-  sessions
-    .filter((session) => Number(session.status_id) === 13)
-    .slice(0, preview ? 1 : sessions.length)
-    .forEach((session) => {
-      items.push({
-        id: `session-${session.inventory_count_session_id}`,
-        title: 'Active Inventory Session',
-        body: `${session.session_name} is currently ongoing.`,
-        date: session.started_at || '',
-        tone: 'blue'
-      });
-    });
-
-  return items
-    .sort((left, right) => String(right.date || '').localeCompare(String(left.date || '')))
-    .slice(0, preview ? 5 : items.length);
-};
+export { buildInventoryNotifications } from '../inventoryNotifications';
 
 export const useFilteredRecords = (records, predicate) => useMemo(() => records.filter(predicate), [records, predicate]);

@@ -1,6 +1,8 @@
 import PageTitleCard from './PageTitleCard';
 import SharedUnserviceableReports from './SharedUnserviceableReports';
 import DisposalSummary from './DisposalSummary';
+import DisposalDecisionDialog, { DisposalDecisionConfirmation } from './DisposalDecisionDialog';
+import UnserviceableDialog from './UnserviceableDialog';
 import { printUnserviceableReport } from './unserviceableReport';
 import PaginatedTable from './PaginatedTable';
 import { formatInspectorDateTime as formatDateTime } from './inspectorUi';
@@ -45,7 +47,7 @@ const emptyFinalizationForm = () => ({
   remarks: ''
 });
 
-const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = null, detailOnly = false, onClose, onNavigate, summaryNavigationKey = 0, navigationTarget = null }) => {
+const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = null, detailOnly = false, listTask = false, assetRecord, onClose, onChanged, onNavigate, summaryNavigationKey = 0, navigationTarget = null }) => {
   const [workspaceTab, setWorkspaceTab] = useState(navigationTarget?.tab || (initialRecordKey ? 'assets' : 'reports'));
   const [reportTarget, setReportTarget] = useState(navigationTarget);
   const [batchContext, setBatchContext] = useState(navigationTarget?.tab === 'assets' && (Array.isArray(navigationTarget.assetIds) || Array.isArray(navigationTarget.recordKeys)) ? navigationTarget : null);
@@ -56,13 +58,16 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
   }
   const canDecide = !detailOnly && String(userInfo?.user_type || userInfo?.role || '').toLowerCase() === 'property custodian';
   const isInspector = String(userInfo?.user_type || userInfo?.role || '').toLowerCase() === 'inspector';
-  const showWorkspace = !detailOnly && (canDecide || isInspector);
+  const showWorkspace = !detailOnly && !listTask && (canDecide || isInspector);
   const [records, setRecords] = useState([]);
   const [statusFilter, setStatusFilter] = useState('');
   const [plan, setPlan] = useState({ method: 'Sale', details: '', reportKey: '' });
   const [linkedReports, setLinkedReports] = useState([]);
   const [linksLoading, setLinksLoading] = useState(false);
   const [linksError, setLinksError] = useState('');
+  const [approval, setApproval] = useState({ recordKey: '', reports: [], loading: true, error: '' });
+  const [approvalRefresh, setApprovalRefresh] = useState(0);
+  const [actionError, setActionError] = useState('');
   const [search, setSearch] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
   const [dateFrom, setDateFrom] = useState('');
@@ -72,7 +77,7 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
   const [selectedKey, setSelectedKey] = useState(initialRecordKey);
   const detailRef = useRef(null);
   const finalizationRef = useRef(null);
-  const triggerRef = useRef(null);
+  const triggerRef = useRef(listTask ? document.activeElement : null);
   const requestSequence = useRef(0);
   const linksRequestSequence = useRef(0);
   const [savingId, setSavingId] = useState('');
@@ -122,7 +127,7 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
 
   const fetchRecords = useCallback(async () => {
     const params = { view: 'disposal' };
-    if (activeSessionId) params.session_id = activeSessionId;
+    if (activeSessionId && !listTask) params.session_id = activeSessionId;
 
     const sequence = ++requestSequence.current;
     setLoading(true);
@@ -135,7 +140,7 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
     } finally {
       if (sequence === requestSequence.current) setLoading(false);
     }
-  }, [activeSessionId]);
+  }, [activeSessionId, listTask]);
 
   useEffect(() => {
     if (!isActive) return;
@@ -168,6 +173,7 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
 
   const submit = async () => {
     if (!pendingAction || savingId) return;
+    if (pendingAction.status === 'candidate' && (linksLoading || !plan.reportKey || (['Transfer', 'Others'].includes(plan.method) && !plan.details.trim()))) return;
 
     const trimmedRemarks = actionRemarks.trim();
     if (!trimmedRemarks) {
@@ -175,7 +181,7 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
       return;
     }
 
-    setSavingId(pendingAction.recordKey);
+    setSavingId(pendingAction.recordKey); setActionError('');
     try {
       await axios.post(LARAVEL_API_URLS.inventoryCounts, getRecordPayload(pendingAction, {
         action: pendingAction.sourceType === 'disposal_case' ? 'verify_disposal_case' : 'verify_disposal',
@@ -190,8 +196,10 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
       setPendingAction(null);
       setSelectedKey(null);
       setActionRemarks('');
+      if (listTask) { onChanged?.('Disposal decision saved.'); onClose?.(); }
     } catch (error) {
-      showToast(error?.response?.data?.message || 'Unable to update disposal verification.', 'error');
+      const message = error?.response?.data?.message || 'Unable to update disposal verification.';
+      setActionError(message); showToast(message, 'error');
     } finally {
       setSavingId('');
     }
@@ -233,6 +241,7 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
       setPendingFinalization(null);
       setSelectedKey(null);
       setFinalizationForm(emptyFinalizationForm());
+      if (listTask) { onChanged?.(res.data?.message || 'Disposal finalized.'); onClose?.(); }
     } catch (error) {
       showToast(error?.response?.data?.message || 'Unable to finalize disposal.', 'error');
     } finally {
@@ -243,7 +252,7 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
   const openActionModal = async (item, status) => {
     const sequence = ++linksRequestSequence.current;
     setPlan({ method: item.disposal_plan?.method || 'Sale', details: item.disposal_plan?.details || '', reportKey: '' });
-    setLinkedReports([]); setLinksError('');
+    setLinkedReports([]); setLinksError(''); setActionError('');
     setPendingAction({
       recordId: Number(item.disposal_case_id || item.inventory_count_id),
       recordKey: getRecordKey(item),
@@ -297,6 +306,17 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
   ];
   const selectedStatus = statusOptions.find((entry) => entry.key === statusFilter);
   const selected = records.find((item) => getRecordKey(item) === selectedKey);
+  useEffect(() => {
+    if (!listTask || !canDecide || !selected || !['inspector_reviewed', 'candidate'].includes(selected.disposal_verification_status)) return;
+    const controller = new AbortController();
+    setApproval({ recordKey: selectedKey, reports: [], loading: true, error: '' });
+    axios.get(`${LARAVEL_API_BASE_URL}/unserviceable-reports`, { withCredentials: true, signal: controller.signal, params: { mode: 'disposal-links', asset_id: selected.asset_id, source_type: selected.source_type || 'inventory_count', source_id: selected.disposal_case_id || selected.inventory_count_id } })
+      .then(({ data }) => { if (!controller.signal.aborted) setApproval({ recordKey: selectedKey, reports: Array.isArray(data.reports) ? data.reports : [], loading: false, error: '' }); })
+      .catch(error => { if (!controller.signal.aborted) setApproval({ recordKey: selectedKey, reports: [], loading: false, error: error.response?.data?.message || 'Unable to check the supporting report. Retry before recording approval.' }); });
+    return () => controller.abort();
+  }, [listTask, canDecide, selected, selectedKey, approvalRefresh]);
+  const currentApproval = approval.recordKey === selectedKey ? approval : { reports: [], loading: true, error: '' };
+  const ActionConfirmation = listTask ? DisposalDecisionConfirmation : InventoryConfirmModal;
   const scopedRecords = records.filter((item) => matchesDisposalReportScope(item, batchContext));
   const scopedAssetIds = batchContext ? normalizeDisposalAssetIds(Array.isArray(batchContext.assetIds) ? batchContext.assetIds : scopedRecords.map((item) => item.asset_id)) : null;
   const filtered = scopedRecords.filter((item) => {
@@ -318,6 +338,12 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
     if (savingId) return;
     linksRequestSequence.current += 1;
     setPendingAction(null); setSelectedKey(null); setWorkspaceTab('reports');
+    if (listTask && onNavigate) {
+      const linkedId = reportId || assetRecord?.report_id || Number(currentApproval.reports[0]?.key?.split(':').at(-1)) || null;
+      onClose?.();
+      onNavigate('reports', { report: linkedId ? { reportId: linkedId } : { action: 'create', assetIds: [selected.asset_id] }, returnTo: 'disposalVerification' });
+      return;
+    }
     const target = { tab: 'reports', reportId, reportNumber };
     if (onNavigate) onNavigate('disposalVerification', target);
     else setReportTarget((current) => ({ ...target, key: (current?.key || 0) + 1 }));
@@ -391,9 +417,9 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
   const badge = (item) => <span className={`disposal-badge disposal-badge-${item.disposal_verification_status || 'pending'}`}>{STATUS_LABELS[item.disposal_verification_status] || STATUS_LABELS.pending}</span>;
 
   const content = (
-    <div className={detailOnly ? 'disposal-record-preview' : 'app-container disposal-page'}>
+    <div className={detailOnly || listTask ? 'disposal-record-preview' : 'app-container disposal-page'}>
       <InventoryToast toast={toast} />
-      {!detailOnly && <>
+      {!detailOnly && !listTask && <>
       <PageTitleCard className="page-header-row">
         <div>
           <h2 className="page-title"><i className="fas fa-recycle" aria-hidden="true"></i> Unserviceable Property</h2>
@@ -449,7 +475,11 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
         </section>
       </div>}
 
-      {selected && !pendingAction && !pendingFinalization && <div className="disposal-detail-overlay" onClick={closeDetails}>
+      {listTask && !selected && !pendingAction && !pendingFinalization && <UnserviceableDialog title="Review Disposal Decision" className="ua-details-dialog" returnFocus={triggerRef.current} onClose={closeDetails}>
+        {loading ? <p role="status">Loading the asset's inspection and decision record...</p> : <div role="alert" className="ua-error"><p>{loadError || 'This disposal record is no longer available. Close this dialog and refresh the list.'}</p><button type="button" className="ua-secondary" onClick={fetchRecords}>Retry</button></div>}
+      </UnserviceableDialog>}
+      {listTask && selected && !pendingAction && !pendingFinalization && <DisposalDecisionDialog record={selected} assetRecord={assetRecord} approval={currentApproval} canDecide={canDecide} busy={savingId !== ''} returnFocus={triggerRef.current} onClose={closeDetails} onApprove={() => openActionModal(selected, 'candidate')} onReject={() => openActionModal(selected, 'not_candidate')} onComplete={() => openFinalizationModal(selected)} onReport={onNavigate ? () => goToReport() : undefined} onRefresh={() => setApprovalRefresh(value => value + 1)} completionRequirements={selected.disposal_verification_status === 'candidate' ? readinessPanel(selected) : null} />}
+      {!listTask && selected && !pendingAction && !pendingFinalization && <div className="disposal-detail-overlay" onClick={closeDetails}>
         <section ref={detailRef} tabIndex={-1} className="disposal-detail" role="dialog" aria-modal="true" aria-labelledby="disposal-detail-title" onKeyDown={detailKeyboard} onClick={(event) => event.stopPropagation()}>
           <header><div><p className="disposal-eyebrow">{sourceLabel(selected)} record · #{selected.disposal_case_id || selected.inventory_count_id}</p><h3 id="disposal-detail-title">{selected.asset_name || 'Asset record'}</h3><p>{selected.property_number || selected.qr_code_string || 'No property number recorded'}</p>{badge(selected)}</div><button className="disposal-close" aria-label="Close asset record" onClick={closeDetails}><i className="fas fa-times" aria-hidden="true" /></button></header>
           <div className="disposal-detail-body">
@@ -493,8 +523,10 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
         </section>
       </div>}
 
-      <InventoryConfirmModal
+      <ActionConfirmation
         open={Boolean(pendingAction)}
+        busy={savingId !== ''}
+        returnFocus={triggerRef.current}
         title={pendingAction?.status === 'candidate' ? 'Record Disposal Approval' : pendingAction ? ACTION_LABELS[pendingAction.status] : 'Update Disposal Verification'}
         message={pendingAction ? (
           pendingAction.status === 'candidate'
@@ -515,6 +547,7 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
             linksRequestSequence.current += 1;
             setPendingAction(null);
             setActionRemarks('');
+            if (listTask) setApprovalRefresh(value => value + 1);
           }
         }}
       >
@@ -530,7 +563,8 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
           {plan.reportKey && <button type="button" className="btn btn-gray" onClick={() => { try { printUnserviceableReport(linkedReports.find(r => r.key === plan.reportKey).snapshot); } catch (error) { showToast(error.message, 'error'); } }}>View linked report</button>}
           <p>This records disposal approval. The asset stays For Disposal until actual completion is recorded.</p>
         </div>}
-      </InventoryConfirmModal>
+        {actionError && <p className="ua-error" role="alert">{actionError}</p>}
+      </ActionConfirmation>
 
       {pendingFinalization ? (
         <div className="modal-overlay confirm-overlay" onClick={closeFinalizationModal}>
@@ -610,7 +644,7 @@ const DisposalVerification = ({ userInfo, isActive = true, initialRecordKey = nu
       ) : null}
     </div>
   );
-  return detailOnly ? createPortal(content, document.body) : content;
+  return detailOnly || listTask ? createPortal(content, document.body) : content;
 };
 
 export default DisposalVerification;

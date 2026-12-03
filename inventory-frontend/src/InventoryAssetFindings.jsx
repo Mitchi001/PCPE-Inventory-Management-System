@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import axios from 'axios';
 import PaginatedTable from './PaginatedTable';
+import FlagUnserviceableDialog from './FlagUnserviceableDialog';
 import { invalidateApiCache, LARAVEL_API_URLS } from './api';
 import { formatDateTime, InventoryStatusBadge } from './inventoryPanels/InventoryPanelShared';
 import './InventoryAssetFindings.css';
@@ -75,6 +76,7 @@ export default function InventoryAssetFindings({ sessionId, isActive, visible, r
   const [findingFilter, setFindingFilter] = useState('all');
   const [officeFilter, setOfficeFilter] = useState('all');
   const [detailsId, setDetailsId] = useState(null);
+  const [flagAsset, setFlagAsset] = useState(null);
   const [form, setForm] = useState(null);
   const [saving, setSaving] = useState(false);
   const [reopenCount, setReopenCount] = useState(false);
@@ -118,6 +120,7 @@ export default function InventoryAssetFindings({ sessionId, isActive, visible, r
   const refreshAfterChange = () => {
     invalidateApiCache(LARAVEL_API_URLS.inventorySessions);
     invalidateApiCache(LARAVEL_API_URLS.reports);
+    invalidateApiCache(LARAVEL_API_URLS.unserviceableAssets);
     setRevision(value => value + 1);
     onChanged?.();
   };
@@ -132,7 +135,7 @@ export default function InventoryAssetFindings({ sessionId, isActive, visible, r
     try {
       await axios.post(LARAVEL_API_URLS.physicalVerifications, { ...form, session_id: sessionId }, { withCredentials: true });
       const reportEligible = form.result === 'found' && [4, 5].includes(Number(form.observed_condition_rate_id));
-      setForm(null); setNotice(reportEligible ? 'Committee finding recorded. This Found asset with Poor / Unserviceable condition can appear in your assigned inventory’s report list, even without a QR scan. Review it in Reports; inspection and custodian decisions still follow.' : 'Committee finding recorded.'); refreshAfterChange();
+      setForm(null); setNotice(Number(form.observed_condition_rate_id) === 5 && reportEligible ? 'Unserviceable finding recorded. The asset is now visible in Unserviceable Property for custodian review; no report preparation is needed to list it.' : reportEligible ? 'Poor condition recorded. The asset can be included in an assessment report for repair review.' : 'Committee finding recorded.'); refreshAfterChange();
     } catch (error) { setActionError(error.response?.data?.message || 'Unable to save the committee finding.'); }
     finally { setSaving(false); }
   };
@@ -166,7 +169,7 @@ export default function InventoryAssetFindings({ sessionId, isActive, visible, r
       <button className="btn-reset-light" type="button" disabled={saving || loading || !sessionId} onClick={() => setRevision(value => value + 1)}>Refresh</button>
     </div>
     <p className="inventory-findings-help">Scan status shows whether a QR scan was recorded. The assigned clerk records the committee's physical finding separately.</p>
-    <p className="inventory-findings-help">A confirmed committee finding of Found with Poor or Unserviceable condition enters the unserviceable assessment lists in Reports for this inventory’s assigned clerk, even without a QR scan. Pending, Needs Recheck, Not Found, and serviceable findings do not enter those lists. Recording a finding does not approve disposal.</p>
+    <p className="inventory-findings-help">Use Flag Unserviceable after physically finding a damaged asset. The custodian can see it immediately in Unserviceable Property. A confirmed Found / Unserviceable committee finding also appears there, even without a QR scan. Inspection confirms the condition; a flag does not approve disposal.</p>
     {notice && <p role="status">{notice}</p>}
     {actionError && !form && !reopenCount && <p role="alert">{actionError}</p>}
     {completed && <div className="inventory-findings-count-notice"><span>Completed inventory: findings are read only.</span><button className="btn-reset-light" type="button" disabled={saving} onClick={() => { setActionError(''); setReopenCount(true); }}>Reopen count for correction</button></div>}
@@ -182,7 +185,9 @@ export default function InventoryAssetFindings({ sessionId, isActive, visible, r
           <td><InventoryStatusBadge label={labels[row.verification?.result || 'pending']} tone={tones[row.verification?.result || 'pending']} /></td>
           <td><div className="action-buttons"><button type="button" className="btn-icon btn-view" title="View asset details and decision history" aria-label={`View asset details and decision history for ${row.property_number}`} onClick={() => { setActionError(''); setDetailsId(row.asset_id); }}><i className="fas fa-eye" aria-hidden="true" /></button>
             {onRescan && Number(row.scan_count) > 0 && <button type="button" className="btn-reset-light" onClick={() => onRescan(row)}><i className="fas fa-qrcode" aria-hidden="true" /> Rescan</button>}
-            <button type="button" className="btn-reset-light" disabled={saving || !editable} title={editable ? undefined : completed ? 'Reopen the completed inventory to change findings' : 'The inventory must be ongoing or paused to record findings'} onClick={() => openFinding(row)}>{isFinal(row.verification?.result) ? 'Reopen for recheck' : 'Record finding'}</button></div></td>
+            <button type="button" className="btn-reset-light" disabled={saving || !editable} title={editable ? undefined : completed ? 'Reopen the completed inventory to change findings' : 'The inventory must be ongoing or paused to record findings'} onClick={() => openFinding(row)}>{isFinal(row.verification?.result) ? 'Reopen for recheck' : 'Record finding'}</button>
+            <button type="button" className="btn-reset-light" disabled={saving || ((!row.unserviceable_flag_id && !(row.verification?.result === 'found' && Number(row.verification.observed_condition_rate_id) === 5)) && (!editable || [6, 7].includes(Number(row.status_id))))} onClick={() => row.unserviceable_flag_id || (row.verification?.result === 'found' && Number(row.verification.observed_condition_rate_id) === 5) ? onNavigate?.('disposalVerification') : setFlagAsset(row)}>{row.unserviceable_flag_id || (row.verification?.result === 'found' && Number(row.verification.observed_condition_rate_id) === 5) ? 'View Unserviceable List' : 'Flag Unserviceable'}</button>
+          </div></td>
         </tr>) : <tr><td colSpan="6">No assets match the selected filters.</td></tr>}</tbody>
       </PaginatedTable></div>
     </>}
@@ -199,8 +204,8 @@ export default function InventoryAssetFindings({ sessionId, isActive, visible, r
         <section aria-label="Committee finding"><span className="inventory-detail-label">Committee finding</span><InventoryStatusBadge label={labels[details.verification?.result || 'pending']} tone={tones[details.verification?.result || 'pending']} /><p>{details.verification ? `Recorded ${formatDateTime(details.verification.recorded_at)}` : 'Awaiting the committee?s physical finding.'}</p></section>
       </div>
       {details.verification?.result === 'found' && [4, 5].includes(Number(details.verification.observed_condition_rate_id)) && <section className="inventory-asset-detail-section" aria-label="Unserviceable assessment report">
-        <h3>Next step: review the report list</h3><p>This confirmed committee finding can enter the assigned inventory’s Poor / Unserviceable assessment list. It qualifies even without a QR scan. If the asset already belongs to an active report, continue that report instead.</p>
-        {onNavigate && <button type="button" className="btn btn-blue" onClick={() => { setDetailsId(null); onNavigate('reports', { report: { action: 'create', inventorySessionId: Number(sessionId), ...(data.session?.inventory_year ? { inventoryYear: Number(data.session.inventory_year) } : {}) } }); }}>Create report</button>}
+        <h3>Next step: review the observed condition</h3><p>{Number(details.verification.observed_condition_rate_id) === 5 ? 'This Unserviceable finding is visible to the custodian in the asset list. Inspection and any disposal decision follow from that record.' : 'This Poor finding can be included in an assessment report for inspection and repair review.'}</p>
+        {onNavigate && <button type="button" className="btn btn-blue" onClick={() => { setDetailsId(null); if (Number(details.verification.observed_condition_rate_id) === 5) onNavigate('disposalVerification'); else onNavigate('reports', { report: { action: 'create', inventorySessionId: Number(sessionId), ...(data.session?.inventory_year ? { inventoryYear: Number(data.session.inventory_year) } : {}) } }); }}>{Number(details.verification.observed_condition_rate_id) === 5 ? 'View Unserviceable List' : 'Create Assessment Report'}</button>}
       </section>}
       <div className="inventory-asset-detail-sections">
         <section className="inventory-asset-detail-section" aria-labelledby="asset-record-heading">
@@ -247,7 +252,7 @@ export default function InventoryAssetFindings({ sessionId, isActive, visible, r
           {form.reopening && <p>The previous decision will stay in history. Record the reason for recheck before entering a corrected finding.</p>}
           {form.result === 'found' && <>
             <label>Observed condition<select required className="form-control" value={form.observed_condition_rate_id} onChange={event => update('observed_condition_rate_id', event.target.value)}><option value="">Select condition</option>{data.conditions.map(condition => <option key={condition.condition_rate_id} value={condition.condition_rate_id}>{condition.condition_label}</option>)}</select></label>
-            {[4, 5].includes(Number(form.observed_condition_rate_id)) && <p className="inventory-findings-help">After you confirm and save this finding, the asset can enter the report list for further assessment. A QR scan is optional; inspector confirmation and the custodian’s disposal decision are separate steps.</p>}
+            {[4, 5].includes(Number(form.observed_condition_rate_id)) && <p className="inventory-findings-help">{Number(form.observed_condition_rate_id) === 5 ? 'After saving, this finding appears in Unserviceable Property for custodian review. No QR scan or report preparation is required to list it.' : 'This Poor finding can enter an assessment report for inspection and repair review.'} Inspection and disposal approval are separate steps.</p>}
             <label>Observed location<input required maxLength={255} className="form-control" value={form.observed_location} onChange={event => update('observed_location', event.target.value)} /></label>
             <label>Accountability findings<textarea required maxLength={2000} className="form-control" placeholder="Accountable person confirmed, or describe the discrepancy" value={form.accountability_findings} onChange={event => update('accountability_findings', event.target.value)} /></label>
           </>}
@@ -257,6 +262,7 @@ export default function InventoryAssetFindings({ sessionId, isActive, visible, r
         <footer><button type="button" className="btn-reset-light" disabled={saving} onClick={() => setForm(null)}>Cancel</button><button className="btn btn-blue" disabled={saving}>{saving ? 'Saving...' : 'Save finding'}</button></footer>
       </form>
     </AssetModal>}
+    {flagAsset && visible && <FlagUnserviceableDialog asset={flagAsset} sessionId={sessionId} onClose={() => setFlagAsset(null)} onSaved={message => { setFlagAsset(null); setNotice(message); refreshAfterChange(); }} />}
     {reopenCount && visible && <AssetModal title="Reopen inventory for correction" saving={saving} onClose={() => setReopenCount(false)}>
       <form className="inventory-finding-form" onSubmit={event => changeCount(event, 'reopen')}>
         <p>Previous decisions and report versions are preserved. Complete the inventory again after the corrections.</p>

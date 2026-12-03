@@ -75,6 +75,9 @@ export default function InspectionDetailDialog({ detail, busy, submitDisabled = 
       <button type="button" className="inspection-report-close" aria-label="Close inspection" disabled={busy} onClick={onClose} autoFocus><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
     </header>
     <div className="inspection-report-body" aria-busy={busy}>
+      {detail.unserviceable_flag && <section className="inspection-report-section"><h3>Reported unserviceable asset</h3><Fields rows={[
+        ['Flag number', `#${detail.unserviceable_flag.flag_id}`], ['Observed location', detail.unserviceable_flag.observed_location],
+      ]} />{(detail.unserviceable_observations || [detail.unserviceable_flag]).map(flag => <div className="inspection-report-prose" key={flag.flag_id}><h4>Observation · {dateTime(flag.created_at)}</h4><p>{flag.reason}</p></div>)}</section>}
       <section className="inspection-report-section">
         <div className="inspection-report-section-heading"><h3>Inspection result</h3><span className={`inspection-report-badge ${assignment.status === 'Completed' ? 'success' : 'neutral'}`}>Inspection: {assignment.status || 'Not recorded'}</span></div>
         {latest ? <Result record={latest} /> : <><p className="inspection-report-muted">{closed ? 'No saved inspection result is available for this assignment.' : 'No inspection result has been submitted yet.'}</p><Fields rows={[['Assigned inspector', assignment.inspector_name], ['Assigned on', date(assignment.assigned_date)]]} /></>}

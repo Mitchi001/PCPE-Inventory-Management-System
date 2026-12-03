@@ -2,6 +2,7 @@ export function inspectionType(item = {}) {
   const scope = String(item.inspection_scope || '').trim().toLowerCase();
   if (scope === 'return') return 'Return';
   if (scope === 'maintenance') return 'Maintenance';
+  if (scope === 'unserviceable') return 'Unserviceable asset';
   if (Number(item.shared_report_id) > 0) return 'Inventory report';
   if (/returned asset/i.test(item.reason_for_inspection || '')) return 'Return';
   if (Number(item.inventory_count_id) > 0) return 'Inventory report';
@@ -25,6 +26,7 @@ export function inspectionHandoff(item = {}) {
   if (type === 'Return') return 'The custodian handles the return decision and physical receipt. Inspection alone does not close accountability.';
   if (type === 'Inventory report') return 'Verified findings fill the linked unserviceable report. The custodian reviews the report and any disposal recommendation.';
   if (type === 'Maintenance') return 'Findings determine repair or disposal review. Maintenance handles repair assessments; the custodian decides disposal recommendations.';
+  if (type === 'Unserviceable asset') return 'Confirm the reported condition. Unserviceable findings go to the custodian for a disposal decision; repairable findings go to repair assessment. Inspection does not clear accountability.';
   return 'Record identity, location, condition, and findings. Follow the asset registration or custodian review steps shown for this assignment.';
 }
 

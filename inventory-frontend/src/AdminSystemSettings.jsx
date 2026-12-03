@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import LifecycleRulesSettings from './LifecycleRulesSettings';
 
-const sections = { assets: 'Asset lifecycle', inventory: 'Physical count', notifications: 'Notifications', security: 'Security', identity: 'System information' };
+const sections = { assets: 'Asset lifecycle', inventory: 'Physical count', security: 'Security', identity: 'System information' };
+const plannedSections = { ...sections, notifications: 'Notifications' };
 const unavailable = {
   inventory: [['allow_multiple_scans', 'Allow multiple scans'], ['auto_close_session_days', 'Automatic session closure'], ['allow_reopen_completed_session', 'Reopen completed sessions']],
   notifications: [['enable_email_notifications', 'Email notifications'], ['enable_in_app_notifications', 'In-app notification switch'], ['notify_asset_critical', 'Critical asset notification switch'], ['notify_issuance_submitted', 'Issuance notification switch'], ['notify_count_session_completed', 'Count completion notification switch']],
@@ -21,9 +22,9 @@ export default function AdminSystemSettings({ settings, setSettings, dirty, load
         {section === 'inventory' && <label>Physical count monitoring frequency<select value={settings.physical_count_frequency} onChange={e => change('physical_count_frequency', e.target.value)}><option>Annual</option><option>Semi-Annual</option></select><small>Controls when physical-count monitoring considers an asset overdue. It does not automatically create or close sessions.</small></label>}
         {section === 'security' && <label>Minimum password length<input type="number" min="8" max="72" required value={settings.minimum_password_length} onChange={e => change('minimum_password_length', Number(e.target.value))} /><small>Enforced for password changes and newly generated temporary passwords. Existing passwords remain valid.</small></label>}
         {section === 'identity' && <label>Campus name for reports<input required value={settings.campus_name} onChange={e => change('campus_name', e.target.value)} /><small>Used by reports that read the campus setting; the application header uses its existing branding.</small></label>}
-        {unavailable[section] && <div className="admin-unavailable-settings"><p>These controls are unavailable because their configurable workflows are not implemented. Stored values do not enable or disable these features.</p>{unavailable[section].map(([key, title]) => <label key={key}>{title}<input disabled value="Unavailable" aria-label={`${title}: unavailable`} /></label>)}</div>}
       </section>
       <div className="admin-settings-save"><span role="status">{dirty ? 'Unsaved changes' : 'All changes saved'} · Lifecycle rules use their own preview and save controls.</span><div><button type="button" className="btn btn-gray" disabled={!dirty || loading} onClick={onDiscard}>Discard changes</button><button type="submit" disabled={!dirty || loading}>{loading ? 'Saving...' : 'Save settings'}</button></div></div>
     </form>
+    <details className="admin-planned-features"><summary>Planned features</summary><p>Additional configuration controls are unavailable in this version.</p><div>{Object.entries(unavailable).map(([key, items]) => <section key={key}><h4>{plannedSections[key]}</h4><ul>{items.map(([id, title]) => <li key={id}>{title}<span>Unavailable</span></li>)}</ul></section>)}</div></details>
   </>;
 }

@@ -8,9 +8,19 @@ const metricValue = (workflow, metric) => {
   return metric.fraction ? `${value} / ${workflow.total ?? 'Not recorded'}` : value;
 };
 
-export default function SharedReportWorkflow({ report, historical, busy, onRefresh, onInspect, onDisposal, role }) {
+export default function SharedReportWorkflow({ report, historical, busy, onRefresh, onInspect, onDisposal, role, minimal = false }) {
   const view = reportWorkflowVisibility(report, historical);
   const finished = ['closed', 'completed'].includes(report.status);
+  if (minimal) return <div className="report-next-action" aria-label="Current report stage and next step">
+    <div><strong>{view.current ? 'Next action' : 'Historical version'}</strong><p>{view.next?.instruction || 'This preserved version is read-only.'}</p>
+      {view.metrics.length > 0 && <p className="report-inline-metrics">{view.metrics.map(metric => metric.label + ': ' + metricValue(report.workflow, metric)).join(' · ')}</p>}
+    </div>
+    <div className="report-next-action-tools">
+      {view.current && role === 'Inspector' && view.inspectorAction && onInspect && <button type="button" className="btn btn-outline" disabled={busy} onClick={onInspect}>My Inspections</button>}
+      {view.current && role === 'Property Custodian' && view.disposalAction && onDisposal && <button type="button" className="btn btn-outline" disabled={busy} onClick={onDisposal}>Disposal Actions</button>}
+      {view.current && report.id && onRefresh && <button type="button" className="btn btn-outline report-refresh-progress" title="Refresh progress" aria-label="Refresh progress" disabled={busy} onClick={onRefresh}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5" /><path d="M6 7a7 7 0 0 1 12-1l2 2M4 16l2 2a7 7 0 0 0 12-1" /></svg></button>}
+    </div>
+  </div>;
   return <section className="report-workflow report-workflow-compact" aria-label={view.current ? 'Current report stage and next step' : 'Saved report workflow stage'}>
     <div className="report-workflow-current">
       <div className="report-workflow-stage-heading"><span>{view.heading}</span><h4>{view.label}</h4></div>

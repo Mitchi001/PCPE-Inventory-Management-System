@@ -61,7 +61,7 @@ const returnOutcomeFromCondition = (conditionId) => {
   };
 };
 
-const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavigate, initialStatus = 'active', reportTarget = null }) => {
+const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavigate, initialStatus = 'active', reportTarget = null, assignmentTarget = null }) => {
   const API_URL = LARAVEL_API_URLS.inspections;
   const canManage = isManagerRole(userInfo?.user_type);
   const [loading, setLoading] = useState(true);
@@ -80,6 +80,7 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
   const detailTrigger = useRef(null);
   const detailRequest = useRef(0);
   const detailRetry = useRef(null);
+  const openedAssignmentTarget = useRef(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
   const [assetGroup, setAssetGroup] = useState(null);
@@ -276,6 +277,13 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
     }
   };
 
+  useEffect(() => {
+    const assignmentId = Number(assignmentTarget?.assignmentId || 0);
+    if (!isActive || !assignmentId || openedAssignmentTarget.current === assignmentId) return;
+    openedAssignmentTarget.current = assignmentId;
+    void loadDetail({ inspection_assignment_id: assignmentId });
+  }, [isActive, assignmentTarget?.assignmentId]);
+
   const startInspection = async (assignment) => {
     const trigger = document.activeElement;
     setSaving(true);
@@ -324,6 +332,10 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
       fetchDashboard({ silent: true });
       fetchAssignments({ silent: true });
       fetchHistory({ silent: true });
+      if (assignmentTarget?.returnTo === 'disposalVerification' && Number(assignmentTarget.assignmentId) === Number(detail.assignment.inspection_assignment_id)) {
+        invalidateApiCache(LARAVEL_API_URLS.unserviceableAssets);
+        onNavigate?.('disposalVerification');
+      }
       return;
     }
     const isRegistrationInspection = String(detail.asset?.registration_status || '') === 'Pending Inspection';
@@ -349,6 +361,10 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
       fetchDashboard({ silent: true });
       fetchAssignments({ silent: true });
       fetchHistory({ silent: true });
+      if (assignmentTarget?.returnTo === 'disposalVerification' && Number(assignmentTarget.assignmentId) === Number(detail.assignment.inspection_assignment_id)) {
+        invalidateApiCache(LARAVEL_API_URLS.unserviceableAssets);
+        onNavigate?.('disposalVerification');
+      }
     } catch (error) {
       if (error.response?.status === 409 && String(error.response?.data?.message || '').toLowerCase().includes('completed')) {
         setDetail(null);
@@ -526,6 +542,7 @@ const InspectorModule = ({ userInfo, mode = 'dashboard', isActive = true, onNavi
         {canManage && mode !== 'dashboard' && <button type="button" className="btn btn-gray" disabled={loading || saving} onClick={refreshPage}><i className="fas fa-sync-alt" aria-hidden="true" /> Refresh</button>}
       </PageTitleCard>
 
+      {!canManage && assignmentTarget?.returnTo === 'disposalVerification' && <button type="button" className="btn btn-gray" disabled={saving} onClick={() => onNavigate?.('disposalVerification')}>Back to Unserviceable List</button>}
       {!canManage && ['assigned', 'history'].includes(mode) && <p className="inspector-report-link">Appendix 74 and Annex A.10 are available in <button type="button" className="inspector-text-link" onClick={() => onNavigate?.('disposalVerification', { tab: 'reports' })}>Unserviceable Property → Reports</button>.</p>}
       {reportId > 0 && mode === 'assigned' && <div className="inspector-report-context" role="status">
         <strong>Inspections for {reportScope.reportNumber || `report #${reportId}`}</strong>
